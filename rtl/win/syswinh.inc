@@ -76,3 +76,13 @@ Const
 	value
   }
   fmShareDenyNoneFlags : DWord = 3;
+
+{$ifndef wince}
+{ Delphi's System declares these: code that calls GetLastError without the
+  Windows unit compiles as it does in Delphi. }
+function GetLastError : DWORD; stdcall; external 'kernel32.dll' name 'GetLastError';
+procedure SetLastError(dwErrCode : DWORD); stdcall; external 'kernel32.dll' name 'SetLastError';
+{ Delphi's: the module (exe or DLL/package) an address or a class is in, 0 if none }
+function FindHInstance(Address: Pointer): THandle;
+function FindClassHInstance(ClassType: TClass): THandle;
+{$endif wince}

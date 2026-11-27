@@ -227,11 +227,13 @@ type
 
 
    { misc. functions }
+{$ifdef wince}  { elsewhere in the interface (syswinh.inc) }
    function GetLastError : DWORD;
      {$ifdef wince}cdecl{$else}stdcall{$endif};external KernelDLL name 'GetLastError';
 
    procedure SetLastError(dwErrCode : DWORD);
      {$ifdef wince}cdecl{$else}stdcall{$endif};external KernelDLL name 'SetLastError';
+{$endif wince}
 
    procedure RaiseException(dwExceptionCode: DWORD; dwExceptionFlags: DWORD; dwArgCount: DWORD; lpArguments: Pointer);
      {$ifdef wince}cdecl{$else}stdcall{$endif}; external KernelDLL name 'RaiseException';

@@ -161,6 +161,16 @@ begin
     AddOrSetPair(LItem);
 end;
 
+constructor TCustomDictionary<CUSTOM_DICTIONARY_CONSTRAINTS>.Create(ASource: TCustomDictionary<CUSTOM_DICTIONARY_CONSTRAINTS>);
+var
+  LItems: TArray<TDictionaryPair>;
+begin
+  LItems := nil;
+  if Assigned(ASource) then
+    LItems := ASource.ToArray;
+  Create(LItems, TEqualityComparer<TKey>.Default(THashFactory));
+end;
+
 constructor TCustomDictionary<CUSTOM_DICTIONARY_CONSTRAINTS>.Create(const AItems: array of TDictionaryPair);
 begin
   Create(AItems, TEqualityComparer<TKey>.Default(THashFactory));

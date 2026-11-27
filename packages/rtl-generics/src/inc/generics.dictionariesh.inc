@@ -90,6 +90,9 @@ type
     {$ENDIF}
     constructor Create(const AItems: array of TDictionaryPair); overload;
     constructor Create(const AItems: array of TDictionaryPair; const AComparer: IEqualityComparer<TKey>); overload;
+    { Delphi's Create(Collection) with another dictionary: this class is not a
+      TEnumerable (see above), so the TEnumerable overload does not take one }
+    constructor Create(ASource: TCustomDictionary<CUSTOM_DICTIONARY_CONSTRAINTS>); overload;
 
     destructor Destroy; override;
   private

@@ -80,6 +80,8 @@ procedure StrDispose(str: pwidechar);
 
 
 function BytesOf(const Val: UnicodeString): TBytes; overload;
+{ Delphi's: the UTF-8 text of A up to its first zero byte (a C buffer) }
+function UTF8ArrayToString(const A: array of Byte): UnicodeString;
 function BytesOf(const Val: WideChar): TBytes; overload;
 function StringOf(const Bytes: TBytes): UnicodeString;
 function WideBytesOf(const Value: UnicodeString): TBytes;

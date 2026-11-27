@@ -1225,3 +1225,20 @@ function StringReplace(const S, OldPattern, NewPattern: UnicodeString;  Flags: T
 begin
   Result:=UnicodeStringReplace(S,OldPattern,NewPattern,Flags,aCount);
 end;
+
+function UTF8ArrayToString(const A: array of Byte): UnicodeString;
+var
+  Len: SizeInt;
+  Raw: RawByteString;
+begin
+  Len := 0;
+  while (Len < Length(A)) and (A[Len] <> 0) do
+    Inc(Len);
+  Result := '';
+  if Len > 0 then
+  begin
+    Raw := '';
+    SetString(Raw, PAnsiChar(@A[0]), Len);
+    Result := UTF8Decode(Raw);
+  end;
+end;

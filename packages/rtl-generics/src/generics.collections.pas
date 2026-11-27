@@ -97,6 +97,17 @@ type
       ACount: NativeInt); static; overload;
     class procedure Copy<T>(const ASource: array of T;
       var ADestination: array of T; ACount: NativeInt); static; overload;
+    { Delphi 12's: the index of AItem (compared with AComparer, else the
+      default comparer) in AValues, -1 if absent; Contains: IndexOf >= 0 }
+    class function IndexOf<T>(const AValues: array of T; const AItem: T): SizeInt; static; overload;
+    class function IndexOf<T>(const AValues: array of T; const AItem: T;
+      const AComparer: IComparer<T>): SizeInt; static; overload;
+    class function LastIndexOf<T>(const AValues: array of T; const AItem: T): SizeInt; static; overload;
+    class function LastIndexOf<T>(const AValues: array of T; const AItem: T;
+      const AComparer: IComparer<T>): SizeInt; static; overload;
+    class function Contains<T>(const AValues: array of T; const AItem: T): Boolean; static; overload;
+    class function Contains<T>(const AValues: array of T; const AItem: T;
+      const AComparer: IComparer<T>): Boolean; static; overload;
   end;
 
   TCustomArrayHelper<T> = class abstract
@@ -1260,6 +1271,49 @@ begin
   AFoundIndex := Integer(NativeIndex);
 end;
 {$endif CPU64}
+
+class function TArray.IndexOf<T>(const AValues: array of T; const AItem: T): SizeInt;
+begin
+  Result := IndexOf<T>(AValues, AItem, TComparer<T>.Default);
+end;
+
+class function TArray.IndexOf<T>(const AValues: array of T; const AItem: T;
+  const AComparer: IComparer<T>): SizeInt;
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(AValues) do
+    if AComparer.Compare(AValues[I], AItem) = 0 then
+      Exit(I);
+  Result := -1;
+end;
+
+class function TArray.LastIndexOf<T>(const AValues: array of T; const AItem: T): SizeInt;
+begin
+  Result := LastIndexOf<T>(AValues, AItem, TComparer<T>.Default);
+end;
+
+class function TArray.LastIndexOf<T>(const AValues: array of T; const AItem: T;
+  const AComparer: IComparer<T>): SizeInt;
+var
+  I: SizeInt;
+begin
+  for I := High(AValues) downto 0 do
+    if AComparer.Compare(AValues[I], AItem) = 0 then
+      Exit(I);
+  Result := -1;
+end;
+
+class function TArray.Contains<T>(const AValues: array of T; const AItem: T): Boolean;
+begin
+  Result := IndexOf<T>(AValues, AItem) >= 0;
+end;
+
+class function TArray.Contains<T>(const AValues: array of T; const AItem: T;
+  const AComparer: IComparer<T>): Boolean;
+begin
+  Result := IndexOf<T>(AValues, AItem, AComparer) >= 0;
+end;
 
 class procedure TArray.Copy<T>(const ASource: array of T;
   var ADestination: array of T; ASourceIndex, ADestIndex,

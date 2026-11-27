@@ -6216,11 +6216,18 @@ type
       tmp : tcompilerwidestring;
       ch : tcompilerwidechar;
     begin
+      { The wide form of postprocessmultiline. patternw is 0-based and holds
+        the whole text (len, the byte count of the ANSI form, is 0 once the
+        literal turned wide): it was a 1-based copy of the ANSI routine that
+        appended the kept characters to patternw itself and then read the
+        empty tmp - an access violation for every multi-line string with a
+        non-ASCII character. }
+      len:=getlengthwidestring(patternw);
       stripcol:=quote_pos;
       malformed:=false;
       newlen:=0;
       col:=0;
-      start:=1;
+      start:=0;
       initwidestring(tmp);
       { Strip initial cr/lf }
       Case current_settings.lineendingtype of
@@ -6229,21 +6236,21 @@ type
         le_source :
           begin
           inc(start);
-          if (getcharwidestring(patternw,1)=13) and (getcharwidestring(patternw,start)=10) then
+          if (len>1) and (getcharwidestring(patternw,0)=13) and (getcharwidestring(patternw,1)=10) then
             inc(start);
           end;
         le_platform : inc(start,length(target_info.newline));
       end;
       { we don't need the last added quotes }
       dec(len,quote_count-1);
-      for I:=Start to len do
+      for I:=Start to len-1 do
         begin
         ch:=getcharwidestring(patternw,i);
         inc(col);
         if (col>stripcol) or (ch=10) or (ch=13) then
           begin
           inc(newlen);
-          concatwidestringchar(patternw,ch);
+          concatwidestringchar(tmp,ch);
           end
         else
           begin
@@ -6264,7 +6271,10 @@ type
           col:=0;
         end;
       // remove last CR/LF
-      ch:=getcharwidestring(tmp,newlen);
+      if newlen>0 then
+        ch:=getcharwidestring(tmp,newlen-1)
+      else
+        ch:=0;
       if (ch=10) or (ch=13) then
         begin
         Case current_settings.lineendingtype of
@@ -6273,13 +6283,15 @@ type
           le_platform : dec(newlen,length(target_info.newline));
           le_source :
             begin
-            crlf:=getcharwidestring(tmp,newlen)=10;
+            crlf:=ch=10;
             dec(newlen);
-            if crlf and (newLen>0) and (getcharwidestring(tmp,newlen)=13) then
+            if crlf and (newLen>0) and (getcharwidestring(tmp,newlen-1)=13) then
               dec(newlen);
             end;
         end;
         end;
+      if newlen<0 then
+        newlen:=0;
       tmp.len:=newLen;
       donewidestring(patternw);
       patternw:=tmp;
@@ -6782,7 +6794,8 @@ type
                   begin
                      if in_multiline_string and (c in [#10,#13]) and (not ((c=#10) and (last_c=#13))) then
                        begin
-                         if len>=length(cstringpattern) then
+                         { room for two: a CRLF line ending writes #13#10 }
+                         if len+2>=length(cstringpattern) then
                            setlength(cstringpattern,length(cstringpattern)+256);
                          inc(len);
                          case current_settings.lineendingtype of

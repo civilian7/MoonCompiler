@@ -968,6 +968,8 @@ procedure SysFloatDigits(const value: ValReal; maxdigits: longint; out digits: T
 procedure ReadBarrier; {$ifdef SYSTEMINLINE}inline;{$endif}
 procedure ReadDependencyBarrier; {$ifdef SYSTEMINLINE}inline;{$endif}
 procedure ReadWriteBarrier; {$ifdef SYSTEMINLINE}inline;{$endif}
+{ Delphi's name for a full memory barrier }
+procedure MemoryBarrier; inline;
 procedure WriteBarrier; {$ifdef SYSTEMINLINE}inline;{$endif}
 {$ifdef cpui8086}
 procedure MoveData(srcseg,srcoff,destseg,destoff:Word;n:Word);

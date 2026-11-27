@@ -1075,3 +1075,22 @@ begin
   finalize_arguments;
 end;
 
+{$ifndef wince}
+function GetModuleHandleExW(dwFlags: DWORD; lpModuleName: Pointer; out phModule: THandle): LongBool; stdcall;
+  external 'kernel32.dll' name 'GetModuleHandleExW';
+
+function FindHInstance(Address: Pointer): THandle;
+const
+  GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT = 2;
+  GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS = 4;
+begin
+  if not GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS or GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    Address, Result) then
+    Result := 0;
+end;
+
+function FindClassHInstance(ClassType: TClass): THandle;
+begin
+  Result := FindHInstance(Pointer(ClassType));
+end;
+{$endif wince}

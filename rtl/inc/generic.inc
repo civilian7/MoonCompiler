@@ -3696,3 +3696,7 @@ end;
 
 {$pop}
 {$endif VER3_2}
+procedure MemoryBarrier;
+begin
+  ReadWriteBarrier;
+end;

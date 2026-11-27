@@ -199,7 +199,27 @@ end;
     begin
       { EHeapMemoryError instances can survive Destroy and be raised again. }
       FreeAndNil(fdiagnosticcontext);
+      if Assigned(fstackinfo) and Assigned(CleanUpStackInfoProc) then
+        CleanUpStackInfoProc(fstackinfo);
+      fstackinfo:=nil;
       inherited Destroy;
+    end;
+
+    procedure Exception.AfterConstruction;
+    begin
+      inherited AfterConstruction;
+      { Delphi asks for the stack when the exception is raised; here it is
+        when it is created, which is the raise site for "raise E.Create" }
+      if Assigned(GetExceptionStackInfoProc) and not Assigned(fstackinfo) then
+        fstackinfo:=GetExceptionStackInfoProc(nil);
+    end;
+
+    function Exception.GetStackTrace: string;
+    begin
+      if Assigned(fstackinfo) and Assigned(GetStackInfoStringProc) then
+        Result:=GetStackInfoStringProc(fstackinfo)
+      else
+        Result:='';
     end;
 
     procedure Exception.SetDiagnosticContext(Value: TObject);

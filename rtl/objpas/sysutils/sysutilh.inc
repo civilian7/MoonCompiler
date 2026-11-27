@@ -141,8 +141,19 @@ type
       fmessage : string;
       fhelpcontext : longint;
       fdiagnosticcontext: TObject;
+      fstackinfo: Pointer;
       procedure SetDiagnosticContext(Value: TObject);
+      function GetStackTrace: string;
     public
+      { Delphi's stack trace hooks: a crash reporter installs them. The
+        argument of GetExceptionStackInfoProc is the exception record in
+        Delphi; it is nil here. }
+      class var GetExceptionStackInfoProc: function(P: Pointer): Pointer;
+      class var GetStackInfoStringProc: function(Info: Pointer): string;
+      class var CleanUpStackInfoProc: procedure(Info: Pointer);
+      procedure AfterConstruction; override;
+      property StackTrace: string read GetStackTrace;
+      property StackInfo: Pointer read fstackinfo;
       destructor Destroy; override;
       constructor Create(const msg : string);
       constructor CreateFmt(const msg : string; const args : array of const);

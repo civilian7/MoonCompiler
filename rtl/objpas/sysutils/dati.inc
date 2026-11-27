@@ -1588,6 +1588,18 @@ begin
     result:=defvalue;
 end;
 
+function StrToDateDef(const S: String; const Defvalue : TDateTime; const FormatSettings: TFormatSettings): TDateTime;
+begin
+  if not TryStrToDate(S, Result, FormatSettings) then
+    Result := DefValue;
+end;
+
+function StrToTimeDef(const S: String; const Defvalue : TDateTime; const FormatSettings: TFormatSettings): TDateTime;
+begin
+  if not TryStrToTime(S, Result, FormatSettings) then
+    Result := DefValue;
+end;
+
 function StrToDateDef(const S: String; const Defvalue : TDateTime): TDateTime;
 begin
    result := StrToDateDef(S,DefValue,#0);

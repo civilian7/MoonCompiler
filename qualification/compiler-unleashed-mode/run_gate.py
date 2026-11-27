@@ -42,6 +42,9 @@ CASES = [
     # A Delphi multi-line string whose lines end in a quote.
     ('multiline-string-quotes', 'multiline_quotes.pas', [],
      ["line 'two'/  it''s"]),
+    # A Delphi multi-line string with non-ASCII text.
+    ('multiline-string-unicode', 'multiline_unicode.pas', [],
+     ['16 54620 32']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
