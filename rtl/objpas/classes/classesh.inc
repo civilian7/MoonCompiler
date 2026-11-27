@@ -802,7 +802,9 @@ type
   end;
 
   TCollectionItemClass = class of TCollectionItem;
-  TCollectionNotification = (cnAdded, cnExtracting, cnDeleting);
+  { Delphi's six values, shared with Generics.Collections (which aliases this
+    type) so one Notify override serves TCollection and the generic lists }
+  TCollectionNotification = (cnAdding, cnAdded, cnExtracting, cnExtracted, cnDeleting, cnRemoved);
   TCollectionSortCompare = function (Item1, Item2: TCollectionItem): Integer;
   TCollectionSortCompare_Context = function (Item1, Item2: TCollectionItem; context : Pointer): Integer;
 

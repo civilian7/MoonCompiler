@@ -62,6 +62,8 @@ type
     function GetAnsiString(Bytes: PByte; ByteCount: Integer): ansistring; virtual; abstract;
     function GetCodePage: Cardinal; virtual; abstract;
     function GetEncodingName: UnicodeString; virtual; abstract;
+    { Delphi's: the IANA charset name of CodePage }
+    function GetMIMEName: UnicodeString; virtual;
   public
     function Clone: TEncoding; virtual;
     class function Convert(Source, Destination: TEncoding; const Bytes: TBytes): TBytes; overload;
@@ -101,6 +103,7 @@ type
 
     property CodePage: Cardinal read GetCodePage;
     property EncodingName: UnicodeString read GetEncodingName;
+    property MIMEName: UnicodeString read GetMIMEName;
     property IsSingleByte: Boolean read FIsSingleByte;
 
     class property ANSI: TEncoding read GetANSI;

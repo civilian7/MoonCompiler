@@ -166,7 +166,8 @@ type
     class function Contains(const Args: array of T; const aItem: T; const AComparer: IComparer<T>) : Boolean;
   end {$ifdef EXTRA_WARNINGS}experimental{$endif}; // will be renamed to TArray (bug #24254)
 
-  TCollectionNotification = (cnAdding, cnAdded, cnDeleting, cnRemoved, cnExtracting,  cnExtracted);
+  { the Classes type, as in Delphi }
+  TCollectionNotification = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.TCollectionNotification;
   TCollectionNotifyEvent<T> = procedure(ASender: TObject; const AItem: T; AAction: TCollectionNotification)
     of object;
 

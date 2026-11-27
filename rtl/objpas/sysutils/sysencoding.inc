@@ -218,6 +218,34 @@ begin
   until false;
 end;
 
+function TEncoding.GetMIMEName: UnicodeString;
+begin
+  case GetCodePage of
+    65001: Result := 'utf-8';
+    65000: Result := 'utf-7';
+    1200: Result := 'utf-16';
+    1201: Result := 'unicodeFFFE';
+    12000: Result := 'utf-32';
+    12001: Result := 'utf-32BE';
+    20127: Result := 'us-ascii';
+    28591..28599: Result := 'iso-8859-' + UnicodeString(IntToStr(GetCodePage - 28590));
+    28603: Result := 'iso-8859-13';
+    28605: Result := 'iso-8859-15';
+    932: Result := 'shift_jis';
+    936: Result := 'gb2312';
+    949: Result := 'ks_c_5601-1987';
+    950: Result := 'big5';
+    51949: Result := 'euc-kr';
+    51932: Result := 'euc-jp';
+    20866: Result := 'koi8-r';
+    54936: Result := 'GB18030';
+    874: Result := 'windows-874';
+    1250..1258: Result := 'windows-' + UnicodeString(IntToStr(GetCodePage));
+  else
+    Result := 'windows-' + UnicodeString(IntToStr(GetCodePage));
+  end;
+end;
+
 function TEncoding.Clone: TEncoding;
 begin
   Result := nil;

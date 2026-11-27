@@ -39,6 +39,12 @@ CASES = [
     # Auto-property initializers run in a class without a constructor.
     ('auto-property-no-constructor', 'autoprop_noctor.pas', [],
      ['800 group 800']),
+    # A Delphi multi-line string whose lines end in a quote.
+    ('multiline-string-quotes', 'multiline_quotes.pas', [],
+     ["line 'two'/  it''s"]),
+    # TArray<...> after a generic method with Generics.Collections in scope.
+    ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
+     ['3 7 2']),
     # Delphi mode keeps the historical ISO-8859-1 default.
     ('utf8-delphi-control', 'utf8_delphi_control.pas', [],
      ['6']),

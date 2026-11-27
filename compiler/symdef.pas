@@ -1996,19 +1996,30 @@ implementation
         i,j : longint;
         entry : tgenericdummyentry;
         list : tfpobjectlist;
+        removed : boolean;
       begin
         for i:=current_module.genericdummysyms.count-1 downto 0 do
           begin
             list:=tfpobjectlist(current_module.genericdummysyms[i]);
             if not assigned(list) then
               continue;
+            removed:=false;
             for j:=list.count-1 downto 0 do
               begin
                 entry:=tgenericdummyentry(list[j]);
                 if entry.dummysym.owner=st then
-                  list.delete(j);
+                  begin
+                    list.delete(j);
+                    removed:=true;
+                  end;
               end;
-            if list.count=0 then
+            { only drop a list this table emptied: an empty list that was
+              already empty marks a name with a generic but no non-generic
+              namesake (System's TArray<T>; Generics.Collections' TArray record
+              comes later), and dropping it with an unrelated table - a generic
+              method's parameters - made "TArray<" stop parsing as a
+              specialization for the rest of the unit }
+            if removed and (list.count=0) then
               current_module.genericdummysyms.delete(i);
           end;
       end;

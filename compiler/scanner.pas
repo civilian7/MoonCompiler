@@ -6597,7 +6597,11 @@ type
                             end
                           else
                             Message(scan_f_string_exceeds_line);
-                        end;
+                        end
+                      else
+                        { a new line of the text: quotes that ended the previous
+                          one (line 'two') do not count toward the closing run }
+                        quote_count:=0;
                       end;
                     '''' :
                       begin
