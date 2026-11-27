@@ -127,6 +127,7 @@ const
   ibmoduleoptions   = 85;
   ibunitimportsyms  = 86;
   iborderedsymbols  = 87;
+  ibreexportunits   = 88;
 
   ibmainname       = 90;
   ibsymtableoptions = 91;
@@ -525,6 +526,7 @@ begin
   ibmoduleoptions: entry_name:='ibmoduleoptions';
   ibunitimportsyms: entry_name:='ibunitimportsyms';
   iborderedsymbols: entry_name:='iborderedsymbols';
+  ibreexportunits: entry_name:='ibreexportunits';
 
   ibmainname: entry_name:='ibmainname';
   ibsymtableoptions: entry_name:='ibsymtableoptions';
