@@ -192,6 +192,8 @@ procedure RegisterCursorIntegerConsts;
 
 function ColorToString(Color: TColor): string;
 function StringToColor(const S: string): TColor;
+{ Delphi's: StringToColor without the exception }
+function TryStringToColor(const S: string; out Color: TColor): Boolean;
 procedure GetColorValues(Proc: TGetStrProc);
 function ColorToIdent(Color: Longint; var Ident: string): Boolean; inline;
 function IdentToColor(const Ident: string; var Color: LongInt): Boolean; inline;
@@ -506,6 +508,22 @@ begin
   Result:=Format('$%0.8x',[Integer(Color)]);
 end;
 
+
+function TryStringToColor(const S: string; out Color: TColor): Boolean;
+var
+  Ident: LongInt;
+  Value: Int64;
+begin
+  Result := IdentToColor(S, Ident);
+  if Result then
+    Color := TColor(Ident)
+  else
+  begin
+    Result := TryStrToInt64(S, Value);
+    if Result then
+      Color := TColor(Value);
+  end;
+end;
 
 function StringToColor(const S: string): TColor;
 

@@ -190,12 +190,16 @@ Type
       YellowGreen        = TColor($32CD9A);
       // extended colors (from lazarus Graphics)
       MoneyGreen         = TColor($C0DCC0);
+      { Delphi's: the old VCL sky blue (clSkyBlue), not the HTML SkyBlue }
+      LegacySkyBlue      = TColor($F0CAA6);
       Cream              = TColor($F0FBFF);
       MedGray            = TColor($A4A0A0);
       // aliases
       LtGray             = TColor($C0C0C0); // clSilver alias
       DkGray             = TColor($808080); // clGray alias
       // Windows system colors
+      { Delphi's: the flag of a system color (SystemColor or COLOR_xxx) }
+      SystemColor                = TColor($FF000000);
       SysScrollBar               = TColor($FF000000) platform;
       SysBackground              = TColor($FF000001) platform;
       SysActiveCaption           = TColor($FF000002) platform;
