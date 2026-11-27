@@ -835,6 +835,9 @@ const
   { assume that this program will not spawn other threads, when the
     first thread is started the following constants need to be filled }
   IsMultiThread : longbool = FALSE;
+  { Delphi's FastMM tuning switch. MoonCompiler's memory manager (mORMot's)
+    has no such setting: kept so Delphi code that sets it compiles. }
+  NeverSleepOnMMThreadContention : boolean = false;
 {$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
   { Suppress new DSO lifetime references while a library is being finalized. }
   IsLibraryFinalizing : boolean = false;

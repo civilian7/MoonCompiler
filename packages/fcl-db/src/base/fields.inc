@@ -4421,6 +4421,17 @@ begin
   Result:=FFieldList.IndexOf(Field);
 end;
 
+function TFields.GetLifeCycles: TFieldLifeCycles;
+begin
+  Result := [];
+  if Count = 0 then
+    Exit;
+  if Assigned(FDataset) and FDataset.DefaultFields then
+    Result := [lcAutomatic]
+  else
+    Result := [lcPersistent];
+end;
+
 procedure TFields.Remove(Value : TField);
 
 begin

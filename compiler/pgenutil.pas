@@ -90,6 +90,35 @@ uses
     tgeneric_param_const_types : tdeftypeset = [orddef,stringdef,floatdef,setdef,pointerdef,enumdef];
     tgeneric_param_nodes : tnodetypeset = [typen,ordconstn,stringconstn,realconstn,setconstn,niln];
 
+    { the nearest routine around pi (pi itself excluded) that is a generic
+      definition, or nil }
+    function enclosing_generic_procinfo(pi:tprocinfo):tprocinfo;
+      begin
+        result:=pi.parent;
+        while assigned(result) and not (df_generic in result.procdef.defoptions) do
+          result:=result.parent;
+      end;
+
+    { the local symtable of the nearest routine on the symtable stack that is a
+      generic definition (an anonymous function's own procinfo need not lead
+      there), or nil }
+    function enclosing_generic_routine_symtable:tsymtable;
+      var
+        item : psymtablestackitem;
+      begin
+        result:=nil;
+        item:=symtablestack.stack;
+        while assigned(item) do
+          begin
+            if (item^.symtable.symtabletype in [localsymtable,parasymtable]) and
+               assigned(item^.symtable.defowner) and
+               (item^.symtable.defowner.typ=procdef) and
+               (df_generic in tprocdef(item^.symtable.defowner).defoptions) then
+              exit(tprocdef(item^.symtable.defowner).getsymtable(gs_local));
+            item:=item^.next;
+          end;
+      end;
+
     procedure make_prettystring(paramtype:tdef;first:boolean;constprettyname:ansistring;var prettyname,specializename:ansistring);
       var
         namepart : string;
@@ -2121,6 +2150,13 @@ uses
               { if we are parsing the definition of a method we specialize into
                 the local symtable of it }
               specializest:=current_procinfo.procdef.getsymtable(gs_local)
+            else if assigned(current_procinfo) and assigned(enclosing_generic_procinfo(current_procinfo)) then
+              { an anonymous function or nested routine inside a generic
+                method (Start<T>(function ... end) in Run<T>): specialize into
+                the enclosing generic routine }
+              specializest:=enclosing_generic_procinfo(current_procinfo).procdef.getsymtable(gs_local)
+            else if not assigned(current_genericdef) and assigned(enclosing_generic_routine_symtable) then
+              specializest:=enclosing_generic_routine_symtable
             else
               begin
                 if not assigned(current_genericdef) then

@@ -66,6 +66,9 @@ const
   soFromEnd = 2;
 
 type
+  { Delphi's count type of TStream.Read / Write overrides; FPC's streams count in Longint }
+  TNativeCount = Longint;
+
   TSeekOrigin = (soBeginning, soCurrent, soEnd);
   TStreamOriginalFormat = (sofUnknown, sofBinary, sofText, sofUTF8Text);
   TDuplicates = TYU.TDuplicates;

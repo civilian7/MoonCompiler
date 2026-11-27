@@ -3593,6 +3593,7 @@ implementation
 
       var
         oldfailtokenmode : tmodeswitches;
+        failkeyword      : boolean;
         isnestedproc     : boolean;
       begin
         Message1(parser_d_procedure_start,pd.fullprocname(false));
@@ -3630,8 +3631,12 @@ implementation
         if not(pi_do_call in current_procinfo.flags) then
           pd.parast.SymList.ForEachCall(@check_init_paras,nil);
 
-        { set _FAIL as keyword if constructor }
-        if (pd.proctypeoption=potype_constructor) then
+        { set _FAIL as keyword if constructor. Not in unleashed: it takes
+          Delphi code, where Fail is an ordinary name (a method Fail called
+          from a constructor), and the TP object "fail" has no use there. }
+        failkeyword:=(pd.proctypeoption=potype_constructor) and
+          not (m_unleashed in current_settings.modeswitches);
+        if failkeyword then
          begin
            oldfailtokenmode:=tokeninfo^[_FAIL].keyword;
            tokeninfo^[_FAIL].keyword:=alllanguagemodes;
@@ -3640,7 +3645,7 @@ implementation
         tcgprocinfo(current_procinfo).parse_body;
 
         { reset _FAIL as _SELF normal }
-        if (pd.proctypeoption=potype_constructor) then
+        if failkeyword then
           tokeninfo^[_FAIL].keyword:=oldfailtokenmode;
 
         { When it's a nested procedure then defer the code generation,

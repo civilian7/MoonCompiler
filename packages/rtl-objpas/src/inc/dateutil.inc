@@ -502,6 +502,7 @@ type
     function GetSecond: Word; inline;
     function GetYear: Word; inline;
     class function GetNow: TDateTime; static; inline;
+    class function GetNowUTC: TDateTime; static; inline;
     class function GetToday: TDateTime; static; inline;
     class function GetTomorrow: TDateTime; static; inline;
     class function GetYesterDay: TDateTime; static; inline;
@@ -522,6 +523,8 @@ type
     class function CreateUnixTime(const Value: Int64): TDateTime; static; inline;
     class function CreateTotalSeconds(const Value: Int64): TDateTime; static; inline;
     class property Now: TDateTime read GetNow;
+    { Delphi's: the current UTC time }
+    class property NowUTC: TDateTime read GetNowUTC;
     class property Today: TDateTime read GetToday;
     class property Yesterday: TDateTime read GetYesterDay;
     class property Tomorrow: TDateTime read GetTomorrow;
@@ -3334,6 +3337,11 @@ end;
 function TDateTimeHelper.GetMonth: Word;
 begin
   Result := MonthOf(Self);
+end;
+
+class function TDateTimeHelper.GetNowUTC: TDateTime;
+begin
+  Result := {$IFDEF FPC_DOTTEDUNITS}System.SysUtils{$ELSE}SysUtils{$ENDIF}.NowUTC;
 end;
 
 class function TDateTimeHelper.GetNow: TDateTime;

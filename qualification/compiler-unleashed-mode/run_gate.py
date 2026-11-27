@@ -45,6 +45,12 @@ CASES = [
     # A Delphi multi-line string with non-ASCII text.
     ('multiline-string-unicode', 'multiline_unicode.pas', [],
      ['16 54620 32']),
+    # An anonymous function inside a generic method specializes a generic.
+    ('anonymous-function-in-generic', 'anon_in_generic.pas', [],
+     ['2 0']),
+    # Fail is an ordinary name in unleashed constructors.
+    ('fail-is-an-identifier', 'fail_identifier.pas', [],
+     ['bad 1']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

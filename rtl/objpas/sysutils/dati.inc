@@ -85,6 +85,11 @@ begin
   Result:=MSecsToTimeStamp(D1);
 end;
 
+function MSecsToTimeStamp(MSecs: Double): TTimeStamp;
+begin
+  Result:=MSecsToTimeStamp(Int64(Trunc(MSecs)));
+end;
+
 function MSecsToTimeStamp(MSecs: Int64): TTimeStamp;
 
 begin

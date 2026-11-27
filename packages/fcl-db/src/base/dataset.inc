@@ -187,7 +187,11 @@ begin
 end;
 
 procedure TDataSet.ClearCalcFields(Buffer: TRecordBuffer);
+begin
+  ClearCalcFields(TRecBuf(Buffer));
+end;
 
+procedure TDataSet.ClearCalcFields(Buffer: TRecBuf);
 begin
   // Empty
 end;
@@ -522,6 +526,11 @@ end;
 
 procedure TDataSet.InternalAddRecord(Buffer: Pointer; AAppend: Boolean);
 begin
+  InternalAddRecord(TRecBuf(Buffer), AAppend);
+end;
+
+procedure TDataSet.InternalAddRecord(Buffer: TRecBuf; Append: Boolean);
+begin
   // empty stub
 end;
 
@@ -536,12 +545,36 @@ begin
 end;
 
 procedure TDataSet.InternalGotoBookmark(ABookmark: Pointer);
+var
+  LBookmark: TBookmark;
+begin
+  LBookmark := nil;
+  SetLength(LBookmark, BookmarkSize);
+  if Assigned(ABookmark) and (BookmarkSize > 0) then
+    Move(ABookmark^, LBookmark[0], BookmarkSize);
+  InternalGotoBookmark(LBookmark);
+end;
+
+procedure TDataSet.InternalGotoBookmark(Bookmark: TBookmark);
 begin
   // empty stub
 end;
 
 function TDataSet.GetFieldData(Field: TField; Buffer: Pointer): Boolean;
+var
+  LValue: TValueBuffer;
+begin
+  { Delphi's form: a value buffer of the field's DataSize, nil to ask
+    whether the field has a value }
+  LValue := nil;
+  if Assigned(Buffer) then
+    SetLength(LValue, Field.DataSize);
+  Result := GetFieldData(Field, LValue);
+  if Result and Assigned(Buffer) and (Length(LValue) > 0) then
+    Move(LValue[0], Buffer^, Length(LValue));
+end;
 
+function TDataSet.GetFieldData(Field: TField; var Buffer: TValueBuffer): Boolean;
 begin
   Result := False;
 end;
@@ -654,9 +687,23 @@ begin
 end;
 
 procedure TDataSet.SetFieldData(Field: TField; Buffer: Pointer);
-
+var
+  LValue: TValueBuffer;
 begin
-// empty procedure
+  { nil sets the field to null }
+  LValue := nil;
+  if Assigned(Buffer) then
+  begin
+    SetLength(LValue, Field.DataSize);
+    if Length(LValue) > 0 then
+      Move(Buffer^, LValue[0], Length(LValue));
+  end;
+  SetFieldData(Field, LValue);
+end;
+
+procedure TDataSet.SetFieldData(Field: TField; Buffer: TValueBuffer);
+begin
+  // empty stub
 end;
 
 procedure TDataSet.SetFieldData(Field: TField; Buffer: Pointer;
@@ -1022,6 +1069,11 @@ end;
 
 procedure TDataSet.InternalInitRecord(Buffer: TRecordBuffer);
 begin
+  InternalInitRecord(TRecBuf(Buffer));
+end;
+
+procedure TDataSet.InternalInitRecord(Buffer: TRecBuf);
+begin
   // empty stub
 end;
 
@@ -1051,15 +1103,36 @@ end;
 
 procedure TDataSet.InternalSetToRecord(Buffer: TRecordBuffer);
 begin
+  InternalSetToRecord(TRecBuf(Buffer));
+end;
+
+procedure TDataSet.InternalSetToRecord(Buffer: TRecBuf);
+begin
   // empty stub
 end;
 
 procedure TDataSet.SetBookmarkFlag(Buffer: TRecordBuffer; Value: TBookmarkFlag);
 begin
+  SetBookmarkFlag(TRecBuf(Buffer), Value);
+end;
+
+procedure TDataSet.SetBookmarkFlag(Buffer: TRecBuf; Value: TBookmarkFlag);
+begin
   // empty stub
 end;
 
 procedure TDataSet.SetBookmarkData(Buffer: TRecordBuffer; Data: Pointer);
+var
+  LBookmark: TBookmark;
+begin
+  LBookmark := nil;
+  SetLength(LBookmark, BookmarkSize);
+  if Assigned(Data) and (BookmarkSize > 0) then
+    Move(Data^, LBookmark[0], BookmarkSize);
+  SetBookmarkData(TRecBuf(Buffer), LBookmark);
+end;
+
+procedure TDataSet.SetBookmarkData(Buffer: TRecBuf; Data: TBookmark);
 begin
   // empty stub
 end;
@@ -1447,11 +1520,27 @@ begin
 end;
 
 procedure TDataSet.GetBookmarkData(Buffer: TRecordBuffer; Data: Pointer);
+var
+  LBookmark: TBookmark;
+begin
+  LBookmark := nil;
+  SetLength(LBookmark, BookmarkSize);
+  GetBookmarkData(TRecBuf(Buffer), LBookmark);
+  if Assigned(Data) and (BookmarkSize > 0) then
+    Move(LBookmark[0], Data^, BookmarkSize);
+end;
+
+procedure TDataSet.GetBookmarkData(Buffer: TRecBuf; Data: TBookmark);
 begin
   // empty stub
 end;
 
 function TDataSet.GetBookmarkFlag(Buffer: TRecordBuffer): TBookmarkFlag;
+begin
+  Result := GetBookmarkFlag(TRecBuf(Buffer));
+end;
+
+function TDataSet.GetBookmarkFlag(Buffer: TRecBuf): TBookmarkFlag;
 begin
   Result := bfCurrent;
 end;
@@ -2539,4 +2628,25 @@ begin
   else
     FDataSet.Next;
   Result:=not FDataSet.EOF;
+end;
+
+function TDataSet.GetRecord(Buffer: TRecordBuffer; GetMode: TGetMode; DoCheck: Boolean): TGetResult;
+begin
+  Result := GetRecord(TRecBuf(Buffer), GetMode, DoCheck);
+end;
+
+function TDataSet.GetRecord(Buffer: TRecBuf; GetMode: TGetMode; DoCheck: Boolean): TGetResult;
+begin
+  { neither form overridden: what the abstract method used to report }
+  Result := grError;
+end;
+
+procedure TDataSet.CalculateFields(Buffer: TRecBuf);
+begin
+  CalculateFields(TRecordBuffer(Buffer));
+end;
+
+procedure TDataSet.GetCalcFields(Buffer: TRecBuf);
+begin
+  GetCalcFields(TRecordBuffer(Buffer));
 end;

@@ -254,6 +254,10 @@ type
 
   TFieldKind = (fkData, fkCalculated, fkLookup, fkInternalCalc);
   TFieldKinds = Set of TFieldKind;
+  { Delphi's: how the fields of a dataset came to be (FPC knows it as
+    TDataSet.DefaultFields) }
+  TFieldLifeCycle = (lcAutomatic, lcPersistent);
+  TFieldLifeCycles = set of TFieldLifeCycle;
 
   TFieldNotifyEvent = procedure(Sender: TField) of object;
   TFieldGetTextEvent = procedure(Sender: TField; var aText: string;
@@ -1368,6 +1372,8 @@ type
       procedure Remove(Value : TField);
       Property Count : Integer Read GetCount;
       Property Dataset : TDataset Read FDataset;
+      Function GetLifeCycles : TFieldLifeCycles;
+      Property LifeCycles : TFieldLifeCycles Read GetLifeCycles;
       Property Fields [Index : Integer] : TField Read GetField Write SetField; default;
     end;
   TFieldsClass = Class of TFields;
@@ -1580,6 +1586,10 @@ type
 }
   TRecordBufferBaseType = AnsiChar; // must match TRecordBuffer.
   TRecordBuffer = PAnsiChar;
+  { Delphi's record buffer handle and field value buffer (TDataSet overloads
+    taking them forward to and from the TRecordBuffer / Pointer ones) }
+  TRecBuf = NativeInt;
+  TValueBuffer = TBytes;
   PBufferList = ^TBufferList;
   TBufferList = array[0..dsMaxBufferCount - 1] of TRecordBuffer;  // Dynamic array in Delphi.
   TBufferArray = ^TRecordBuffer;
@@ -1742,13 +1752,15 @@ type
     procedure BindFields(Binding: Boolean);
     procedure BlockReadNext; virtual;
     function  BookmarkAvailable: Boolean;
-    procedure CalculateFields(Buffer: TRecordBuffer); virtual;
+    procedure CalculateFields(Buffer: TRecordBuffer); overload; virtual;
+    procedure CalculateFields(Buffer: TRecBuf); overload;
     procedure CheckActive; virtual;
     procedure CheckInactive; virtual;
     procedure CheckBiDirectional;
     procedure Loaded; override;
     procedure ClearBuffers; virtual;
-    procedure ClearCalcFields(Buffer: TRecordBuffer); virtual;
+    procedure ClearCalcFields(Buffer: TRecordBuffer); overload; virtual;
+    procedure ClearCalcFields(Buffer: TRecBuf); overload; virtual;
     procedure CloseBlob(Field: TField); virtual;
     procedure CloseCursor; virtual;
     procedure CreateFields; virtual;
@@ -1778,7 +1790,8 @@ type
     function  FindRecord(Restart, GoForward: Boolean): Boolean; virtual;
     procedure FreeFieldBuffers; virtual;
     function  GetBookmarkStr: TBookmarkStr; virtual;
-    procedure GetCalcFields(Buffer: TRecordBuffer); virtual;
+    procedure GetCalcFields(Buffer: TRecordBuffer); overload; virtual;
+    procedure GetCalcFields(Buffer: TRecBuf); overload;
     function  GetCanModify: Boolean; virtual;
     procedure GetChildren(Proc: TGetChildProc; Root: TComponent); override;
     function  GetFieldClass(FieldType: TFieldType): TFieldClass; virtual;
@@ -1834,28 +1847,37 @@ type
     property Constraints: TCheckConstraints read FConstraints write SetConstraints;
     function AllocRecordBuffer: TRecordBuffer; virtual;
     procedure FreeRecordBuffer(var Buffer: TRecordBuffer); virtual;
-    procedure GetBookmarkData(Buffer: TRecordBuffer; Data: Pointer); virtual;
-    function GetBookmarkFlag(Buffer: TRecordBuffer): TBookmarkFlag; virtual;
+    procedure GetBookmarkData(Buffer: TRecordBuffer; Data: Pointer); overload; virtual;
+    procedure GetBookmarkData(Buffer: TRecBuf; Data: TBookmark); overload; virtual;
+    function GetBookmarkFlag(Buffer: TRecordBuffer): TBookmarkFlag; overload; virtual;
+    function GetBookmarkFlag(Buffer: TRecBuf): TBookmarkFlag; overload; virtual;
     function GetDataSource: TDataSource; virtual;
     function GetRecordSize: Word; virtual;
-    procedure InternalAddRecord(Buffer: Pointer; AAppend: Boolean); virtual;
+    procedure InternalAddRecord(Buffer: Pointer; AAppend: Boolean); overload; virtual;
+    procedure InternalAddRecord(Buffer: TRecBuf; Append: Boolean); overload; virtual;
     procedure InternalDelete; virtual;
     procedure InternalFirst; virtual;
-    procedure InternalGotoBookmark(ABookmark: Pointer); virtual;
+    procedure InternalGotoBookmark(ABookmark: Pointer); overload; virtual;
+    procedure InternalGotoBookmark(Bookmark: TBookmark); overload; virtual;
     procedure InternalHandleException; virtual;
-    procedure InternalInitRecord(Buffer: TRecordBuffer); virtual;
+    procedure InternalInitRecord(Buffer: TRecordBuffer); overload; virtual;
+    procedure InternalInitRecord(Buffer: TRecBuf); overload; virtual;
     procedure InternalLast; virtual;
     procedure InternalPost; virtual;
-    procedure InternalSetToRecord(Buffer: TRecordBuffer); virtual;
-    procedure SetBookmarkFlag(Buffer: TRecordBuffer; Value: TBookmarkFlag); virtual;
-    procedure SetBookmarkData(Buffer: TRecordBuffer; Data: Pointer); virtual;
+    procedure InternalSetToRecord(Buffer: TRecordBuffer); overload; virtual;
+    procedure InternalSetToRecord(Buffer: TRecBuf); overload; virtual;
+    procedure SetBookmarkFlag(Buffer: TRecordBuffer; Value: TBookmarkFlag); overload; virtual;
+    procedure SetBookmarkFlag(Buffer: TRecBuf; Value: TBookmarkFlag); overload; virtual;
+    procedure SetBookmarkData(Buffer: TRecordBuffer; Data: Pointer); overload; virtual;
+    procedure SetBookmarkData(Buffer: TRecBuf; Data: TBookmark); overload; virtual;
     procedure SetUniDirectional(const Value: Boolean);
     class function FieldDefsClass : TFieldDefsClass; virtual;
     class function FieldsClass : TFieldsClass; virtual;
     Property MyDataSources[aIndex : integer] : TDatasource Read GetDatasources;
     Property MyDataSourceCount : Integer Read GetDatasourceCount;
   protected { abstract methods }
-    function GetRecord(Buffer: TRecordBuffer; GetMode: TGetMode; DoCheck: Boolean): TGetResult; virtual; abstract;
+    function GetRecord(Buffer: TRecordBuffer; GetMode: TGetMode; DoCheck: Boolean): TGetResult; overload; virtual;
+    function GetRecord(Buffer: TRecBuf; GetMode: TGetMode; DoCheck: Boolean): TGetResult; overload; virtual;
     procedure InternalClose; virtual; abstract;
     procedure InternalOpen; virtual; abstract;
     procedure InternalInitFieldDefs; virtual; abstract;
@@ -1891,8 +1913,10 @@ type
     destructor Destroy; override;
     function ActiveBuffer: TRecordBuffer;
     function GetFieldData(Field: TField; Buffer: Pointer): Boolean; overload; virtual;
+    function GetFieldData(Field: TField; var Buffer: TValueBuffer): Boolean; overload; virtual;
     function GetFieldData(Field: TField; Buffer: Pointer; NativeFormat: Boolean): Boolean; overload; virtual;
     procedure SetFieldData(Field: TField; Buffer: Pointer); overload; virtual;
+    procedure SetFieldData(Field: TField; Buffer: TValueBuffer); overload; virtual;
     procedure SetFieldData(Field: TField; Buffer: Pointer; NativeFormat: Boolean); overload; virtual;
     procedure Append;
     procedure AppendRecord(const Values: array of const);
