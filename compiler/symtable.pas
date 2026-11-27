@@ -4186,6 +4186,10 @@ implementation
       end;
 
 
+    function searchsym_in_reexports(pmod:tmodule;const s:TIDString;out srsym:tsym;out srsymtable:TSymtable;
+      depth:longint):boolean; forward;
+
+
     function searchsym_in_module(pm:pointer;const s : TIDString;out srsym:tsym;out srsymtable:TSymtable):boolean;
       var
         pmod : tmodule;
@@ -4220,6 +4224,46 @@ implementation
                 result:=true;
                 exit;
               end;
+          end;
+        { what the unit passes on ("uses export") is reachable by its
+          qualified name too: Bundle.TForm, Winapi.Windows.GetCurrentThreadId
+          for a unit that re-exports Windows }
+        if searchsym_in_reexports(pmod,s,srsym,srsymtable,0) then
+          begin
+            result:=true;
+            exit;
+          end;
+        srsym:=nil;
+        srsymtable:=nil;
+      end;
+
+
+    function searchsym_in_reexports(pmod:tmodule;const s:TIDString;out srsym:tsym;out srsymtable:TSymtable;
+      depth:longint):boolean;
+      var
+        pu : tused_unit;
+      begin
+        result:=false;
+        srsym:=nil;
+        srsymtable:=nil;
+        if depth>16 then
+          exit;
+        pu:=tused_unit(pmod.used_units.first);
+        while assigned(pu) do
+          begin
+            if pu.in_interface and pu.reexport and assigned(pu.u.globalsymtable) then
+              begin
+                srsym:=tsym(pu.u.globalsymtable.Find(s));
+                if assigned(srsym) then
+                  begin
+                    srsymtable:=pu.u.globalsymtable;
+                    addsymref(srsym);
+                    exit(true);
+                  end;
+                if searchsym_in_reexports(pu.u,s,srsym,srsymtable,depth+1) then
+                  exit(true);
+              end;
+            pu:=tused_unit(pu.next);
           end;
         srsym:=nil;
         srsymtable:=nil;
