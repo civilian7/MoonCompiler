@@ -51,6 +51,9 @@ CASES = [
     # Fail is an ordinary name in unleashed constructors.
     ('fail-is-an-identifier', 'fail_identifier.pas', [],
      ['bad 1']),
+    # "inherited;" in a message handler reaches a private handler in another unit.
+    ('message-inherited-private', 'msg_inherited_private.pas', [],
+     ['10']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

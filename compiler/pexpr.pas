@@ -6111,6 +6111,13 @@ implementation
                            include(current_procinfo.flags,pi_has_inherited);
                            if anon_inherited then
                              include(callflags,cnf_anon_inherited);
+                           { a message method's "inherited;" calls the ancestor's
+                             handler of the same message - found by number, so its
+                             visibility does not matter (Delphi: a private handler
+                             in another unit is still called) }
+                           if anon_inherited and
+                              ((po_msgint in pd.procoptions) or (po_msgstr in pd.procoptions)) then
+                             include(callflags,cnf_ignore_visibility);
                            do_member_read(hclassdef,getaddr,srsym,p1,again,callflags,spezcontext);
                          end;
                        if p1.nodetype=errorn then
