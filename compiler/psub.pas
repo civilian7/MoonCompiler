@@ -442,8 +442,11 @@ implementation
          read_declarations(islibrary);
 
          { do we have an assembler block without the po_assembler?
-           we should allow this for Delphi compatibility (PFV) }
-         if (current_scanner.token=_ASM) and (m_delphi in current_settings.modeswitches) then
+           we should allow this for Delphi compatibility (PFV), and in
+           unleashed, which takes Delphi code; in objfpc it is an error, so
+           no valid source changes meaning }
+         if (current_scanner.token=_ASM) and
+            ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
            begin
              include(current_procinfo.procdef.procoptions,po_assembler);
              implicit_delphi_assembler:=true;

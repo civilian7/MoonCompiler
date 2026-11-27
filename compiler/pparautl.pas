@@ -973,8 +973,8 @@ implementation
                       { In delphi it is possible to specify the calling
                         convention in the interface or implementation if
                         there was no convention specified in the other
-                        part }
-                      if (m_delphi in current_settings.modeswitches) then
+                        part; so in unleashed, which takes Delphi code }
+                      if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
                         begin
                           if not(po_hascallingconvention in currpd.procoptions) then
                             currpd.proccalloption:=fwpd.proccalloption

@@ -312,7 +312,8 @@ implementation
             inside the brackets is an attribute }
           paraattrs:=nil;
           had_ref_modifier:=false;
-          if m_delphi in current_settings.modeswitches then
+          { unleashed takes Delphi code: [ref] and parameter attributes too }
+          if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
             while (current_scanner.token=_LECKKLAMMER) and
                   not had_ref_modifier do
               begin
@@ -342,7 +343,7 @@ implementation
           else
             if try_to_consume(_CONST) then
               begin
-                if (m_delphi in current_settings.modeswitches) and
+                if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                    (current_scanner.token=_LECKKLAMMER) then
                   begin
                     consume_delphi_ref_modifier;
@@ -744,7 +745,8 @@ implementation
                     { Delphi name for the copy management operator }
                     _ASSIGN:optoken:=_OP_COPY;
                     else
-                    if (m_delphi in current_settings.modeswitches) then
+                    { Delphi's operator names; unleashed takes Delphi code }
+                    if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
                       case lastidtoken of
                         _IMPLICIT:optoken:=_ASSIGNMENT;
                         _NEGATIVE:optoken:=_MINUS;
@@ -1541,6 +1543,7 @@ implementation
         procedure read_returndef(pd: tprocdef);
           var
             popclass: integer;
+            old_block_type: tblock_type;
             old_parse_generic: boolean;
             old_current_structdef: tabstractrecorddef;
             old_current_genericdef,
@@ -1583,7 +1586,13 @@ implementation
             parse_generic:=(df_generic in pd.defoptions);
             if pd.is_generic or pd.is_specialization then
               symtablestack.push(pd.parast);
+            { a type context: the scanner then reads ">>" as two closing
+              brackets (TArray<TArray<T>>), also in an implementation header }
+            old_block_type:=block_type;
+            if not (block_type in [bt_type,bt_var_type,bt_const_type]) then
+              block_type:=bt_var_type;
             pd.returndef:=result_type([stoAllowSpecialization]);
+            block_type:=old_block_type;
 
             { cannot return a record with a flexible array member by value;
               the size of the result is not statically known }

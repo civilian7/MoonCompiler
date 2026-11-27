@@ -905,6 +905,12 @@ begin
   FIsSingleByte := False;
 end;
 
+constructor TUTF8Encoding.Create(AEncoderShouldEmitUTF8Identifier: Boolean);
+begin
+  Create;
+  FNoPreamble := not AEncoderShouldEmitUTF8Identifier;
+end;
+
 function TUTF8Encoding.Clone: TEncoding;
 begin
   Result := TUTF8Encoding.Create;
@@ -922,6 +928,8 @@ end;
 
 function TUTF8Encoding.GetPreamble: TBytes;
 begin
+  if FNoPreamble then
+    Exit(nil);
   SetLength(Result, 3);
   Result[0] := $EF;
   Result[1] := $BB;

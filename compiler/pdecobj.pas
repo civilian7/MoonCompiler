@@ -851,9 +851,10 @@ implementation
                 if (hdef.typ=objectdef) or
                     (
                       { primitive types are allowed for record helpers in mode
-                        delphi }
+                        delphi, and in unleashed, which takes Delphi code
+                        (record helper for an enumeration, TDateTime, ...) }
                       (hdef.typ<>recorddef) and
-                      not (m_delphi in current_settings.modeswitches)
+                      ([m_delphi,m_unleashed]*current_settings.modeswitches=[])
                     ) then
                   Message1(type_e_record_type_expected,hdef.typename)
                 else

@@ -1607,12 +1607,14 @@ implementation
           end;
           consume(current_scanner.token);
           { handle deprecated message }
-          if ((current_scanner.token=_CSTRING) or (current_scanner.token=_CCHAR)) and last_is_deprecated then
+          if (current_scanner.token in [_CSTRING,_CCHAR,_CWSTRING,_CWCHAR]) and last_is_deprecated then
             begin
               if deprecatedmsg<>nil then
                 internalerror(201001221);
               if current_scanner.token=_CSTRING then
                 deprecatedmsg:=stringdup(current_scanner.cstringpattern)
+              else if current_scanner.token in [_CWSTRING,_CWCHAR] then
+                deprecatedmsg:=stringdup(copy(hintmessage_utf8(current_scanner.patternw),1,255))
               else
                 deprecatedmsg:=stringdup(current_scanner.pattern);
               consume(current_scanner.token);

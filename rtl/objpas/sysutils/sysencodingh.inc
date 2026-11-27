@@ -154,6 +154,8 @@ type
   { TUTF8Encoding }
 
   TUTF8Encoding = class(TUTF7Encoding)
+  private
+    FNoPreamble: Boolean;
   strict protected
     function GetByteCount(Chars: PUnicodeChar; CharCount: Integer): Integer; overload; override;
     function GetBytes(Chars: PUnicodeChar; CharCount: Integer; Bytes: PByte; ByteCount: Integer): Integer; overload; override;
@@ -161,6 +163,8 @@ type
     function GetChars(Bytes: PByte; ByteCount: Integer; Chars: PUnicodeChar; CharCount: Integer): Integer; overload; override;
   public
     constructor Create; override;
+    { Delphi's: False makes GetPreamble empty (UTF-8 without a BOM) }
+    constructor Create(AEncoderShouldEmitUTF8Identifier: Boolean); overload;
     function Clone: TEncoding; override;
     function GetMaxByteCount(CharCount: Integer): Integer; override;
     function GetMaxCharCount(ByteCount: Integer): Integer; override;

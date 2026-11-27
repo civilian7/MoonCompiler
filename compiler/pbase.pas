@@ -26,7 +26,7 @@ unit pbase;
 interface
 
     uses
-       cutils,cclasses,
+       widestr,cutils,cclasses,
        tokens,globtype,
        symconst,symbase,symtype,symdef,symsym,symtable
        ;
@@ -115,6 +115,7 @@ interface
     function try_consume_unitsym_no_specialize(var srsym:tsym;var srsymtable:TSymtable;var tokentoconsume:ttoken;flags:tconsume_unitsym_flags;sympattern:TSymStr):boolean;
 
     function try_consume_hintdirective(var symopt:tsymoptions; var deprecatedmsg:pshortstring):boolean;
+    function hintmessage_utf8(w:tcompilerwidestring):ansistring;
 
     { just for an accurate position of the end of a procedure (PM) }
     var
@@ -636,6 +637,52 @@ implementation
         result:=try_consume_unitsym(srsym,srsymtable,tokentoconsume,flags,dummy,sympattern);
       end;
 
+    { a hint directive's message as UTF-8: a literal with non-ASCII text
+      (deprecated '한글 메시지') is a wide string token }
+    function hintmessage_utf8(w:tcompilerwidestring):ansistring;
+
+      procedure put(b:longword);
+        begin
+          result:=result+chr(b);
+        end;
+
+      var
+        i : sizeint;
+        c,c2 : longword;
+      begin
+        result:='';
+        i:=0;
+        while i<w.len do
+          begin
+            c:=w.data[i];
+            inc(i);
+            if (c>=$D800) and (c<=$DBFF) and (i<w.len) then
+              begin
+                c2:=w.data[i];
+                if (c2>=$DC00) and (c2<=$DFFF) then
+                  begin
+                    c:=$10000+((c-$D800) shl 10)+(c2-$DC00);
+                    inc(i);
+                  end;
+              end;
+            if c<$80 then
+              put(c)
+            else if c<$800 then
+              begin
+                put($C0 or (c shr 6)); put($80 or (c and $3F));
+              end
+            else if c<$10000 then
+              begin
+                put($E0 or (c shr 12)); put($80 or ((c shr 6) and $3F)); put($80 or (c and $3F));
+              end
+            else
+              begin
+                put($F0 or (c shr 18)); put($80 or ((c shr 12) and $3F));
+                put($80 or ((c shr 6) and $3F)); put($80 or (c and $3F));
+              end;
+          end;
+      end;
+
     function try_consume_hintdirective(var symopt:tsymoptions; var deprecatedmsg:pshortstring):boolean;
       var
         last_is_deprecated:boolean;
@@ -692,12 +739,14 @@ implementation
           end;
           consume(current_scanner.token);
           { handle deprecated message }
-          if ((current_scanner.token=_CSTRING) or (current_scanner.token=_CCHAR)) and last_is_deprecated then
+          if (current_scanner.token in [_CSTRING,_CCHAR,_CWSTRING,_CWCHAR]) and last_is_deprecated then
             begin
               if not assigned(deprecatedmsg) then
                 begin
                   if current_scanner.token=_CSTRING then
                     deprecatedmsg:=stringdup(current_scanner.cstringpattern)
+                  else if current_scanner.token in [_CWSTRING,_CWCHAR] then
+                    deprecatedmsg:=stringdup(copy(hintmessage_utf8(current_scanner.patternw),1,255))
                   else
                     deprecatedmsg:=stringdup(current_scanner.pattern);
                 end;
