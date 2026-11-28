@@ -6071,7 +6071,7 @@ implementation
                                        begin
                                          hdef:=tdef(srsym.Owner.defowner);
                                          { Delphi binds inherited helper calls statically. }
-                                         useself:=not (m_delphi in current_settings.modeswitches);
+                                         useself:=[m_delphi,m_unleashed]*current_settings.modeswitches=[];
                                        end;
                                    end
                                  else

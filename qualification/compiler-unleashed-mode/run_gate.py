@@ -66,6 +66,9 @@ CASES = [
     # An anonymous method picks the overload with the identical signature.
     ('anonymous-overload-exact', 'anon_overload_exact.pas', [],
      ['index 7']),
+    # inherited in a class helper binds statically to the helped class.
+    ('helper-inherited-static', 'helper_inherited_static.pas', [],
+     ['leaf helper base 1']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
