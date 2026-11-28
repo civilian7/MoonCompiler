@@ -2684,7 +2684,8 @@ implementation
         po_comp: tprocoptions;
         pa_comp: tcompare_paras_options;
         captured : tfplist;
-        dstisfuncref : boolean;
+        dstisfuncref,
+        inexactparas : boolean;
       begin
          proc_to_procvar_equal_internal:=te_incompatible;
          if not(assigned(def1)) or not(assigned(def2)) then
@@ -2761,6 +2762,9 @@ implementation
               is never exact, so map an exact match of the parameters to
               te_equal }
             eq:=compare_paras(def1.paras,def2.paras,cp_procvar,pa_comp);
+            { parameters that are only equal (a subrange spanning Integer, a
+              distinct alias) lose to identical ones among overloads }
+            inexactparas:=eq<>te_exact;
             if eq=te_exact then
              eq:=te_equal;
             if (eq=te_equal) then
@@ -2847,6 +2851,8 @@ implementation
                     eq:=te_convert_l2;
                   end;
               end;
+            if inexactparas and (eq>te_convert_l6) and (eq<te_equal) then
+              eq:=pred(eq);
             proc_to_procvar_equal_internal:=eq;
           end;
       end;

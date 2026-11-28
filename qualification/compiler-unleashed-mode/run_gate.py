@@ -63,6 +63,9 @@ CASES = [
     # An inline variable inferred from an anonymous function can be called.
     ('anonymous-function-inferred-call', 'anon_inferred_call.pas', [],
      ['TRUE 42']),
+    # An anonymous method picks the overload with the identical signature.
+    ('anonymous-overload-exact', 'anon_overload_exact.pas', [],
+     ['index 7']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
