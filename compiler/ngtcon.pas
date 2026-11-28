@@ -1318,17 +1318,22 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         llofs : tasmlabofs;
         dynarrdef : tdef;
         oldchararraydef : tarraydef;
+        bracketed : boolean;
       begin
         { dynamic array }
         if is_dynamic_array(def) then
           begin
+            { delphi: [a, b]; fpc: (a, b); unleashed takes either (the closing
+              token matches the opening one) }
+            bracketed:=(m_delphi in current_settings.modeswitches) or
+              ((m_unleashed in current_settings.modeswitches) and (current_scanner.token=_LECKKLAMMER));
             if try_to_consume(_NIL) then
               begin
                 ftcb.emit_tai(Tai_const.Create_sym(nil),def);
               end
-            else if try_to_consume(LKlammerToken[m_delphi in current_settings.modeswitches]) then
+            else if try_to_consume(LKlammerToken[bracketed]) then
               begin
-                if try_to_consume(RKlammerToken[m_delphi in current_settings.modeswitches]) then
+                if try_to_consume(RKlammerToken[bracketed]) then
                   begin
                     ftcb.emit_tai(tai_const.create_sym(nil),def);
                   end
@@ -1350,7 +1355,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
                       begin
                         read_typed_const_data(def.elementdef);
                         inc(dyncount);
-                        if try_to_consume(RKlammerToken[m_delphi in current_settings.modeswitches]) then
+                        if try_to_consume(RKlammerToken[bracketed]) then
                           break
                         else
                           consume(_COMMA);

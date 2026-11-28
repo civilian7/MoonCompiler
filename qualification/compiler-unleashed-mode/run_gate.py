@@ -111,6 +111,9 @@ CASES = [
     # Delphi's public TWriter.WriteProperties.
     ('writer-properties', 'writer_properties.pas', [],
      ['TRUE']),
+    # Delphi's [..] typed dynamic-array constant (FPC's (..) still works).
+    ('dynarray-const-brackets', 'dynarray_const_brackets.pas', [],
+     ['3 WHERE 2 0']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
