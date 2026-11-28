@@ -90,6 +90,9 @@ CASES = [
      ['second'], ['both provide']),
     ('helper-delphi-difference', 'helper_delphi_diff.pas', ['-vw'],
      ['old-helper'], ['Delphi would use']),
+    # Delphi's type compatibility: pointer and class, dynamic array to Pointer.
+    ('pointer-class', 'pointer_class.pas', [],
+     ['TRUE TRUE 7']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

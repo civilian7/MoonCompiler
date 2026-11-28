@@ -658,7 +658,7 @@ implementation
                    end;
                  objectdef:
                    begin
-                     if (m_delphi in current_settings.modeswitches) and
+                     if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                         is_implicit_pointer_object_type(def_from) and
                         (cdo_explicit in cdoptions) then
                       begin
@@ -1118,7 +1118,7 @@ implementation
                              doconv:=tc_equal;
                              eq:=te_convert_l1;
                            end
-                         else if m_delphi in current_settings.modeswitches then
+                         else if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
                            begin
                              doconv:=tc_int_2_int;
                              eq:=te_convert_l1;
@@ -1140,7 +1140,7 @@ implementation
                              doconv:=tc_equal;
                              eq:=te_convert_l1;
                            end
-                         else if m_delphi in current_settings.modeswitches then
+                         else if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
                            begin
                              doconv:=tc_int_2_int;
                              eq:=te_convert_l1;
@@ -1365,7 +1365,7 @@ implementation
                             else
                             { array -> array }
                              if ((not(m_tp7 in current_settings.modeswitches) and
-                                  not(m_delphi in current_settings.modeswitches)) or
+                                  ([m_delphi,m_unleashed]*current_settings.modeswitches=[])) or
                                 { allow assigning vector results to regular
                                   arrays. TODO: change once we expose vector types }
                                  tarraydef(def_from).is_hwvector) and
@@ -1563,7 +1563,7 @@ implementation
                              eq:=te_convert_l2
                          end
                         else
-                         if (m_delphi in current_settings.modeswitches) and is_integer(def_from) then
+                         if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and is_integer(def_from) then
                           begin
                             doconv:=tc_cord_2_pointer;
                             eq:=te_convert_l5;
@@ -1580,7 +1580,7 @@ implementation
                          (
                           (cdo_explicit in cdoptions) and
                           (
-                           (m_delphi in current_settings.modeswitches) or
+                           ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) or
                            { Don't allow pchar(char) in fpc modes }
                            is_integer(def_from)
                           )
@@ -1601,7 +1601,7 @@ implementation
                        typecasts must not be treated as integer-like conversions
                      }
                      if (((cdo_explicit in cdoptions) and
-                          ((m_delphi in current_settings.modeswitches) or
+                          (([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) or
                            (target_info.system in systems_jvm)
                           )
                          ) or
@@ -1617,7 +1617,7 @@ implementation
                              doconv:=tc_equal;
                              eq:=te_convert_l1;
                            end
-                         else if m_delphi in current_settings.modeswitches then
+                         else if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
                            begin
                              doconv:=tc_int_2_int;
                              eq:=te_convert_l1;
@@ -1658,7 +1658,7 @@ implementation
                         end
                      else
                        { dynamic array to pointer, delphi only }
-                       if (m_delphi in current_settings.modeswitches) and
+                       if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                           is_dynamic_array(def_from) and
                           is_voidpointer(def_to) then
                         begin
@@ -2003,7 +2003,7 @@ implementation
                 if is_implicit_pointer_object_type(def_to) then
                  begin
                    { void pointer also for delphi mode }
-                   if (m_delphi in current_settings.modeswitches) and
+                   if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                       is_voidpointer(def_from) then
                     begin
                       doconv:=tc_equal;
@@ -2097,7 +2097,7 @@ implementation
                           (def_from.typ=orddef) and
                           not is_void(def_from)
                         ))) and
-                      (m_delphi in current_settings.modeswitches) and
+                      ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                       (cdo_explicit in cdoptions) then
                      begin
                        doconv:=tc_int_2_int;
@@ -2136,7 +2136,7 @@ implementation
                     end;
                  end
                else
-                 if (m_delphi in current_settings.modeswitches) and
+                 if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                     is_voidpointer(def_from) then
                   begin
                     doconv:=tc_equal;
@@ -2273,7 +2273,7 @@ implementation
               pair: normalizing them in separate fallbacks is not
               compositional when both definitions are distinct. }
             if not assigned(operatorpd) and
-               (m_delphi in current_settings.modeswitches) and
+               ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                ((def_from.typ=variantdef) or (def_to.typ=variantdef)) then
               begin
                 baseuniquefrom:=def_from;
@@ -2749,7 +2749,7 @@ implementation
                not (po_is_function_ref in def2.procoptions)
              ) then
            include(po_comp,po_staticmethod);
-         if (m_delphi in current_settings.modeswitches) then
+         if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
            exclude(po_comp,po_varargs);
          { for blocks, the calling convention doesn't matter because we have to
            generate a wrapper anyway }
