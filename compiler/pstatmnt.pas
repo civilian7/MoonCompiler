@@ -1625,6 +1625,18 @@ implementation
 
               { Infer element type from collection }
               elemdef := get_for_in_element_type(expr);
+              { a literal of string constants: its elements are strings (as
+                for `var s := 'abc'`), not constant char arrays or ShortStrings }
+              if assigned(elemdef) and (expr.nodetype=arrayconstructorn) and
+                 (is_conststring_array(elemdef) or is_shortstring(elemdef) or is_char(elemdef) or is_widechar(elemdef)) then
+                begin
+                  if m_default_unicodestring in current_settings.modeswitches then
+                    elemdef:=cunicodestringtype
+                  else if m_default_ansistring in current_settings.modeswitches then
+                    elemdef:=getansistringdef
+                  else
+                    elemdef:=cshortstringtype;
+                end;
               if assigned(elemdef) and (elemdef <> generrordef) then
                 begin
                   loopvs.vardef := elemdef;
@@ -2524,7 +2536,8 @@ implementation
            begin
              consume(_VAR);
 
-             if not (symtablestack.top.symtabletype in [localsymtable,staticsymtable,blocksymtable]) then
+             { also inside a with statement's body (a withsymtable on top) }
+             if not (symtablestack.top.symtabletype in [localsymtable,staticsymtable,blocksymtable,withsymtable]) then
                begin
                  Message(parser_e_syntax_error);
                  result := cerrornode.create;
@@ -2551,7 +2564,13 @@ implementation
              forblockst:=nil;
              if assigned(current_procinfo) then
                begin
-                 forblockst:=tblocksymtable.create(symtablestack.top);
+                 { in a with body the block hangs off the routine's locals, as
+                   `with var` does: a withsymtable has no place in mangled names }
+                 if (symtablestack.top.symtabletype=withsymtable) and
+                    assigned(current_procinfo.procdef.localst) then
+                   forblockst:=tblocksymtable.create(current_procinfo.procdef.localst)
+                 else
+                   forblockst:=tblocksymtable.create(symtablestack.top);
                  symtablestack.push(forblockst);
                end;
 

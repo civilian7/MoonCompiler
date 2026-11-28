@@ -1379,6 +1379,30 @@ begin
   IntConstList.Add(TIntConst.Create(IntegerType, IdentToIntFn, IntToIdentFn));
 end;
 
+procedure UnregisterIntegerConsts(IntegerType: Pointer; IdentToIntFn: TIdentToInt;
+  IntToIdentFn: TIntToIdent);
+var
+  i: Integer;
+  Entry: TIntConst;
+begin
+  with IntConstList.LockList do
+  try
+    for i := Count - 1 downto 0 do
+    begin
+      Entry := TIntConst(Items[i]);
+      if (Entry.IntegerType = IntegerType) and (@Entry.IdentToIntFn = @IdentToIntFn) and
+         (@Entry.IntToIdentFn = @IntToIdentFn) then
+      begin
+        Delete(i);
+        Entry.Free;
+        Break;
+      end;
+    end;
+  finally
+    IntConstList.UnlockList;
+  end;
+end;
+
 function FindIntToIdent(AIntegerType: Pointer): TIntToIdent;
 var
   i: Integer;

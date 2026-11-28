@@ -610,6 +610,16 @@ implementation
              { ignore is_publishable for interfaces (related to $M+ directive).
                $M has effect on visibility of default section for classes.
                Interface has always only public section (fix for problem in tb0631.pp) }
+             { Delphi code publishes record properties (not streamed): they are
+               made public with a warning, as the ignored kinds below }
+             if (p.propdef.typ=recorddef) and
+                ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
+                not is_interface(astruct) then
+               begin
+                 Message(parser_w_ignoring_published_property);
+                 p.visibility:=vis_public;
+               end
+             else
              if (sp_static in p.symoptions) or ((p.propdef.is_publishable=pp_error) and not is_interface(astruct)) then
                begin
                  Message(parser_e_cant_publish_that_property);
