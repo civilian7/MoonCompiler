@@ -533,6 +533,42 @@ implementation
       end;
 
 
+    { the implementing method's parameters match the interface method's: the
+      same, or (Delphi, unleashed) differing only in const vs constref - Delphi
+      code declares QueryInterface(const IID: TGUID; ...) for FPC's constref one,
+      and a const record that size is passed by reference anyway }
+    function intf_paras_match(intfpd,implpd: tprocdef): boolean;
+      var
+        i1,i2 : longint;
+        p1,p2 : tparavarsym;
+      begin
+        result:=compare_paras(intfpd.paras,implpd.paras,cp_all,[cpo_ignorehidden,cpo_ignoreuniv])>=te_equal;
+        if result or
+           ([m_delphi,m_unleashed]*current_settings.modeswitches=[]) or
+           (compare_paras(intfpd.paras,implpd.paras,cp_all,[cpo_ignorehidden,cpo_ignoreuniv,cpo_ignorevarspez])<te_equal) then
+          exit;
+        i1:=0;
+        i2:=0;
+        while true do
+          begin
+            while (i1<intfpd.paras.count) and (vo_is_hidden_para in tparavarsym(intfpd.paras[i1]).varoptions) do
+              inc(i1);
+            while (i2<implpd.paras.count) and (vo_is_hidden_para in tparavarsym(implpd.paras[i2]).varoptions) do
+              inc(i2);
+            if (i1>=intfpd.paras.count) or (i2>=implpd.paras.count) then
+              break;
+            p1:=tparavarsym(intfpd.paras[i1]);
+            p2:=tparavarsym(implpd.paras[i2]);
+            if (p1.varspez<>p2.varspez) and
+               not ((p1.varspez in [vs_const,vs_constref]) and (p2.varspez in [vs_const,vs_constref]) and
+                    (p2.vardef.typ=recorddef) and (p2.vardef.size>sizeof(pint))) then
+              exit;
+            inc(i1);
+            inc(i2);
+          end;
+        result:=true;
+      end;
+
     function TVMTBuilder.intf_search_procdef_by_name(proc: tprocdef;const name: string;
       adoptinterfaceabi: boolean): tprocdef;
       const
@@ -564,7 +600,7 @@ implementation
                     if po_overload in implprocdef.procoptions then
                       overload:=true;
                      if (implprocdef.procsym=tprocsym(srsym)) and
-                        (compare_paras(proc.paras,implprocdef.paras,cp_all,[cpo_ignorehidden,cpo_ignoreuniv])>=te_equal) and
+                        intf_paras_match(proc,implprocdef) and
                         (compare_defs(proc.returndef,implprocdef.returndef,nothingn)>=te_equal) and
                         (proc.proccalloption=implprocdef.proccalloption) and
                         (proc.proctypeoption=implprocdef.proctypeoption) and

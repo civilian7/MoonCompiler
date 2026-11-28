@@ -868,6 +868,8 @@ const
 
 Type
   TEditCharCase = (ecNormal, ecUpperCase, ecLowerCase);
+  { which scroll bars a control shows (Delphi's System.UITypes) }
+  TScrollStyle = (ssNone, ssHorizontal, ssVertical, ssBoth);
 
   TTouchTracking = set of (ttVertical, ttHorizontal);
 

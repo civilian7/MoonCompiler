@@ -2270,14 +2270,14 @@ implementation
               if assigned(hsym) and
                  (
                   (
-                   not(m_delphi in current_settings.modeswitches) and
+                   ([m_delphi,m_unleashed]*current_settings.modeswitches=[]) and
                    is_visible_for_object(hsym,tobjectdef(defowner))
                   ) or
                   (
                    { In Delphi, you can repeat members of a parent class. You can't }
                    { do this for objects however, and you (obviously) can't         }
                    { declare two fields with the same name in a single class        }
-                   (m_delphi in current_settings.modeswitches) and
+                   ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                    (
                     is_object(tdef(defowner)) or
                     (hsym.owner = self)

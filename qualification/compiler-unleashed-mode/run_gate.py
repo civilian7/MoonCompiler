@@ -69,6 +69,9 @@ CASES = [
     # inherited in a class helper binds statically to the helped class.
     ('helper-inherited-static', 'helper_inherited_static.pas', [],
      ['leaf helper base 1']),
+    # A field hides a visible ancestor field; const implements constref.
+    ('field-hides-parent', 'field_hides_parent.pas', [],
+     ['leaf 7 66']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
