@@ -17,8 +17,9 @@ unit System.UITypes;
 
 {$mode delphi}
 
-// LCL defined all sets with SizeOf()=4
-{$PACKSET FIXED}
+// Delphi's set sizes (TFontStyles is one byte): Delphi code casts and
+// asserts them. FPC kept 4 (PACKSET FIXED) for the LCL, which this toolchain
+// does not build on.
 
 interface
 

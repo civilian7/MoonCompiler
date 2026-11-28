@@ -3439,9 +3439,14 @@ implementation
                        a one-byte set in Delphi, four here) or back: through the
                        unsigned integer of the set's own size }
                      if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
-                        (((left.resultdef.typ=setdef) and is_integer(resultdef)) or
-                         ((resultdef.typ=setdef) and is_integer(left.resultdef))) and
-                        (left.resultdef.size<>resultdef.size) then
+                        { integer to set: any integer but the set's own unsigned one
+                          (a folded Byte(5) is a ShortInt constant, the set one byte) }
+                        (((left.resultdef.typ=setdef) and is_integer(resultdef) and
+                          (left.resultdef.size<>resultdef.size)) or
+                         ((resultdef.typ=setdef) and is_integer(left.resultdef) and
+                          ((left.resultdef.size<>resultdef.size) or is_signed(left.resultdef) or
+                           { a constant: Delphi casts TFontStyles(Byte(5)) too }
+                           ((left.nodetype=ordconstn) and not (nf_internal in flags))))) then
                        begin
                          if left.resultdef.typ=setdef then
                            hdef:=left.resultdef

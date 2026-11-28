@@ -802,9 +802,12 @@ implementation
                  exclude(init_settings.localswitches,cs_pointermath);
              end;
 
-           { Default enum and set packing for delphi/tp7 }
+           { Default enum and set packing for delphi/tp7 - and unleashed, which
+             reads Delphi code: an enum or a small set takes the bytes it needs
+             (SizeOf(TFontStyles) = 1, Byte(Styles) as in Delphi) }
            if (m_tp7 in current_settings.modeswitches) or
-              (m_delphi in current_settings.modeswitches) then
+              (m_delphi in current_settings.modeswitches) or
+              (m_unleashed in current_settings.modeswitches) then
              begin
                current_settings.packenum:=1;
                current_settings.setalloc:=1;

@@ -114,6 +114,9 @@ CASES = [
     # Delphi's [..] typed dynamic-array constant (FPC's (..) still works).
     ('dynarray-const-brackets', 'dynarray_const_brackets.pas', [],
      ['3 WHERE 2 0']),
+    # Delphi's enum and set packing (and System.UITypes' one-byte TFontStyles).
+    ('delphi-packing', 'delphi_packing.pas', [],
+     ['1 1 1 3 2']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
