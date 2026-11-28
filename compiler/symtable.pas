@@ -5158,9 +5158,88 @@ implementation
         result:=TFPObjectList(current_module.extendeddefs.Find(s));
       end;
 
-    function search_best_objectpascal_helper(const name: string;pd : tdef;contextclassh : tabstractrecorddef;out srsym: tsym;out srsymtable: tsymtable):boolean;
+    { helper (or one of its parent helpers) is ancestor }
+    function helper_extends(helper,ancestor: tobjectdef): boolean;
+      begin
+        while assigned(helper) do
+          begin
+            if helper=ancestor then
+              exit(true);
+            helper:=helper.childof;
+          end;
+        result:=false;
+      end;
+
+    { unleashed: the diagnostics of a member found in one of several helpers
+      of pd (list[found] is the helper it came from):
+      - another active helper, not an ancestor or descendant of that one,
+        provides a field, property or constant of the same name (the found
+        one wins silently otherwise);
+      - Delphi, where only the last helper is active, would not have found it:
+        it is not in the last helper's hierarchy and the type itself has the
+        name - the same source would mean something else there }
+    procedure warn_helper_choice(const name: string;pd: tdef;list: TFPObjectList;found: integer;foundsym: tsym);
       var
-        list : TFPObjectList;
+        hashedid : THashedIDString;
+        i : integer;
+        foundhelper,
+        other,
+        lasthelper : tobjectdef;
+        othersym : tsym;
+        othertable : tsymtable;
+        st : tsymtable;
+        typedef : tdef;
+      begin
+        foundhelper:=tobjectdef(list[found]);
+        if not (foundsym.typ in [procsym,typesym]) then
+          for i:=found-1 downto 0 do
+            begin
+              other:=tobjectdef(list[i]);
+              if helper_extends(other,foundhelper) or helper_extends(foundhelper,other) then
+                continue;
+              if search_sym_in_helperdef(name,other,nil,othersym,othertable) and
+                 not (othersym.typ in [procsym,typesym]) then
+                begin
+                  Message3(sym_w_helper_ambiguous,foundhelper.typesym.realname,other.typesym.realname,foundsym.realname);
+                  break;
+                end;
+            end;
+        { the last active helper (Delphi's only one) }
+        lasthelper:=nil;
+        for i:=list.count-1 downto 0 do
+          begin
+            other:=tobjectdef(list[i]);
+            if other.owner.iscurrentunit or (other.owner.symtabletype in [staticsymtable,globalsymtable]) then
+              begin
+                lasthelper:=other;
+                break;
+              end;
+          end;
+        if not assigned(lasthelper) or helper_extends(lasthelper,foundhelper) then
+          exit;
+        { does the type itself (or an ancestor) have the name? }
+        if not (pd.typ in [recorddef,objectdef]) then
+          exit;
+        hashedid.id:=name;
+        typedef:=pd;
+        while assigned(typedef) do
+          begin
+            st:=tabstractrecorddef(typedef).symtable;
+            if assigned(st.FindWithHash(hashedid)) then
+              begin
+                Message4(sym_w_helper_hides_class_member,foundhelper.typesym.realname,foundsym.realname,
+                  typedef.typesym.realname,lasthelper.typesym.realname);
+                exit;
+              end;
+            if typedef.typ=objectdef then
+              typedef:=tobjectdef(typedef).childof
+            else
+              typedef:=nil;
+          end;
+      end;
+
+    function search_best_objectpascal_helper(const name: string;pd : tdef;contextclassh : tabstractrecorddef;out srsym: tsym;out srsymtable: tsymtable):boolean;
+      var        list : TFPObjectList;
         i : integer;
         odef : tobjectdef;
       begin
@@ -5178,6 +5257,8 @@ implementation
                 result:=search_sym_in_helperdef(name,odef,contextclassh,srsym,srsymtable);
               dec(i);
             until result or (i<0);
+            if result and (m_unleashed in current_settings.modeswitches) then
+              warn_helper_choice(name,pd,list,i+1,srsym);
           end;
       end;
 
@@ -5475,10 +5556,34 @@ implementation
      var
        _defaultprop : tpropertysym;
        helperpd : tobjectdef;
+       helperlist : TFPObjectList;
+       i : integer;
      begin
         _defaultprop:=nil;
-        { first search in helper's hierarchy }
-        if search_last_objectpascal_helper(pd,nil,helperpd) then
+        { first search in helper's hierarchy; with several helpers active
+          (multihelpers) in every one of them, the last declared first - not
+          only in the last one, which would lose an earlier helper's default
+          property to a later helper without one }
+        if m_multi_helpers in current_settings.modeswitches then
+          begin
+            helperlist:=get_objectpascal_helpers(pd);
+            if assigned(helperlist) then
+              for i:=helperlist.count-1 downto 0 do
+                begin
+                  helperpd:=tobjectdef(helperlist[i]);
+                  if not (helperpd.owner.iscurrentunit or
+                          (helperpd.owner.symtabletype in [staticsymtable,globalsymtable])) then
+                    continue;
+                  while assigned(helperpd) and not assigned(_defaultprop) do
+                    begin
+                      helperpd.symtable.SymList.ForEachCall(@tstoredsymtable(helperpd.symtable).testfordefaultproperty,@_defaultprop);
+                      helperpd:=helperpd.childof;
+                    end;
+                  if assigned(_defaultprop) then
+                    break;
+                end;
+          end
+        else if search_last_objectpascal_helper(pd,nil,helperpd) then
           while assigned(helperpd) do
             begin
               helperpd.symtable.SymList.ForEachCall(@tstoredsymtable(helperpd.symtable).testfordefaultproperty,@_defaultprop);

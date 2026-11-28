@@ -10,7 +10,8 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 
-# id, program source, extra compiler options, expected output lines
+# id, program source, extra compiler options, expected output lines[,
+# texts the compile log must contain (warnings, hints)]
 CASES = [
     # A unit with its own $MODE must not change the mode markers of the
     # modules compiled after it.
@@ -81,6 +82,14 @@ CASES = [
     # A set cast to an integer of another size and back (Byte(Font.Style)).
     ('set-byte-cast', 'set_byte_cast.pas', [],
      ['5 TRUE FALSE TRUE']),
+    # Helpers: an earlier helper's default property; two helpers with one name;
+    # an earlier helper Delphi would not see.
+    ('helper-multi-default', 'helper_multi_default.pas', [],
+     ['item3 two']),
+    ('helper-ambiguous', 'helper_ambiguous.pas', ['-vw'],
+     ['second'], ['both provide']),
+    ('helper-delphi-difference', 'helper_delphi_diff.pas', ['-vw'],
+     ['old-helper'], ['Delphi would use']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
@@ -101,7 +110,8 @@ def main():
     flags = 0x08000000 if os.name == 'nt' else 0
     failures = []
 
-    for case_id, source, options, expected in CASES:
+    for case_id, source, options, expected, *rest in CASES:
+        must_log = rest[0] if rest else []
         work = output / case_id
         work.mkdir()
         for unit in HERE.glob('*.pas'):
@@ -115,6 +125,10 @@ def main():
         (work / 'compile.log').write_text(log, encoding='utf-8')
         if compiled.returncode != 0:
             failures.append(f'{case_id}: does not compile (see {work / "compile.log"})')
+            continue
+        missing = [text for text in must_log if text not in log]
+        if missing:
+            failures.append(f'{case_id}: compile log lacks {missing} (see {work / "compile.log"})')
             continue
         exe = work / Path(source).stem
         if os.name == 'nt':

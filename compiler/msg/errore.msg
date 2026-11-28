@@ -2850,6 +2850,20 @@ sym_e_label_index_expected=05102_E_Label "$1" is an indexed label, an index is r
 % \var{label foo['a','b']}, so every use must name one element of it, both when
 % defining the target (\var{foo[3]:}) and when jumping to it
 % (\var{goto foo[3]}). The bare name only denotes the whole declaration.
+sym_w_helper_ambiguous=05103_W_Helpers "$1" and "$2" both provide "$3", the one in "$1" is used
+% Two helpers for the same type are active and neither extends the other, and
+% both declare a field, property or constant of this name. The helper declared
+% (or used) last wins; rename one of them, or reach the other with the
+% \var{X.(THelper).Name} qualification.
+sym_w_helper_hides_class_member=05104_W_Helper "$1" provides "$2", Delphi would use the member of "$3": only the last helper ("$4") is active there
+% In Delphi only the last helper of a type is active. With several helpers
+% (unleashed mode) an earlier helper's member is found when the last helper
+% does not have that name; the class itself has it too, so the same source
+% means different things in Delphi and here.
+sym_h_republished_property_differs_from_helper=05105_H_Property "$1" is published again from "$2"; a helper of "$2" in scope gives it type "$3"
+% A \var{property Name;} redeclaration takes the property of the ancestor
+% class itself, not the one a helper provides, so the redeclared property
+% keeps the ancestor's type.
 %
 % \end{description}
 #
