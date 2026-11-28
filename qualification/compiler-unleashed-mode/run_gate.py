@@ -123,6 +123,9 @@ CASES = [
     # A generic method returning its record specialized with its own type parameter.
     ('generic-method-own-param', 'generic_method_own_param.pas', [],
      ['child root TDataModule']),
+    # Delphi's x64 assembler: an unbased global is RIP-relative.
+    ('asm-rip-relative', 'asm_rip_relative.pas', [],
+     ['50']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

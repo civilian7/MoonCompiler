@@ -2907,7 +2907,7 @@ Unit Rax86int;
         { Delphi's unbased symbolic memory operands are RIP-relative. A full
           absolute address only fits the accumulator moffs encoding; selecting
           another register must not silently turn it into an absolute disp32. }
-        if (m_delphi in current_settings.modeswitches) and
+        if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
            not oper.absolute_ref and
            (oper.opr.typ=OPR_REFERENCE) and assigned(oper.opr.ref.symbol) and
            not assigned(oper.opr.ref.relsymbol) and
