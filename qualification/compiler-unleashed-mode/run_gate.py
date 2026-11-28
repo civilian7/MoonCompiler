@@ -54,6 +54,9 @@ CASES = [
     # "inherited;" in a message handler reaches a private handler in another unit.
     ('message-inherited-private', 'msg_inherited_private.pas', [],
      ['10']),
+    # An array literal mixing an integer and a real keeps the real.
+    ('array-literal-mixed', 'array_literal_mixed.pas', [],
+     ['2.5 3.14 3']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

@@ -1683,7 +1683,8 @@ implementation
         hp    : tarrayconstructornode;
         len   : longint;
         diff,
-        varia : boolean;
+        varia,
+        allintegers : boolean;
         eq    : tequaltype;
         hnodetype : tnodetype;
       begin
@@ -1770,9 +1771,21 @@ implementation
            kills the order-dependent first-element typing surprise (e.g.
            `[0, 255, 0]` typed as ShortInt with `255` flagged as differing
            type) - all integer-element literals settle on LongInt. }
+         { only when every element is an integer: `[1, 1.5]` starts as
+           ShortInt from its first element, and the real one must not be
+           converted to LongInt (it goes to an array of Single / of const) }
+         allintegers:=true;
+         hp:=self;
+         while assigned(hp) and assigned(hp.left) do
+           begin
+             if not is_integer(hp.left.resultdef) then
+               allintegers:=false;
+             hp:=tarrayconstructornode(hp.right);
+           end;
          if (m_unleashed in current_settings.modeswitches) and
             assigned(hdef) and (hdef.typ=orddef) and
             (torddef(hdef).ordtype in [u8bit,u16bit,s8bit,s16bit]) and
+            allintegers and
             not diff and not varia then
            begin
              hdef:=s32inttype;
