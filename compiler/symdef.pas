@@ -1197,6 +1197,10 @@ interface
          procedure pushcommon(st:tsymtable);inline;
        public
          procedure rebuild_lookup_indexes;
+         { --helper-units: the helpers of those units that are a dependency of
+           the current module without standing on the stack, at the lowest
+           priority (before every helper of the uses clause) }
+         procedure add_dependency_helpers;
          procedure push(st: TSymtable); override;
          procedure pushafter(st,afterst:TSymtable); override;
          procedure pop(st: TSymtable); override;
@@ -2057,6 +2061,105 @@ implementation
         current_module.extendeddefs.clear;
         current_module.genericdummysyms.clear;
         rebuild(stack);
+        add_dependency_helpers;
+      end;
+
+
+    procedure tdefawaresymtablestack.add_dependency_helpers;
+      var
+        visited : TFPList;
+        names : ansistring;
+        name : ansistring;
+        found : tmodule;
+        p : longint;
+
+      { the module called aname among m's dependencies, nil if none }
+      function find_dependency(m: tmodule; const aname: ansistring): tmodule;
+        var
+          pu : tused_unit;
+        begin
+          result:=nil;
+          if visited.IndexOf(m)>=0 then
+            exit;
+          visited.Add(m);
+          pu:=tused_unit(m.used_units.first);
+          while assigned(pu) do
+            begin
+              if assigned(pu.u) then
+                begin
+                  if assigned(pu.u.modulename) and (pu.u.modulename^=aname) then
+                    exit(pu.u);
+                  result:=find_dependency(pu.u,aname);
+                  if assigned(result) then
+                    exit;
+                end;
+              pu:=tused_unit(pu.next);
+            end;
+        end;
+
+      function on_stack(st: tsymtable): boolean;
+        var
+          item : psymtablestackitem;
+        begin
+          result:=false;
+          item:=stack;
+          while assigned(item) do
+            begin
+              if item^.symtable=st then
+                exit(true);
+              item:=item^.next;
+            end;
+        end;
+
+      procedure insert_helpers(st: tsymtable);
+        var
+          i : longint;
+          def : tdef;
+          key : TSymStr;
+          list : TFPObjectList;
+        begin
+          for i:=0 to st.symlist.count-1 do
+            begin
+              if tsym(st.symlist[i]).typ<>typesym then
+                continue;
+              def:=ttypesym(st.symlist[i]).typedef;
+              if not is_objectpascal_helper(def) then
+                continue;
+              key:=generate_objectpascal_helper_key(tobjectdef(def).extendeddef);
+              list:=TFPObjectList(current_module.extendeddefs.Find(key));
+              if not assigned(list) then
+                begin
+                  list:=TFPObjectList.Create(false);
+                  current_module.extendeddefs.Add(key,list);
+                end;
+              { first: the lowest priority, any helper in scope wins }
+              if list.IndexOf(def)<0 then
+                list.Insert(0,def);
+            end;
+        end;
+
+      begin
+        if (helperunits='') or not assigned(current_module) then
+          exit;
+        names:=helperunits+',';
+        visited:=TFPList.Create;
+        try
+          repeat
+            p:=Pos(',',names);
+            name:=Copy(names,1,p-1);
+            Delete(names,1,p);
+            visited.Clear;
+            if assigned(current_module.modulename) and (current_module.modulename^=name) then
+              continue;
+            found:=find_dependency(current_module,name);
+            if assigned(found) and assigned(found.globalsymtable) and found.interface_compiled and
+               (sto_has_helper in found.globalsymtable.tableoptions) and
+               not on_stack(found.globalsymtable) then
+              insert_helpers(found.globalsymtable);
+          until names='';
+        finally
+          visited.Free;
+        end;
       end;
 
 

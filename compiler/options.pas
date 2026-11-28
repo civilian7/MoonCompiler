@@ -1689,6 +1689,19 @@ begin
       end;
     exit;
   end;
+  if opt.StartsWith('--helper-units=') then begin
+    { the helpers of these units, wherever they are a dependency }
+    more:=Copy(opt,Length('--helper-units=')+1);
+    if (more='') or (more[1]=',') or (more[Length(more)]=',') or (Pos(',,',more)>0) then
+      IllegalPara(opt);
+    if Pos(','+Upper(more)+',',','+Upper(helperunits)+',')=0 then
+      begin
+        if helperunits<>'' then
+          helperunits:=helperunits+',';
+        helperunits:=helperunits+Upper(more);
+      end;
+    exit;
+  end;
   if opt.StartsWith('--required-first-unit=') then begin
     more:=Upper(Copy(opt,Length('--required-first-unit=')+1));
     if (more='') or (more[1]=',') or (more[Length(more)]=',') or

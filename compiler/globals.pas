@@ -405,6 +405,10 @@ Const
        { --project-uses=A,B: units every unit and program uses, as the first
          of its uses clause (a project-wide uses) }
        projectuses : ansistring;
+       { --helper-units=A,B: units whose class/record/type helpers are visible in
+         every unit that has them among its dependencies, used directly or not
+         (only the helpers: no other name of theirs) }
+       helperunits : ansistring;
        // lowercased glob patterns from `--rttiexpose=` CLI flags;
        // per-unit patterns from `{$rttiexpose}` directive live on tmodule
        cli_rtti_expose_patterns : TCmdStrList;
@@ -1876,6 +1880,7 @@ implementation
         pinnedunitfiles:=TLinkStrMap.Create;
         requiredfirstunit:='';
         projectuses:='';
+        helperunits:='';
         cli_rtti_expose_patterns:=TCmdStrList.Create;
         premodule_namespacelist:=TCmdStrList.Create;
         current_namespacelist:=Nil;

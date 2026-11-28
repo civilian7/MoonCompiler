@@ -39,6 +39,11 @@ CASES = [
     # same run; they do not get it (that would be a circular reference).
     ('project-uses-build-all', 'projuses_main.pas', ['-B', '--project-uses=ReexpBundle'],
      ['bundleonlyA1 bundle']),
+    # helpers of an indirect dependency, without its other names
+    ('helper-units', 'helperunits_main.pas', ['--helper-units=HlpBase'],
+     ['1005']),
+    ('helper-units-no-names', 'helperunits_names_bad.pas', ['--helper-units=HlpBase'],
+     'error: Identifier not found "TShape"'),
 ]
 
 

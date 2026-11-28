@@ -1193,6 +1193,8 @@ implementation
          pu:=tused_unit(pu.next);
          end;
        // writeln(_module.get_modulename,': Done Connecting units');
+       { --helper-units: their helpers, where they are an indirect dependency }
+       tdefawaresymtablestack(symtablestack).add_dependency_helpers;
      end;
 
 
