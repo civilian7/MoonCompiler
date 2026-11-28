@@ -117,6 +117,9 @@ CASES = [
     # Delphi's enum and set packing (and System.UITypes' one-byte TFontStyles).
     ('delphi-packing', 'delphi_packing.pas', [],
      ['1 1 1 3 2']),
+    # A function's name in an expression of its body is a call, as in Delphi.
+    ('function-name-call', 'function_name_call.pas', [],
+     ['TRUE FALSE']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
