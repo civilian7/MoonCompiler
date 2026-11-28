@@ -60,6 +60,9 @@ CASES = [
     # An Integer expression picks the Integer overload over Single (Delphi ranking).
     ('overload-integer-expression', 'overload_int_expr.pas', [],
      ['10 18 22']),
+    # An inline variable inferred from an anonymous function can be called.
+    ('anonymous-function-inferred-call', 'anon_inferred_call.pas', [],
+     ['TRUE 42']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

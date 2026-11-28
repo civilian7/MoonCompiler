@@ -61,6 +61,10 @@ procedure initialize_capturer(ctx:tprocinfo;var stmt:tstatementnode);
 procedure postprocess_capturer(ctx:tprocinfo);
 procedure convert_captured_syms(pd:tprocdef;tree:tnode);
 
+{ the function reference type (an interface with Invoke) of a routine's
+  signature, named after a source position }
+function funcref_for_procdef(pd:tabstractprocdef;const fileinfo:tfileposinfo):tobjectdef;
+
 implementation
 
   uses
@@ -1442,6 +1446,14 @@ implementation
       build_vmt(result);
     end;
 
+
+  function funcref_for_procdef(pd:tabstractprocdef;const fileinfo:tfileposinfo):tobjectdef;
+    var
+      suffix : string;
+    begin
+      suffix:='var'+fileinfo_to_suffix(fileinfo);
+      result:=funcref_intf_for_proc(pd,suffix);
+    end;
 
   function async_block_funcref(pd:tprocdef):tobjectdef;
     var

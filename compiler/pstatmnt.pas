@@ -4163,6 +4163,13 @@ implementation
           result:=unleashed_infer_array_literal(tarrayconstructornode(initexpr));
         if not assigned(result) or (result=generrordef) then
           exit;
+        { an anonymous function: a function reference of its signature, as
+          Delphi infers it (the variable is then called with or without ()) }
+        if (result.typ=procdef) and (po_anonymous in tprocdef(result).procoptions) then
+          begin
+            result:=funcref_for_procdef(tprocdef(result),initexpr.fileinfo);
+            exit;
+          end;
         if is_conststring_array(result) or
            (not(nf_explicit in initexpr.flags) and is_char(result)) then
           begin
