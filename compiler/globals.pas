@@ -68,7 +68,9 @@ interface
          [m_objfpc,m_fpc,m_class,m_objpas,m_result,m_string_pchar,m_nested_comment,
           m_repeat_forward,m_cvar_support,m_initfinal,m_out,m_default_para,m_hintdirective,
           m_property,m_default_inline,m_except,m_multiline_strings];
-       unleashedmodeswitches = objfpcmodeswitches+[m_default_ansistring,m_underscoreisseparator,m_duplicate_names,
+       { minus m_repeat_forward: as in Delphi, a method's implementation may
+         leave out a (non-overloaded) declaration's parameter list }
+       unleashedmodeswitches = (objfpcmodeswitches-[m_repeat_forward])+[m_default_ansistring,m_underscoreisseparator,m_duplicate_names,
         m_advanced_records,m_array_operators,m_anonymous_functions,m_function_references,
         m_statement_expressions,m_array_equality,m_inline_var,m_tuples,m_match,m_autofree,m_multiline_strings,
         m_multi_var_init,m_stringordcast,m_for_step,m_flexible_arrays,m_composable_records,m_implicit_generics,

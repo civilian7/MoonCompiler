@@ -61,9 +61,12 @@ Type
   { please only enable options below after creating a test program for them that
     passes on Windows and committing it, so it can be used to verify the
     functionality on other platforms }
-  TCompareOption = ({coLingIgnoreCase, coLingIgnoreDiacritic, }coIgnoreCase{,
+  { Delphi's full set (Windows maps each to a CompareStringW flag; other
+    platforms' compare procedures honour coIgnoreCase and ignore the rest;
+    qualification\compiler-unleashed-mode\compare_options.pas checks it) }
+  TCompareOption = (coLingIgnoreCase, coLingIgnoreDiacritic, coIgnoreCase,
                     coIgnoreKanaType, coIgnoreNonSpace, coIgnoreSymbols, coIgnoreWidth,
-                    coLingCasing, coDigitAsNumbers, coStringSort});
+                    coLingCasing, coDigitAsNumbers, coStringSort);
   TCompareOptions = set of TCompareOption;
   TStandardCodePageEnum = (
     scpAnsi,                 // system Ansi code page (GetACP on windows)

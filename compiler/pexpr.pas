@@ -3259,6 +3259,7 @@ implementation
      srsym  : tsym;
      srsymtable : TSymtable;
      structh    : tabstractrecorddef;
+     qualdef    : tdef;
      { composablerecords: when a flat lookup goes through composition links,
        this is the chain of carriers (outer-most first) we must subscript
        through before reading the target. nil/empty otherwise. owned here. }
@@ -3649,6 +3650,67 @@ implementation
                    end;
                    if try_type_helper(p1,strdef) then
                      goto skippointdefcheck;
+                 end;
+
+               { unleashed: X.(T).Member - the member as T has it. T a helper of
+                 X's type: that helper's member only (helpers in scope don't
+                 compete). T a class X is: T's member, no helper (a helper
+                 member hiding a class one stays reachable) }
+               if (current_scanner.token=_LKLAMMER) and
+                  (m_unleashed in current_settings.modeswitches) and
+                  (block_type in [bt_body,bt_general,bt_except,bt_const]) then
+                 begin
+                   consume(_LKLAMMER);
+                   { a helper is accepted here (as a parent type is) }
+                   single_type(qualdef,[stoParseClassParent]);
+                   consume(_RKLAMMER);
+                   consume(_POINT);
+                   srsym:=nil;
+                   srsymtable:=nil;
+                   found:=false;
+                   if current_scanner.token<>_ID then
+                     consume(_ID)
+                   else if is_objectpascal_helper(qualdef) then
+                     begin
+                       if not def_is_related(p1.resultdef,tobjectdef(qualdef).extendeddef) and
+                          not ((p1.resultdef.typ=classrefdef) and
+                               def_is_related(tclassrefdef(p1.resultdef).pointeddef,tobjectdef(qualdef).extendeddef)) then
+                         Message2(type_e_incompatible_types,p1.resultdef.typename,tobjectdef(qualdef).extendeddef.typename)
+                       else
+                         found:=search_sym_in_helperdef(current_scanner.pattern,tobjectdef(qualdef),tobjectdef(qualdef),srsym,srsymtable);
+                       if found then
+                         begin
+                           check_hints(srsym,srsym.symoptions,srsym.deprecatedmsg);
+                           consume(_ID);
+                           do_member_read(nil,getaddr,srsym,p1,again,[],nil);
+                         end;
+                     end
+                   else if is_class(qualdef) and
+                           (((p1.resultdef.typ=objectdef) and def_is_related(p1.resultdef,qualdef)) or
+                            ((p1.resultdef.typ=classrefdef) and def_is_related(tclassrefdef(p1.resultdef).pointeddef,qualdef))) then
+                     begin
+                       found:=searchsym_in_class(tobjectdef(qualdef),tobjectdef(qualdef),current_scanner.pattern,srsym,srsymtable,[]);
+                       if found then
+                         begin
+                           check_hints(srsym,srsym.symoptions,srsym.deprecatedmsg);
+                           consume(_ID);
+                           do_member_read(tobjectdef(qualdef),getaddr,srsym,p1,again,[cnf_no_helpers],nil);
+                         end;
+                     end
+                   else
+                     Message(parser_e_invalid_qualifier);
+                   if not found then
+                     begin
+                       if current_scanner.token=_ID then
+                         begin
+                           Message1(sym_e_id_no_member,current_scanner.orgpattern);
+                           consume(_ID);
+                         end;
+                       p1.free;
+                       p1:=cerrornode.create;
+                       again:=false;
+                     end;
+                   goto skippointdefcheck;
                  end;
 
                { this is skipped if label skippointdefcheck is used }

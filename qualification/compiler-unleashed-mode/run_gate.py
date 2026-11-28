@@ -93,6 +93,15 @@ CASES = [
     # Delphi's type compatibility: pointer and class, dynamic array to Pointer.
     ('pointer-class', 'pointer_class.pas', [],
      ['TRUE TRUE 7']),
+    # Delphi's compare options (natural digit order, ignore case).
+    ('compare-options', 'compare_options.pas', [],
+     ['-1 1 0']),
+    # A method implementation without the declaration's parameter list.
+    ('short-implementation-header', 'short_impl_header.pas', [],
+     ['4 TRUE']),
+    # X.(T).Member: a named helper's member, or the class's past a helper.
+    ('helper-qualified', 'helper_qualified.pas', [],
+     ['base helperA tagA tagB child']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

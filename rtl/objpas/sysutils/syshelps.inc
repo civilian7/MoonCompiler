@@ -189,6 +189,18 @@ class function TStringHelper.Compare(const A: TStringType; const B: TStringType;
 var
   LenA,LenB : integer;
 begin
+  { options beyond case (natural digit order, kana, width, symbols...) are
+    the platform's locale-aware comparison, as Delphi's: whole strings,
+    not the slice comparison below }
+  if (Options-[coIgnoreCase])<>[] then
+    begin
+      Result:=widestringmanager.CompareUnicodeStringProc(UnicodeString(A),UnicodeString(B),Options);
+      if Result<0 then
+        Result:=-1
+      else if Result>0 then
+        Result:=1;
+      exit;
+    end;
   LenB:=System.Length(B);
   LenA:=System.Length(A);
   if LenB=LenA then

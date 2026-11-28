@@ -439,6 +439,8 @@ interface
     { Look for a system procedure (no overloads supported) }
     { returns a list of helpers in the current module for the def }
     function get_objectpascal_helpers(pd : tdef):TFPObjectList;
+    { s in the helper classh or its parent helpers only (X.(THelper).M) }
+    function search_sym_in_helperdef(const s: string;classh : tobjectdef;contextclassh : tabstractrecorddef;out srsym: tsym;out srsymtable: tsymtable): boolean;
 
 {*** Object Helpers ***}
     function search_default_property(pd : tabstractrecorddef) : tpropertysym;
