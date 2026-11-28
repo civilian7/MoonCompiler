@@ -2823,7 +2823,7 @@ implementation
               in_chr_byte:
                 begin
                    { convert to explicit char() }
-                   if (m_delphi in current_settings.modeswitches) and
+                   if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                       (m_default_unicodestring in current_settings.modeswitches) then
                      result:=ctypeconvnode.create_internal(left,cwidechartype)
                    else

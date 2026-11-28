@@ -105,6 +105,9 @@ CASES = [
     # Delphi's TList.RemoveItem/IndexOfItem/ExtractItem with TList.TDirection.
     ('list-direction', 'list_direction.pas', [],
      ['2 2 TRUE 1']),
+    # Chr gives a WideChar Char with unicode strings, as Delphi's.
+    ('chr-widechar', 'chr_widechar.pas', [],
+     ['2 TRUE TRUE']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
