@@ -1629,7 +1629,7 @@ implementation
                 for `var s := 'abc'`), not constant char arrays or ShortStrings }
               if assigned(elemdef) and assigned(expr.resultdef) and (expr.resultdef.typ=arraydef) and
                  (ado_IsConstructor in tarraydef(expr.resultdef).arrayoptions) and
-                 (is_conststring_array(elemdef) or is_shortstring(elemdef) or is_char(elemdef) or is_widechar(elemdef)) then
+                 (is_conststring_array(elemdef) or is_chararray(elemdef) or is_widechararray(elemdef) or                  (elemdef.typ=stringdef) or is_char(elemdef) or is_widechar(elemdef)) then
                 begin
                   if m_default_unicodestring in current_settings.modeswitches then
                     elemdef:=cunicodestringtype

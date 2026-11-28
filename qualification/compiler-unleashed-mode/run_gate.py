@@ -75,6 +75,9 @@ CASES = [
     # for var inside with; for var over string literals gives strings.
     ('with-for-var', 'with_for_var.pas', [],
      ['6 9']),
+    # The same with UTF-8 source literals (wide string constants).
+    ('with-for-var-utf8', 'with_for_var.pas', ['-FcUTF8'],
+     ['6 9']),
     # A set cast to an integer of another size and back (Byte(Font.Style)).
     ('set-byte-cast', 'set_byte_cast.pas', [],
      ['5 TRUE FALSE TRUE']),
