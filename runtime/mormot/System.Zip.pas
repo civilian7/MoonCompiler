@@ -124,6 +124,7 @@ type
     function CreateEntrySource(Index: Integer): TStream;
     function GetFileCount: Integer;
     function GetFileNames: TArray<string>;
+    function GetFileName(Index: Integer): string;
     function IndexOrRaise(const FileName: string): Integer;
     procedure DoProgress(const AFileName: string; const Header: TZipHeader; Position: Int64);
   public
@@ -142,6 +143,8 @@ type
     property Mode: TZipMode read FMode;
     property FileCount: Integer read GetFileCount;
     property FileNames: TArray<string> read GetFileNames;
+    { the name of the Index'th entry (Delphi's indexed FileName) }
+    property FileName[Index: Integer]: string read GetFileName;
     property OnProgress: TZipProgressEvent read FOnProgress write FOnProgress;
   end;
 
@@ -782,6 +785,13 @@ begin
   If FMode = zmClosed then
     raise EZipException.Create(SZipNotOpen);
   Result := Copy(FNames);
+end;
+
+function TZipFile.GetFileName(Index: Integer): string;
+begin
+  If FMode = zmClosed then
+    raise EZipException.Create(SZipNotOpen);
+  Result := FNames[Index];
 end;
 
 function TZipFile.IndexOf(const FileName: string): Integer;
