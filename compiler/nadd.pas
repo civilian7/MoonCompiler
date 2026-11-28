@@ -3578,7 +3578,7 @@ const
                end
              { Delphi evaluates a narrow bitwise expression as Integer when
                it starts with a raw minus, or either operand has unary plus. }
-             else if (m_delphi in current_settings.modeswitches) and
+             else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                      is_integer(ld) and is_integer(rd) and
                      (ld.size<4) and (rd.size<4) and
                      (nodetype in [andn,orn,xorn]) and
@@ -3591,7 +3591,7 @@ const
                end
              { Delphi keeps mixed-sign bitwise expressions below 32 bits at
                their narrow common type unless both operands were folded. }
-             else if (m_delphi in current_settings.modeswitches) and
+             else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                      is_integer(ld) and is_integer(rd) and
                      (is_signed(ld)<>is_signed(rd)) and
                      (ld.size<4) and (rd.size<4) and
@@ -3675,7 +3675,7 @@ const
              { Delphi compares a signed integer and UInt64 by mathematical
                value. Constants fitting the opposite operand were handled
                above without introducing a 128-bit runtime operation. }
-             else if (m_delphi in current_settings.modeswitches) and
+             else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                      (nodetype in [equaln,unequaln,gtn,gten,ltn,lten]) and
                      (((torddef(rd).ordtype=u64bit) and is_signed(ld)) or
                       ((torddef(ld).ordtype=u64bit) and is_signed(rd))) then
@@ -3687,7 +3687,7 @@ const
                natural type adopts the UInt64 type of the other operand.  A
                typed signed constant/variable and a naturally Int64-sized
                literal keep the mixed signed/UInt64 rule below. }
-             else if (m_delphi in current_settings.modeswitches) and
+             else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                      (nodetype in [addn,subn,muln,orn,xorn]) and
                      (((torddef(rd).ordtype=u64bit) and
                        maybe_cast_delphi_untyped_const(left,rd)) or
@@ -3698,7 +3698,7 @@ const
                end
              { Delphi uses a signed 64-bit domain for mixed signed/UInt64
                arithmetic and or/xor.  And, div and mod have separate rules. }
-             else if (m_delphi in current_settings.modeswitches) and
+             else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                      (nodetype in [addn,subn,muln,orn,xorn]) and
                      (((torddef(rd).ordtype=u64bit) and is_signed(ld)) or
                       ((torddef(ld).ordtype=u64bit) and is_signed(rd))) then
@@ -3798,7 +3798,7 @@ const
              { generic ordinal conversion }
              else
                begin
-                 if m_delphi in current_settings.modeswitches then
+                 if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
                    begin
                      if not ((nodetype in [addn,subn,muln]) and
                         (((torddef(ld).ordtype=u32bit) and

@@ -3419,7 +3419,7 @@ implementation
                 narrowing ordinal conversion to every real overload. }
                if assigned(currpara) and
                   not(currpara.varspez in [vs_var,vs_out]) and
-                  (m_delphi in current_settings.modeswitches) and
+                  ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                   is_integer(def_from) and is_integer(def_to) then
                  begin
                    eq:=te_convert_l4;
@@ -3433,7 +3433,7 @@ implementation
                 an exact argument must win before the precision tie-break. }
                if assigned(currpara) and
                   not(currpara.varspez in [vs_var,vs_out]) and
-                  (m_delphi in current_settings.modeswitches) and
+                  ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                   is_integer(def_from) and is_real_or_cextended(def_to) then
                  begin
                    eq:=te_convert_l4;
@@ -3719,7 +3719,7 @@ implementation
         pt : tcallparanode;
       begin
         result:=0;
-        if not (m_delphi in current_settings.modeswitches) then
+        if not ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
           exit;
         curridx:=currpd^.firstparaidx;
         bestidx:=bestpd^.firstparaidx;
@@ -3815,7 +3815,7 @@ implementation
 
       begin
         result:=0;
-        if m_delphi in current_settings.modeswitches then
+        if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
           result:=score(currpd)-score(bestpd);
       end;
 
@@ -3865,7 +3865,7 @@ implementation
         contextual,wideinput:boolean;
       begin
         result:=0;
-        if not (m_delphi in current_settings.modeswitches) or currpd^.invalid or bestpd^.invalid then
+        if not ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) or currpd^.invalid or bestpd^.invalid then
           exit;
         ci:=currpd^.firstparaidx;
         bi:=bestpd^.firstparaidx;
@@ -3974,7 +3974,7 @@ implementation
         pt : tcallparanode;
       begin
         result:=0;
-        if not (m_delphi in current_settings.modeswitches) then
+        if not ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) then
           exit;
         curridx:=currpd^.firstparaidx;
         bestidx:=bestpd^.firstparaidx;

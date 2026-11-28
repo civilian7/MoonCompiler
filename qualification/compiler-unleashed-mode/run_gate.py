@@ -57,6 +57,9 @@ CASES = [
     # An array literal mixing an integer and a real keeps the real.
     ('array-literal-mixed', 'array_literal_mixed.pas', [],
      ['2.5 3.14 3']),
+    # An Integer expression picks the Integer overload over Single (Delphi ranking).
+    ('overload-integer-expression', 'overload_int_expr.pas', [],
+     ['10 18 22']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
