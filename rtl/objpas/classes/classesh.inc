@@ -2180,10 +2180,12 @@ type
     procedure SetRoot(ARoot: TComponent); override;
     procedure WriteBinary(AWriteData: TStreamProc);
     procedure WriteProperty(Instance: TPersistent; PropInfo: Pointer);
-    procedure WriteProperties(Instance: TPersistent);
     procedure WriteChildren(Component: TComponent);
     function CreateDriver(Stream: TStream; BufSize: Integer): TAbstractObjectWriter; virtual;
   public
+    { Delphi: public - writes an object's published properties alone (the
+      caller ends the list) }
+    procedure WriteProperties(Instance: TPersistent);
     constructor Create(ADriver: TAbstractObjectWriter);
     constructor Create(Stream: TStream; BufSize: Integer);
     destructor Destroy; override;

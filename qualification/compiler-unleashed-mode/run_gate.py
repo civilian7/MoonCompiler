@@ -108,6 +108,9 @@ CASES = [
     # Chr gives a WideChar Char with unicode strings, as Delphi's.
     ('chr-widechar', 'chr_widechar.pas', [],
      ['2 TRUE TRUE']),
+    # Delphi's public TWriter.WriteProperties.
+    ('writer-properties', 'writer_properties.pas', [],
+     ['TRUE']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
