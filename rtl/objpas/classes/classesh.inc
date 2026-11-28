@@ -607,6 +607,9 @@ Type
     function GetCount: Integer; inline;
     function GetList: PPointerList; inline;
   public
+    Type
+      TDirection = TFPList.TDirection;
+  public
     constructor Create;
     destructor Destroy; override;
     Procedure FPOAttachObserver(AObserver : TObject);
@@ -629,6 +632,10 @@ Type
     procedure Move(CurIndex, NewIndex: Integer); inline;
     procedure Assign (ListA: TList; AOperator: TListAssignOp=laCopy; ListB: TList=nil);
     function Remove(Item: Pointer): Integer;
+    { Delphi: search from either end (the last occurrence with FromEnd) }
+    function IndexOfItem(Item: Pointer; Direction: TDirection): Integer;
+    function RemoveItem(Item: Pointer; Direction: TDirection): Integer;
+    function ExtractItem(Item: Pointer; Direction: TDirection): Pointer;
     procedure Pack; inline;
     procedure Sort(Compare: TListSortCompare); inline;
     procedure Sort(Compare: TListSortCompare; SortingAlgorithm: PSortingAlgorithm); inline;

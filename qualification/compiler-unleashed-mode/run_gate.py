@@ -102,6 +102,9 @@ CASES = [
     # X.(T).Member: a named helper's member, or the class's past a helper.
     ('helper-qualified', 'helper_qualified.pas', [],
      ['base helperA tagA tagB child']),
+    # Delphi's TList.RemoveItem/IndexOfItem/ExtractItem with TList.TDirection.
+    ('list-direction', 'list_direction.pas', [],
+     ['2 2 TRUE 1']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

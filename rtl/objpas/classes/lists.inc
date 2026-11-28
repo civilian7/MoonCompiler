@@ -795,6 +795,31 @@ begin
     Self.Delete(Result);
 end;
 
+function TList.IndexOfItem(Item: Pointer; Direction: TDirection): Integer;
+begin
+  Result := FList.IndexOfItem(Item, Direction);
+end;
+
+function TList.RemoveItem(Item: Pointer; Direction: TDirection): Integer;
+begin
+  Result := IndexOfItem(Item, Direction);
+  if Result <> -1 then
+    Self.Delete(Result);
+end;
+
+function TList.ExtractItem(Item: Pointer; Direction: TDirection): Pointer;
+var
+  Index: Integer;
+begin
+  Result := nil;
+  Index := IndexOfItem(Item, Direction);
+  if Index <> -1 then
+    begin
+    Result := Item;
+    FList.Delete(Index);
+    Notify(Result, lnExtracted);
+    end;
+end;
 procedure TList.Pack;
 begin
   FList.Pack;
