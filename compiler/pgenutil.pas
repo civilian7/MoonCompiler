@@ -455,6 +455,16 @@ uses
                 if (paradef.typ=undefineddef) and
                     is_implementation_generic_parameter(paradef) then
                   continue;
+                { a generic method's own type parameter used in its declaration
+                  (function Add<C: TComponent>: TFluent<C>): the result type is
+                  read before C's constraint is applied, so C is still undefined;
+                  the constraint holds where the method is specialized }
+                if (paradef.typ=undefineddef) and
+                    (sp_generic_para in tsym(paramlist[i]).symoptions) and
+                    assigned(tsym(paramlist[i]).owner) and
+                    assigned(tsym(paramlist[i]).owner.defowner) and
+                    (tdef(tsym(paramlist[i]).owner.defowner).typ=procdef) then
+                  continue;
                 formaldef:=tstoreddef(ttypesym(genericdef.genericparas[i]).typedef);
                 if formaldef.typ=undefineddef then
                   { the parameter is of unspecified type, so no need to check }

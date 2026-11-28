@@ -762,6 +762,61 @@ implementation
           currtype : ttypesym absolute currsym;
           convdummy: tconverttype;
           pddummy: tprocdef;
+
+        { the index of def among pd's own type parameters, -1 if it is none }
+        function own_para_index(pd:tprocdef;def:tdef):longint;
+          var
+            k : longint;
+          begin
+            result:=-1;
+            if not assigned(pd.genericparas) then
+              exit;
+            for k:=0 to pd.genericparas.count-1 do
+              if (tsym(pd.genericparas[k]).typ=typesym) and
+                 (ttypesym(pd.genericparas[k]).typedef=def) then
+                exit(k);
+          end;
+
+        { fwdef (of the declaration) and currdef (of the implementation) are the
+          same type: equal, the same type parameter of each, or specializations
+          of one generic whose arguments are (TFluent<C> in both headers of
+          function Add<C>: TFluent<C>) }
+        function corresponding_defs(fwdef,currdef:tdef):boolean;
+          var
+            k,
+            fwindex : longint;
+            fwpara,
+            currpara : tsym;
+          begin
+            if equal_defs(fwdef,currdef) then
+              exit(true);
+            { inside its own declaration the generic cannot be specialized yet:
+              TFluent<C> there is the generic itself, the implementation's is a
+              specialization of it }
+            if (df_generic in tstoreddef(fwdef).defoptions) and
+               (df_specialization in tstoreddef(currdef).defoptions) and
+               (tstoreddef(currdef).genericdef=fwdef) then
+              exit(true);
+            fwindex:=own_para_index(fwpd,fwdef);
+            if fwindex>=0 then
+              exit(fwindex=own_para_index(currpd,currdef));
+            result:=(df_specialization in tstoreddef(fwdef).defoptions) and
+              (df_specialization in tstoreddef(currdef).defoptions) and
+              (tstoreddef(fwdef).genericdef=tstoreddef(currdef).genericdef) and
+              assigned(tstoreddef(fwdef).genericparas) and assigned(tstoreddef(currdef).genericparas) and
+              (tstoreddef(fwdef).genericparas.count=tstoreddef(currdef).genericparas.count);
+            if not result then
+              exit;
+            for k:=0 to tstoreddef(fwdef).genericparas.count-1 do
+              begin
+                fwpara:=tsym(tstoreddef(fwdef).genericparas[k]);
+                currpara:=tsym(tstoreddef(currdef).genericparas[k]);
+                if (fwpara.typ<>typesym) or (currpara.typ<>typesym) or
+                   not corresponding_defs(ttypesym(fwpara).typedef,ttypesym(currpara).typedef) then
+                  exit(false);
+              end;
+          end;
+
         begin
           result:=false;
           sameparas:=false;
@@ -812,8 +867,9 @@ implementation
             exit;
           sameparas:=true;
           if (df_specialization in tstoreddef(fwpd.returndef).defoptions) and (df_specialization in tstoreddef(currpd.returndef).defoptions) then
-            { for specializations we're happy with equal defs instead of exactly the same defs }
-            result:=equal_defs(fwpd.returndef,currpd.returndef)
+            { for specializations we're happy with equal defs instead of exactly the same defs;
+              a specialization with the method's own type parameters is the same in both headers }
+            result:=corresponding_defs(fwpd.returndef,currpd.returndef)
           else
             begin
               { strictly compare defs using compare_defs_ext, but allow
@@ -821,7 +877,8 @@ implementation
               convdummy:=tc_none;
               pddummy:=nil;
               result:=(compare_defs_ext(fwpd.returndef,currpd.returndef,nothingn,convdummy,pddummy,[cdo_allow_variant,cdo_strict_undefined_check])=te_exact) or
-                        equal_genfunc_paradefs(fwpd.returndef,currpd.returndef,fwpd.parast,currpd.parast);
+                        equal_genfunc_paradefs(fwpd.returndef,currpd.returndef,fwpd.parast,currpd.parast) or
+                        corresponding_defs(fwpd.returndef,currpd.returndef);
             end;
           { the result variable is only set depending on the return type, so we
             can simply use "result" }

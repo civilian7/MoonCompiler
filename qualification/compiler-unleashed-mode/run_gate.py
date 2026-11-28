@@ -120,6 +120,9 @@ CASES = [
     # A function's name in an expression of its body is a call, as in Delphi.
     ('function-name-call', 'function_name_call.pas', [],
      ['TRUE FALSE']),
+    # A generic method returning its record specialized with its own type parameter.
+    ('generic-method-own-param', 'generic_method_own_param.pas', [],
+     ['child root TDataModule']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),
