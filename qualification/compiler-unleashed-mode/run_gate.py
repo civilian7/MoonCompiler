@@ -74,7 +74,10 @@ CASES = [
      ['leaf 7 66']),
     # for var inside with; for var over string literals gives strings.
     ('with-for-var', 'with_for_var.pas', [],
-     ['6 5']),
+     ['6 9']),
+    # A set cast to an integer of another size and back (Byte(Font.Style)).
+    ('set-byte-cast', 'set_byte_cast.pas', [],
+     ['5 TRUE FALSE TRUE']),
     # TArray<...> after a generic method with Generics.Collections in scope.
     ('generic-method-then-tarray', 'generic_method_tarray.pas', [],
      ['3 7 2']),

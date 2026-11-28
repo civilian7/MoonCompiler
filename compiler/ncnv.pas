@@ -3435,6 +3435,36 @@ implementation
                   { Handle explicit type conversions }
                   if nf_explicit in flags then
                    begin
+                     { Delphi: a set cast to an integer of another size (Byte(Font.Style),
+                       a one-byte set in Delphi, four here) or back: through the
+                       unsigned integer of the set's own size }
+                     if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
+                        (((left.resultdef.typ=setdef) and is_integer(resultdef)) or
+                         ((resultdef.typ=setdef) and is_integer(left.resultdef))) and
+                        (left.resultdef.size<>resultdef.size) then
+                       begin
+                         if left.resultdef.typ=setdef then
+                           hdef:=left.resultdef
+                         else
+                           hdef:=resultdef;
+                         case longint(hdef.size) of
+                           1: hdef:=u8inttype;
+                           2: hdef:=u16inttype;
+                           4: hdef:=u32inttype;
+                           8: hdef:=u64inttype;
+                         else
+                           hdef:=nil;
+                         end;
+                         if assigned(hdef) then
+                           begin
+                             if left.resultdef.typ=setdef then
+                               result:=ctypeconvnode.create_explicit(ctypeconvnode.create_internal(left,hdef),resultdef)
+                             else
+                               result:=ctypeconvnode.create_internal(ctypeconvnode.create_explicit(left,hdef),resultdef);
+                             left:=nil;
+                             exit;
+                           end;
+                       end;
                      { do common tc_equal cast, except when dealing with proc -> procvar
                        (may have to get rid of method pointer) }
                      if (left.resultdef.typ<>procdef) or

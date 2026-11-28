@@ -22,7 +22,7 @@ begin
   for var LIndex := 1 to 3 do
     Inc(Count, LIndex);
   var Total := 0;
-  for var LSpec in ['a|b', 'c|d|e'] do
+  for var LSpec in ['a|b', 'c|d|e', 'keywords|ReservedWord|ReservedWord|longer than the others'] do
     Inc(Total, Length(LSpec.Split(['|'])));
   WriteLn(Info.Count, ' ', Total);
 end.
