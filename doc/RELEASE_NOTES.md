@@ -1,3 +1,29 @@
+# MoonCompiler 2.6.6
+
+- On Linux x86-64, when a `finally` block raises a replacement exception and
+  the caller handles it, the RTL releases the original exception and restores
+  the enclosing exception context. Applications that acquired the original
+  object retain ownership.
+- `System.CopyArray` copies ordinary records and fixed arrays of records that
+  contain no managed fields.
+- Custom variant types with inline payloads can use `SimplisticCopy` for assignment.
+- Converting dynamic arrays to and from Variant arrays preserves the width
+  of supported Boolean element types, including `WordBool`. Empty rectangular arrays retain
+  their dimensions, and ragged arrays are detected before conversion.
+
+---
+
+# MoonCompiler 2.6.5
+
+- Fixed incorrect x86-64 code when an integer update and a subsequent zero
+  test use different widths. For example, after `Inc(Value)`, the condition
+  `(Value and 255) = 0` now takes the branch at 256, 512 and each subsequent
+  multiple of 256 on both Windows and Linux. Updating the low byte of a
+  status word also preserves the contribution of its high byte when testing
+  the whole word. Rebuild affected applications and their units with the new SDK.
+
+---
+
 # MoonCompiler 2.6.4
 
 - In the Unicode SDK, binary SQL parameters loaded from streams or files preserve every byte,

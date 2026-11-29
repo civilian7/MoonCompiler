@@ -1145,6 +1145,16 @@ end;
 {$I mega_breadth_sharedgeneric.inc}
 {$I mega_breadth_stackowners.inc}
 {$I mega_breadth_ini_transfer.inc}
+{$I mega_breadth_controlflow.inc}
+{$I mega_breadth_storage.inc}
+{$I mega_breadth_callstate.inc}
+{$I mega_breadth_observedstate.inc}
+{$I mega_breadth_resultflow.inc}
+{$I mega_breadth_virtualunwind.inc}
+{$I mega_breadth_valueboundaries.inc}
+{$I mega_breadth_objectsandarrays.inc}
+{$I mega_breadth_syntaxbranches.inc}
+{$I mega_breadth_storagecontracts.inc}
 
 procedure RunBreadthForms;
 begin
@@ -1312,4 +1322,14 @@ begin
   RunBreadthAnsiFormatWindow;
   RunBreadthNullableAmountOrder;
   RunBreadthFixedPointConversion;
+  RunBreadthControlFlowForms;
+  RunBreadthStorageForms;
+  RunBreadthCallStateForms;
+  RunBreadthObservedStateForms;
+  RunBreadthResultFlowForms;
+  RunBreadthVirtualUnwindForms;
+  RunBreadthValueBoundaryForms;
+  RunBreadthObjectAndArrayForms;
+  RunBreadthSyntaxBranchForms;
+  RunBreadthDescriptorAndBufferForms;
 end;
