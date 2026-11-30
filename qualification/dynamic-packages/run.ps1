@@ -270,6 +270,16 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host16.pas' $Packages
   Test-Host $Stage 'host16.exe' 0 @('2 info 2 TItem 1', 'host16 ok') | Out-Null
+
+  # Stage 7: a class field of a record with a management operator from another package (the
+  # operator is imported), and an enum declared in a class, read back from the package's ppu.
+  $Stage = New-Stage 'stage7'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('MopPkg', '130000000', 'MopUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host17.pas' $Packages
+  Test-Host $Stage 'host17.exe' 0 @('7 TRUE', 'host17 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }

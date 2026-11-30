@@ -127,6 +127,8 @@ interface
             incrementally by addfield, like has_fields_with_mop, so the
             hot-path predicate never walks a half-built symtable }
           fields_delphi_assign : boolean;
+          { set while the symtable is read from a ppu: its defs stay where the ppu stored them }
+          loadingppu : boolean;
           constructor create(const n:string;usealign,recordminalign:shortint);
           destructor destroy;override;
           procedure ppuload(ppufile:tcompilerppufile);override;
@@ -1314,7 +1316,12 @@ implementation
           fieldalignment:=shortint(ppufile.getbyte);
         ppufile.getset(tppuset1(has_fields_with_mop));
         fields_delphi_assign:=ppufile.getbyte<>0;
-        inherited ppuload(ppufile);
+        loadingppu:=true;
+        try
+          inherited ppuload(ppufile);
+        finally
+          loadingppu:=false;
+        end;
       end;
 
 
@@ -1770,7 +1777,14 @@ implementation
           During PPU load defowner is still nil (trecorddef.ppuload sets
           it only after the inner symtable has finished loading); skip
           the redirect then and let the def land where the PPU stored it. }
+        { A ppu is read back as it was written: an enum the redirect moved out
+          is in the outer symtable's stream, one found here stays here. A
+          class's defowner is set before its symtable loads, while the class
+          is not yet in its own owner (defowner.owner nil): redirecting then
+          crashed reading a unit with an enum declared in a class through a
+          package (SCDirect2D). }
         if (def.typ=enumdef) and
+           not loadingppu and
            assigned(defowner) and
            not (m_composable_records in current_settings.modeswitches) then
           defowner.owner.insertdef(def)

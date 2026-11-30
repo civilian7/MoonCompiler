@@ -1,0 +1,11 @@
+package MopPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  MopUnit;
+
+end.
