@@ -2469,6 +2469,7 @@ type
       var
         main_file : tinputfile;
         hp,hp2    : tmodule;
+        delaymod  : tmodule;
         pkg : tpcppackage;
         main_procinfo : tcgprocinfo;
         force_init_final : boolean;
@@ -2868,6 +2869,14 @@ type
 
          exportlib.ignoreduplicates:=false;
 
+         { the package's own delay-load helper (rtl\win64\sysdelay.pp): a
+           program has it in its startup code, a package has none. Loaded
+           after the exports are written and kept out of the contained units
+           below, so every package links a private copy. }
+         delaymod:=nil;
+         if target_info.system=system_x86_64_win64 then
+           delaymod:=AddUnit(curr,'sysdelay');
+
          { create import libraries for all packages }
          if packagelist.count>0 then
            createimportlibfromexternals;
@@ -2913,7 +2922,7 @@ type
              hp:=tmodule(loaded_units.first);
              while assigned(hp) do
               begin
-                if (hp<>curr) then
+                if (hp<>curr) and (hp<>delaymod) then
                   begin
                     if not assigned(hp.package) then
                       begin

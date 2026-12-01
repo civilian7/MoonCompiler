@@ -85,7 +85,7 @@ implementation
 uses
   SysUtils,
   cutils,cfileutl,cclasses,
-  Globtype,Globals,Verbose,Fmodule, comphook,cpuinfo,rescmn;
+  Globtype,Globals,Verbose,Fmodule, comphook,cpuinfo,rescmn,fpkg;
 
 {****************************************************************************
                               TRESOURCEFILE
@@ -592,6 +592,28 @@ var
       end;
   end;
 
+  { a unit a loaded package contains: its resources are in that package's
+    image (FindResource on the package's instance finds them), linking them
+    into this module as well gave "Duplicate resource" }
+  function InPackage(u : tmodule) : boolean;
+  var
+    i,j : longint;
+    pkgentry : ppackageentry;
+  begin
+    result:=false;
+    if not assigned(packagelist) then
+      exit;
+    for i:=0 to packagelist.count-1 do
+      begin
+        pkgentry:=ppackageentry(packagelist[i]);
+        if not assigned(pkgentry^.package) then
+          continue;
+        for j:=0 to pkgentry^.package.containedmodules.count-1 do
+          if pcontainedunit(pkgentry^.package.containedmodules[j])^.module=u then
+            exit(true);
+      end;
+  end;
+
 var
   hp : tused_unit;
   s : TCmdStr;
@@ -608,7 +630,8 @@ begin
   hp:=tused_unit(usedunits.first);
   while assigned(hp) do
     begin
-      ProcessModule(hp.u);
+      if not InPackage(hp.u) then
+        ProcessModule(hp.u);
       hp:=tused_unit(hp.next);
     end;
   ProcessModule(current_module);

@@ -796,6 +796,15 @@ implementation
               hp:=texported_item(hp.next);
            end;
 
+         { PE export ordinals are 16-bit: past 65535 entries the loader resolves
+           names to wrong addresses or none (0xC0000139), a package of the whole
+           SC library had 237420 }
+         if entries>65535 then
+           begin
+             Message1(link_e_too_many_exports,tostr(entries));
+             exit;
+           end;
+
          { no support for higher ordinal base yet !! }
          ordinal_base:=1;
          current_index:=ordinal_base;

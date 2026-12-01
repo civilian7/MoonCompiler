@@ -1896,6 +1896,16 @@ implementation
 
    procedure ttai_typedconstbuilder.emit_procdef_const(pd: tprocdef);
      begin
+       { a routine of another unit in a table (a republished property's
+         private setter in RTTI, a record's management operator, an
+         attribute's constructor): recorded as imported, as a call is, so a
+         package containing this unit imports it from the package that
+         contains the routine's unit. Routines are not among a unit's public
+         asm symbols: without this the package failed to link. }
+       if assigned(current_module) and assigned(pd.owner) and
+          (pd.owner.moduleid<>current_module.moduleid) and
+          assigned(pd.procsym) then
+         current_module.addimportedsym(pd.procsym);
        emit_tai(Tai_const.Createname(pd.mangledname,AT_FUNCTION,0),cprocvardef.getreusableprocaddr(pd,pc_address_only));
      end;
 

@@ -3691,6 +3691,9 @@ link_f_executable_too_big_exceeds_X_by_Y_bytes=09224_F_Executable image size is 
 % The result File is too big
 link_e_absolute_reloc_overflow=09225_E_32-bit absolute relocation in "$1" cannot represent the address of "$2"
 % Use a full-width address or a supported position-relative addressing mode.
+link_e_too_many_exports=09226_E_The library exports $1 symbols; a Windows image can export at most 65535
+% Export ordinals are 16-bit: the loader would find a wrong entry (or none) for the
+% names past that. Split the package into several packages.
 % \end{description}
 # EndOfTeX
 

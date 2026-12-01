@@ -5,6 +5,7 @@ interface
 {$IFDEF FPC_DOTTEDUNITS}
 uses
   sysinit,
+  sysdelay,
   extpas,
   heaptrc,
   fpintres,
@@ -21,6 +22,7 @@ uses
 {$ELSE FPC_DOTTEDUNITS}
 uses
   sysinit,
+  sysdelay,
   extpas,
   heaptrc,
   fpintres,

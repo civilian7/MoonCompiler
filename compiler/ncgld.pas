@@ -410,7 +410,14 @@ implementation
         result:=(tf_supports_packages in target_info.flags) and
                 (target_info.system in systems_indirect_var_imports) and
                 (gvs.varoptions*[vo_is_external,vo_is_weak_external]=[]) and
-                (gvs.owner.symtabletype in [globalsymtable,staticsymtable]) and
+                (
+                  (gvs.owner.symtabletype in [globalsymtable,staticsymtable]) or
+                  { a routine's typed constant of another unit, reached through
+                    that unit's inlined routine (System.Hash's THashSHA2.Reset
+                    seeds): in a package it is data of another image too }
+                  ((gvs.owner.symtabletype=localsymtable) and
+                   (gvs.owner.moduleid<>current_module.moduleid))
+                ) and
                 (cs_imported_data in localswitches) and
                 not sym_is_owned_by(gvs,current_module.globalsymtable) and
                 (

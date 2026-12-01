@@ -333,6 +333,43 @@ implementation
     end;
 
 
+  { The typed constants of a unit's inline routines (TC_$UNIT$_$ROUTINE_$$_NAME, System.Hash's
+    THashSHA2.Reset seeds): a consumer that expands the routine refers to them, but no symlist walk of
+    the unit reaches a routine's own symbols. The routine's local symtable is kept for inlining. }
+  procedure exportinlinetypedconsts(st:tsymtable);
+    var
+      i,j : longint;
+      def : tdef;
+      sym : tsym;
+    begin
+      if not assigned(st) then
+        exit;
+      for i:=0 to st.DefList.Count-1 do
+        begin
+          def:=tdef(st.DefList[i]);
+          if not assigned(def) then
+            continue;
+          case def.typ of
+            procdef:
+              if tprocdef(def).has_inlininginfo and assigned(tprocdef(def).localst) and
+                 not (df_generic in def.defoptions) then
+                for j:=0 to tprocdef(def).localst.SymList.Count-1 do
+                  begin
+                    sym:=tsym(tprocdef(def).localst.SymList[j]);
+                    if (sym.typ=staticvarsym) and
+                       (tstaticvarsym(sym).varoptions*[vo_is_external,vo_is_weak_external]=[]) then
+                      varexport(tstaticvarsym(sym).mangledname);
+                  end;
+            objectdef,recorddef:
+              if not (df_generic in def.defoptions) then
+                exportinlinetypedconsts(tabstractrecorddef(def).symtable);
+            else
+              ;
+          end;
+        end;
+    end;
+
+
   procedure export_unit(u: tmodule);
     var
       i : longint;
@@ -343,6 +380,8 @@ implementation
       u.localsymtable.symlist.ForEachCall(@insert_export,u.localsymtable);
       { neither walk reaches implementation-only overloads of interface names }
       exportimplementationonlyprocdefs(u);
+      exportinlinetypedconsts(u.globalsymtable);
+      exportinlinetypedconsts(u.localsymtable);
 
       { create special exports }
       if mf_init in u.moduleflags then
@@ -364,6 +403,22 @@ implementation
             if sym.bind=AB_INDIRECT then
               varexport(sym.name);
           end;
+
+      { The RTTI and init tables of types without a name (an "array of T"
+        written in a declaration, def<number>): global in the object file, but
+        no typesym leads export_typedef to them. A consumer that inlines or
+        specializes code using such a type refers to its table (a unit of the
+        sc package to INIT_$SYSTEM.THREADING_$$_def000008A4), which then was
+        not exported and the package failed to load (0xC0000139). Named types
+        are exported through their typesym above. }
+      for i:=0 to u.publicasmsyms.count-1 do
+        begin
+          sym:=tasmsymbol(u.publicasmsyms[i]);
+          if (sym.bind=AB_GLOBAL) and
+             ((copy(sym.name,1,5)='RTTI_') or (copy(sym.name,1,5)='INIT_')) and
+             (pos('_$$_def',sym.name)>0) then
+            varexport(sym.name);
+        end;
     end;
 
 

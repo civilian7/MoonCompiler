@@ -761,12 +761,6 @@ implementation
 
                 datatcb.queue_init(voidcodepointertype);
                 datatcb.queue_emit_proc(entry^.pd);
-                { an operator of another unit's record (a field of type SyncObjs.TLightweightMREW): the
-                  reference has to be recorded as an imported routine, as a call is, or a package that
-                  contains this unit gets no import for it from the package that contains the record's
-                  unit and fails to link (routines are not among a unit's public asm symbols) }
-                if entry^.pd.owner.moduleid<>current_module.moduleid then
-                  current_module.addimportedsym(entry^.pd.procsym);
 
                 datatcb.queue_init(sizeuinttype);
                 datatcb.queue_emit_ordconst(entry^.offset,sizeuinttype);

@@ -2700,6 +2700,10 @@ implementation
         paramanager.freecgpara(list,paraloc2);
         paramanager.freecgpara(list,paraloc1);
         allocallcpuregisters(list);
+        { System's Move, called by its alias: recorded as imported like any call
+          (a package linking this unit imports it from the package with System) }
+        if systemunit<>current_module.globalsymtable then
+          current_module.addimportedsym(pd.procsym);
         a_call_name(list,'FPC_MOVE',false);
         deallocallcpuregisters(list);
         paraloc3.done;
