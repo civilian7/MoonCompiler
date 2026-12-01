@@ -1021,10 +1021,57 @@ implementation
       end;
 
 
+    { The package that defines the routine an "external name" declaration of a packaged unit names: sysutils'
+      StrLen is external name 'FPC_PCHAR_LENGTH', System's. It used to be imported from the package of the
+      declaring unit, which is wrong once System is in another package below it (the platform's win64 under
+      its rtl): that package does not export it, and the module did not load (0xC0000139). }
+    function definingpackage(const name:TSymStr;fallback:tpackage):tpackage;
+      var
+        i,j,k,l : longint;
+        pkgentry : ppackageentry;
+        unitentry : pcontainedunit;
+        st : tsymtable;
+        sym : tsym;
+        def : tprocdef;
+      begin
+        for i:=0 to packagelist.count-1 do
+          begin
+            pkgentry:=ppackageentry(packagelist[i]);
+            if not assigned(pkgentry^.package) then
+              continue;
+            for j:=0 to pkgentry^.package.containedmodules.count-1 do
+              begin
+                unitentry:=pcontainedunit(pkgentry^.package.containedmodules[j]);
+                if not assigned(unitentry^.module) then
+                  continue;
+                st:=tmodule(unitentry^.module).globalsymtable;
+                if not assigned(st) then
+                  continue;
+                for k:=0 to st.symlist.count-1 do
+                  begin
+                    sym:=tsym(st.symlist[k]);
+                    if sym.typ<>procsym then
+                      continue;
+                    for l:=0 to tprocsym(sym).procdeflist.count-1 do
+                      begin
+                        def:=tprocdef(tprocsym(sym).procdeflist[l]);
+                        if not (po_external in def.procoptions) and
+                           (def.has_alias_name(name) or (def.mangledname=name)) then
+                          exit(pkgentry^.package);
+                      end;
+                  end;
+              end;
+          end;
+        result:=fallback;
+      end;
+
+
     procedure import_proc_symbol(pd:tprocdef;pkg:tpackage);
       var
         item : TCmdStrListItem;
       begin
+        if po_external in pd.procoptions then
+          pkg:=definingpackage(pd.mangledname,pkg);
         item := TCmdStrListItem(pd.aliasnames.first);
         if not assigned(item) then
           { at least import the mangled name }
