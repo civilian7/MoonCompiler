@@ -4951,8 +4951,15 @@ implementation
         pd:=read_async_block(false,current_scanner.token<>_BEGIN);
         if not assigned(pd) then
           exit(cerrornode.create);
+        { Classes under FPC's name or Delphi's (System.Classes: a platform whose
+          RTL carries Delphi's unit names) }
         ttpsym:=search_named_unit_globaltype('CLASSES','TTHREADPROCEDURE',false);
         thrsym:=search_named_unit_globaltype('CLASSES','TTHREAD',false);
+        if not assigned(ttpsym) or not assigned(thrsym) then
+          begin
+            ttpsym:=search_named_unit_globaltype('SYSTEM.CLASSES','TTHREADPROCEDURE',false);
+            thrsym:=search_named_unit_globaltype('SYSTEM.CLASSES','TTHREAD',false);
+          end;
         if not assigned(ttpsym) or not assigned(thrsym) or
            not is_class(thrsym.typedef) then
           begin

@@ -3082,12 +3082,13 @@ var
             end;
 
           function FindLoadedNamespacedUnit(const UnitName:TIDString;
-            Prefixes:TCmdStrList;out Resolved:boolean):tppumodule;
+            Prefixes:TCmdStrList;out Resolved:boolean;out FullName:TIDString):tppumodule;
             var
               Item : TCmdStrListItem;
             begin
               Result:=nil;
               Resolved:=false;
+              FullName:='';
               if not assigned(Prefixes) then
                 exit;
               Item:=TCmdStrListItem(Prefixes.First);
@@ -3096,15 +3097,38 @@ var
                   if UnitFileExists(UnitName,Item.Str) then
                     begin
                       Resolved:=true;
-                      Result:=FindLoadedUnit(Upper(Item.Str+'.'+UnitName));
+                      FullName:=Item.Str+'.'+UnitName;
+                      Result:=FindLoadedUnit(Upper(FullName));
                       exit;
                     end;
                   Item:=TCmdStrListItem(Item.Next);
                 end;
             end;
 
+          { the unit under a default namespace (-FN) that a loaded package
+            contains: SysUtils is System.SysUtils of the rtl package }
+          function PackagedNamespacedName(const UnitName:TIDString;
+            Prefixes:TCmdStrList):TIDString;
+            var
+              Item : TCmdStrListItem;
+            begin
+              Result:='';
+              if not assigned(Prefixes) then
+                exit;
+              Item:=TCmdStrListItem(Prefixes.First);
+              while assigned(Item) do
+                begin
+                  if UnitInPackage(Upper(Item.Str+'.'+UnitName)) then
+                    exit(Item.Str+'.'+UnitName);
+                  Item:=TCmdStrListItem(Item.Next);
+                end;
+            end;
+
       var
         ups   : TIDString;
+        name  : TIDString;
+        packaged : TIDString;
+        namespaced : TIDString;
         pinnedfn : TPathStr;
         hp    : tppumodule;
         namespace_resolved : boolean;
@@ -3116,7 +3140,29 @@ var
 
       begin
         { Info }
+        name:=s;
         ups:=upper(s);
+        { a package's unit by a default namespace's short name: registered
+          under its full name, so it loads from the package and is not linked
+          again from its own object file. A real unqualified unit (in a
+          package or on the path) keeps precedence. }
+        if (fn='') and
+           (PackageList.Count>0) and
+           not UnitInPackage(ups) and
+           ((assigned(current_namespacelist) and
+             (current_namespacelist.count>0)) or
+            (namespacelist.count>0)) and
+           not UnitFileExists(s,'') then
+          begin
+            packaged:=PackagedNamespacedName(s,current_namespacelist);
+            if packaged='' then
+              packaged:=PackagedNamespacedName(s,namespacelist);
+            if packaged<>'' then
+              begin
+                name:=packaged;
+                ups:=upper(name);
+              end;
+          end;
         pinnedfn:=pinnedunitfiles.Find(ups);
         if (pinnedfn<>'') and (fn<>'') then
           Message2(unit_f_pinned_unit_explicit_source,ups,fn);
@@ -3132,16 +3178,25 @@ var
         if not assigned(hp) and
            (fn='') and
            not UnitInPackage(ups) and
-           not UnitFileExists(s,'') and
+           not UnitFileExists(name,'') and
            ((assigned(current_namespacelist) and
              (current_namespacelist.count>0)) or
             (namespacelist.count>0)) then
           begin
-            hp:=FindLoadedNamespacedUnit(s,current_namespacelist,
-              namespace_resolved);
+            hp:=FindLoadedNamespacedUnit(name,current_namespacelist,
+              namespace_resolved,namespaced);
             if not namespace_resolved then
-              hp:=FindLoadedNamespacedUnit(s,namespacelist,
-                namespace_resolved);
+              hp:=FindLoadedNamespacedUnit(name,namespacelist,
+                namespace_resolved,namespaced);
+            { not loaded yet: registered under its full name, so a later use
+              by that name (System.Types after Types) is the same module
+              and its ppu is not loaded twice }
+            if not assigned(hp) and namespace_resolved then
+              begin
+                name:=namespaced;
+                ups:=upper(name);
+                hp:=FindLoadedUnit(ups);
+              end;
           end;
 
         is_new:=not assigned(hp);
@@ -3151,9 +3206,9 @@ var
             we create an entry and register the unit }
           Message1(unit_u_registering_new_unit,ups);
           if pinnedfn<>'' then
-            hp:=tppumodule.create(callermodule,s,pinnedfn,true)
+            hp:=tppumodule.create(callermodule,name,pinnedfn,true)
           else
-            hp:=tppumodule.create(callermodule,s,fn,true);
+            hp:=tppumodule.create(callermodule,name,fn,true);
           hp.pinnedsource:=pinnedfn<>'';
           addloadedunit(hp);
         end
