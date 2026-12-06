@@ -1536,6 +1536,11 @@ unit scandir;
           Message(scan_e_resourcefiles_not_supported);
       end;
 
+    procedure dir_lazyrtti;
+      begin
+        do_moduleflagswitch(mf_lazy_rtti,true);
+      end;
+
     procedure dir_rtti;
 
       function read_rtti_options: trtti_visibilities;
@@ -2353,6 +2358,7 @@ unit scandir;
         AddDirective('PUSHOPT',directive_all, @dir_push);
         AddDirective('R',directive_all, @dir_resource);
         AddDirective('RTTI',directive_all, @dir_rtti);
+        AddDirective('LAZYRTTI',directive_all, @dir_lazyrtti);
         AddDirective('RANGECHECKS',directive_all, @dir_rangechecks);
         AddDirective('REFERENCEINFO',directive_all, @dir_referenceinfo);
         AddDirective('REGION',directive_all, @dir_region);

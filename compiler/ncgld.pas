@@ -1654,7 +1654,8 @@ implementation
         indirect := (tf_supports_packages in target_info.flags) and
                       (target_info.system in systems_indirect_var_imports) and
                       (cs_imported_data in localswitches) and
-                      (rttidef.owner.moduleid<>current_module.moduleid);
+                      (rttidef.owner.moduleid<>current_module.moduleid) and
+                      not RTTIWriter.is_lazy_foreign(rttidef);
 
         location_reset_ref(location,LOC_CREFERENCE,OS_NO,sizeof(pint),[]);
         case rttidatatype of

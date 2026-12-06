@@ -469,7 +469,10 @@ interface
          mf_wasm_native_exceptions,   { unit was compiled in WebAssembly native legacy exceptions mode }
          mf_wasm_threads,             { unit was compiled with WebAssembly multithreading support turned on }
          mf_system_unit,              { unit was compiled as a System unit }
-         mf_rttitypes                  { unit has a table of discoverable RTTI types }
+         mf_rttitypes,                 { unit has a table of discoverable RTTI types }
+         mf_lazy_rtti                  { $LAZYRTTI: the unit's non-class types get no persistent RTTI; a unit that
+                                         needs one writes a private copy (bindings: thousands of records nobody asks
+                                         TypeInfo of, all exported from a package) }
        );
        tmoduleflags = set of tmoduleflag;
 

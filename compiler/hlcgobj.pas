@@ -3949,7 +3949,9 @@ implementation
       result:=(tf_supports_packages in target_info.flags) and
                 (target_info.system in systems_indirect_var_imports) and
                 (cs_imported_data in current_settings.localswitches) and
-                (findunitsymtable(t.owner).moduleid<>current_module.moduleid);
+                (findunitsymtable(t.owner).moduleid<>current_module.moduleid) and
+                { a $LAZYRTTI unit's type: its RTTI is a copy in this module }
+                not RTTIWriter.is_lazy_foreign(t);
     end;
 
   procedure thlcgobj.g_rangecheck(list: TAsmList; const l: tlocation; fromdef, todef: tdef);

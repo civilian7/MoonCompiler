@@ -50,6 +50,17 @@ interface
         defaultpacking: shortint;
         { write comments ? }
         addcomments : boolean;
+        { $LAZYRTTI: the private copies written in lazymodule (a def's defstates are shared by every unit of a
+          compile, so they cannot say "written in this unit") }
+        lazymodule : TObject;
+        lazywritten : TFPHashList;
+        { def is a non-class type of another unit compiled with $LAZYRTTI: no persistent RTTI there, the current unit
+          writes a private copy }
+        { the RTTI's assembler name: the def's own, or the private copy's in the current unit }
+        function rtti_asmname(def:tdef;rt:trttitype):TSymStr;
+        function lazy_bind(def:tdef):tasmsymbind;
+        { public, except a private copy }
+        procedure publish_or_indirect(def:tdef;sym:tasmsymbol);
         procedure fields_write_rtti(st:tsymtable;rt:trttitype);
         procedure params_write_rtti(def:tabstractprocdef;rt:trttitype);
         procedure fields_write_rtti_data(tcb: ttai_typedconstbuilder; def: tabstractrecorddef; rt: trttitype);
@@ -81,6 +92,9 @@ interface
         procedure maybe_add_comment(tcb:ttai_typedconstbuilder;const comment : string); inline;
       public
         constructor create;
+        { def is a non-class type of another unit compiled with $LAZYRTTI: no persistent RTTI there, the current unit
+          writes a private copy (so code references it directly) }
+        function is_lazy_foreign(def:tdef):boolean;
         procedure write_rtti(def:tdef;rt:trttitype);
         procedure write_extended_method_table(tcb:ttai_typedconstbuilder;def:tabstractrecorddef); inline;
         procedure write_extended_field_table(tcb:ttai_typedconstbuilder;def:tabstractrecorddef); inline;
@@ -201,6 +215,7 @@ implementation
       var
         i : longint;
         def : tdef;
+        persistent : boolean;
       begin
         { no Delphi-style RTTI for managed platforms }
         if target_info.system in systems_managed_vm then
@@ -243,24 +258,21 @@ implementation
             end;
             { always generate persistent tables for types in the interface so
               they can be reused in other units and give always the same pointer
-              location. }
+              location - except a $LAZYRTTI unit's non-class types: what this unit uses itself, the others write a
+              private copy of theirs }
+            persistent:=assigned(def.typesym) and
+              is_global and
+              not is_objc_class_or_protocol(def) and
+              not ((mf_lazy_rtti in current_module.moduleflags) and (def.typ<>objectdef));
             { Init }
-            if (
-                assigned(def.typesym) and
-                is_global and
-                not is_objc_class_or_protocol(def)
-               ) or
+            if persistent or
                is_managed_type(def) or
                (ds_init_table_used in def.defstates) then
               RTTIWriter.write_rtti(def,initrtti);
             { RTTI }
             if not(df_internal in def.defoptions) and
                (
-                (
-                 assigned(def.typesym) and
-                 is_global and
-                 not is_objc_class_or_protocol(def)
-                ) or
+                persistent or
                 (ds_rtti_table_used in def.defstates)
                ) then
               RTTIWriter.write_rtti(def,fullrtti);
@@ -276,7 +288,9 @@ implementation
           not(df_internal in def.defoptions) and
           ([df_generic,df_genconstraint]*def.defoptions=[]) and
           not tstoreddef(def).has_generic_paras and
-          not is_objc_class_or_protocol(def);
+          not is_objc_class_or_protocol(def) and
+          { $LAZYRTTI: the unit's non-class types are not discoverable either (that table would write them all) }
+          not ((mf_lazy_rtti in current_module.moduleflags) and (def.typ<>objectdef));
         if result and (def.typ=objectdef) then
           result:=
             not(oo_is_forward in tobjectdef(def).objectoptions) and
@@ -2798,14 +2812,14 @@ implementation
             tcb.end_anonymous_record;
 
             tabledef:=tcb.end_anonymous_record;
-            rttilab:=current_asmdata.DefineAsmSymbol(Tstoreddef(def).rtti_mangledname(rt)+'_o2s',AB_GLOBAL,AT_DATA_NOINDIRECT,tabledef);
+            rttilab:=current_asmdata.DefineAsmSymbol(rtti_asmname(def,rt)+'_o2s',lazy_bind(def),AT_DATA_NOINDIRECT,tabledef);
             current_asmdata.asmlists[al_rtti].concatlist(tcb.get_final_asmlist(
               rttilab,tabledef,sec_rodata,
               rttilab.name,sizeof(PInt)));
             tcb.free;
             tcb := nil;
 
-            current_module.add_public_asmsym(rttilab);
+            publish_or_indirect(def,rttilab);
         end;
 
 
@@ -2845,14 +2859,14 @@ implementation
             end;
           tcb.end_anonymous_record;
           tabledef:=tcb.end_anonymous_record;
-          rttilab:=current_asmdata.DefineAsmSymbol(Tstoreddef(def).rtti_mangledname(rt)+'_s2o',AB_GLOBAL,AT_DATA_NOINDIRECT,tabledef);
+          rttilab:=current_asmdata.DefineAsmSymbol(rtti_asmname(def,rt)+'_s2o',lazy_bind(def),AT_DATA_NOINDIRECT,tabledef);
           current_asmdata.asmlists[al_rtti].concatlist(tcb.get_final_asmlist(
             rttilab,tabledef,sec_rodata,
             rttilab.name,sizeof(PInt)));
           tcb.free;
           tcb := nil;
 
-          current_module.add_public_asmsym(rttilab);
+          publish_or_indirect(def,rttilab);
         end;
 
         procedure enumdef_rtti_extrasyms(def:Tenumdef);
@@ -2994,10 +3008,57 @@ implementation
       end;
 
 
+    function TRTTIWriter.is_lazy_foreign(def:tdef):boolean;
+      var
+        unitst : tsymtable;
+        module : tmodule;
+      begin
+        result:=false;
+        if (def.typ in [objectdef,procdef,errordef,undefineddef]) or not assigned(def.owner) then
+          exit;
+        unitst:=findunitsymtable(def.owner);
+        if not assigned(unitst) or unitst.iscurrentunit then
+          exit;
+        module:=find_module_from_symtable(unitst);
+        result:=assigned(module) and (mf_lazy_rtti in module.moduleflags);
+      end;
+
+
+    function TRTTIWriter.rtti_asmname(def:tdef;rt:trttitype):TSymStr;
+      begin
+        result:=tstoreddef(def).rtti_mangledname(rt);
+        if is_lazy_foreign(def) then
+          result:=result+'$LAZY$'+upper(current_module.realmodulename^);
+      end;
+
+
+    function TRTTIWriter.lazy_bind(def:tdef):tasmsymbind;
+      begin
+        result:=AB_GLOBAL;
+      end;
+
+
+    procedure TRTTIWriter.publish_or_indirect(def:tdef;sym:tasmsymbol);
+      begin
+        { a private copy is not the unit's interface }
+        if not is_lazy_foreign(def) then
+          current_module.add_public_asmsym(sym);
+      end;
+
+
     function TRTTIWriter.ref_rtti(def:tdef;rt:trttitype;indirect:boolean;suffix:tsymstr):tasmsymbol;
       var
         s : tsymstr;
       begin
+        if is_lazy_foreign(def) then
+          begin
+            { the private copy (and its indirection cell), written now if not yet }
+            write_rtti(def,rt);
+            if (rt=initrtti) and not def.needs_separate_initrtti then
+              rt:=fullrtti;
+            result:=current_asmdata.RefAsmSymbol(rtti_asmname(def,rt)+suffix,AT_DATA,indirect);
+            exit;
+          end;
         s:=def.rtti_mangledname(rt)+suffix;
         result:=current_asmdata.RefAsmSymbol(s,AT_DATA,indirect);
         if def.owner.moduleid<>current_module.moduleid then
@@ -3012,21 +3073,37 @@ implementation
         rttilab: tasmsymbol;
         rttidef: tdef;
         s: TIDString;
+        lazy: boolean;
       begin
         { Objective-C has its own RTTI system }
         if is_objc_class_or_protocol(def) then
           exit;
 
-        { only write rtti of definitions from the current module }
-        if not findunitsymtable(def.owner).iscurrentunit then
+        lazy:=is_lazy_foreign(def);
+        { only write rtti of definitions from the current module - or a private copy of a $LAZYRTTI unit's }
+        if not lazy and not findunitsymtable(def.owner).iscurrentunit then
           exit;
         { check if separate initrtti is actually needed }
         if (rt=initrtti) and (not def.needs_separate_initrtti) then
           rt:=fullrtti;
         { prevent recursion }
-        if rttidefstate[rt] in def.defstates then
-          exit;
-        include(def.defstates,rttidefstate[rt]);
+        if lazy then
+          begin
+            if lazymodule<>current_module then
+              begin
+                lazywritten.Clear;
+                lazymodule:=current_module;
+              end;
+            if assigned(lazywritten.Find(rtti_asmname(def,rt))) then
+              exit;
+            lazywritten.Add(rtti_asmname(def,rt),def);
+          end
+        else
+          begin
+            if rttidefstate[rt] in def.defstates then
+              exit;
+            include(def.defstates,rttidefstate[rt]);
+          end;
 
         { write first all dependencies }
         write_child_rtti_data(def,rt);
@@ -3043,13 +3120,15 @@ implementation
         write_rtti_data(tcb,def,rt);
         rttidef:=tcb.end_anonymous_record;
         maybe_add_comment(tcb,'RTTI: end Type '+def.GetTypeName+' ('+rttitypenames[rt]+')');
-        rttilab:=current_asmdata.DefineAsmSymbol(tstoreddef(def).rtti_mangledname(rt),AB_GLOBAL,AT_DATA_NOINDIRECT,rttidef);
+        { a private copy: global too (its name is the unit's own), so its indirection cell is the usual one }
+        rttilab:=current_asmdata.DefineAsmSymbol(rtti_asmname(def,rt),AB_GLOBAL,AT_DATA_NOINDIRECT,rttidef);
         current_asmdata.AsmLists[al_rtti].concatList(
           tcb.get_final_asmlist(rttilab,rttidef,sec_rodata,rttilab.name,min(target_info.alignment.maxCrecordalign,SizeOf(QWord))));
         tcb.free;
         tcb := nil;
 
-        current_module.add_public_asmsym(rttilab);
+        if not lazy then
+          current_module.add_public_asmsym(rttilab);
 
         { write additional data }
         write_rtti_extrasyms(def,rt,rttilab);
@@ -3064,6 +3143,7 @@ implementation
 
     constructor TRTTIWriter.create;
       begin
+        lazywritten:=TFPHashList.Create;
         addcomments:=cs_asm_rtti_source in current_settings.globalswitches;
         if tf_requires_proper_alignment in target_info.flags then
           begin
