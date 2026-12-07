@@ -27,7 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('compiler', 'config', 'mm', 'out'):
         parser.add_argument('--' + name, required=True, type=Path)
-    parser.add_argument('--group', choices=('oom', 'ownership', 'handoff', 'all'), default='all')
+    parser.add_argument('--group', choices=('oom', 'ownership', 'handoff', 'compact', 'all'), default='all')
     args = parser.parse_args()
     args.out = args.out.resolve()
     # A new directory keeps failed builds and earlier raw outcomes reviewable.
@@ -84,6 +84,15 @@ def main():
             raise SystemExit('RUN_FAIL ' + str(row))
         print('PASS', exe.parent.name, *arguments, flush=True)
 
+    if args.group in ('compact', 'all'):
+        compact = build('compact', 'compact_contract.dpr', source,
+                        ['-dFPCMM_SMALLLASTFREE_TEST', '-dFPCMM_MEDIUMLASTFREE_TEST'])
+        run(compact, ['off'], 'COMPACT_INACTIVE_PASS')
+        run(compact, [], 'COMPACT_CONTRACT_PASS')
+        snapshot = build('compact-snapshot', 'compact_snapshot.dpr', hooks.compact_snapshot(source),
+                         ['-dFPCMM_SMALLLASTFREE_TEST', '-dFPCMM_MEDIUMLASTFREE_TEST'])
+        for kind in ('small', 'medium'):
+            run(snapshot, [kind], 'COMPACT_SNAPSHOT_PASS')
     if args.group in ('oom', 'all'):
         run(build('basic', 'memory_oom_contract.dpr', source), [], 'MEMORY_OOM_CONTRACT_PASS')
         instrumented = hooks.faults(source)

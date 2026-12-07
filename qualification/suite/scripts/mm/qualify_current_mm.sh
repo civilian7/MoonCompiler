@@ -157,6 +157,8 @@ grep -q 'MEMORY_LARGE_BOUNDARY_PASS' \
   "$results/memory-large-boundary/run.log"
 run_one memory-status "$build/memory-status/memory-status"
 grep -q 'MEMORY_STATUS_PASS' "$results/memory-status/run.log"
+run_one memory-warm-heap python3 "$tool_dir/../../../memory-manager/warm_heap/check.py" \
+  --compiler "$fpc" --config "$lab_cfg" --mm "$mm"
 for profile in default server booster product; do
   run_one "memory-small-pool-$profile" \
     "$build/memory-small-pool-$profile/memory-small-pool-$profile"
@@ -173,6 +175,8 @@ pooldiag=$build/memory-small-pool-diagnostic/memory-small-pool-diagnostic
 run_one diagnostic-small-pool-healthy "$pooldiag" healthy
 grep -q 'DEFERRED_SMALL_POOL_DIAGNOSTIC_PASS' \
   "$results/diagnostic-small-pool-healthy/run.log"
+run_one diagnostic-small-pool-compact "$pooldiag" compact
+grep -q 'COMPACT_DEFERRED_POOL_PASS' "$results/diagnostic-small-pool-compact/run.log"
 for mode in owner header size nonempty chain cycle interior; do
   if run_one "diagnostic-small-pool-$mode" "$pooldiag" "$mode"; then
     echo "small-pool diagnostic accepted corruption: $mode" >&2

@@ -38,7 +38,7 @@ longer owns it, but its pool cannot release that storage until pending frees
 are processed. GetMem checks the pending queue before acquiring a class lock;
 if the queue lock is busy it can continue with another block or pool. Slow
 FreeMem currently processes pending blocks only through the first pool
-retirement. There is no background or idle-time drain.
+retirement. The default policy leaves queued blocks for later allocator calls.
 
 Consequently, a small fixed number of simultaneously live application objects
 does not bound queued storage under sustained class contention. Memory can
@@ -48,6 +48,51 @@ retention policy and from the backing medium-owner mapping. It is also present
 before the Win64 empty-pool handoff; that handoff does not claim to repair it.
 A partial drain budget was tested and did not establish a memory bound or
 idle cleanup. The remaining work is recorded in [Backlog](BACKLOG.md#deferred-small-free-backlog).
+
+### Opt-in compaction on Win64 and Linux x86-64
+
+Call `mormot.core.fpcx64mm.Compact` once from the main program before
+starting application workers. It returns `True` after the policy is active.
+Repeated calls succeed. A library or failure to create the maintenance
+thread returns `False`. The choice lasts for the life of the process.
+
+```pascal
+uses mormot.core.fpcx64mm;
+
+begin
+  if not mormot.core.fpcx64mm.Compact then
+    Writeln('Continuing with the default allocator');
+  { Start the application workers here. }
+end.
+```
+
+The allocator fills small pools in smaller batches and releases outstanding
+standby mappings at startup. A maintenance thread drains deferred frees,
+releases empty pools and discards whole pages inside free medium blocks and
+unused allocation tails. It tries each arena lock and revisits busy arenas
+on a later pass. The maintenance interval is eight seconds. Existing blocks
+retain their addresses and owners. The ordinary allocation and free entry
+points execute the same instructions in both policies.
+
+With Compact off, the executable creates no maintenance thread or event.
+Pool refill uses the existing prefetch-slot comparison. The disabled-slot
+marker can only be written after activation. At process exit the allocator
+checks its worker handle once. Explicit diagnostic heap verification
+and detailed fragmentation snapshots check whether the maintenance event exists
+before acquiring its lock. A snapshot therefore cannot count deferred frees
+as live while the maintenance thread processes them.
+See the [comparison with the pre-Compact allocator](../qualification/memory-manager/FAILURE_GATES.md#compact-off).
+
+Linux returns these pages through `MADV_DONTNEED`. On Windows, releasing a
+whole mapping reduces private commit. Discarding interior pages reduces
+working-set pressure and preserves the commitment for reuse. Pages containing
+live objects, block links or boundary tags remain accessible.
+See the [replay measurements](../qualification/suite/tests/memory/fragment/README.md#startup-compact-policy).
+
+On the captured heap of a long-running Linux MoonBot, the same allocator
+returned 40.85 MB of RAM plus swap in an isolated replay. Its measured
+overhead fell from 51.68 to 10.83 MB. Savings depend on how much previously
+touched memory the application has freed. [Warm-heap measurement](../qualification/memory-manager/warm_heap/README.md)
 
 ### Arnaud's comparison with libc
 
