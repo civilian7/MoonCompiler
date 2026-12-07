@@ -87,7 +87,7 @@ implementation
 
      { free now what we did not free earlier in
        proc_program PM }
-     if (module.is_initial) and (module.state=ms_compiled) and needsymbolinfo then
+     if (module.is_initial) and (module.state=ms_compiled) and needsymbolinfo and not exit_after_compile then
        begin
          hp:=tmodule(loaded_units.first);
          while assigned(hp) do
@@ -264,7 +264,13 @@ implementation
          current_genericdef:=nil;
          current_specializedef:=nil;
 
-         { unload units }
+         { unload units; not when the process ends now: the system takes the memory back at once }
+         if exit_after_compile then
+           begin
+             loaded_units:=nil;
+             usedunits:=nil;
+             unloaded_units:=nil;
+           end;
          if assigned(loaded_units) then
            begin
              loaded_units.free;

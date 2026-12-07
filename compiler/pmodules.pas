@@ -3053,8 +3053,10 @@ type
                hp2:=tmodule(hp.next);
                if assigned(hp.package) then
                  add_package_unit_ref(hp.package);
+               { (not when the process ends after the link: exit_after_compile) }
                if (hp<>curr) and
-                  (not needsymbolinfo) then
+                  (not needsymbolinfo) and
+                  not exit_after_compile then
                  begin
                    loaded_units.remove(hp);
                    hp.free;
@@ -3063,7 +3065,7 @@ type
                hp:=hp2;
              end;
             { free also unneeded units we didn't free before }
-            if not needsymbolinfo then
+            if not needsymbolinfo and not exit_after_compile then
               unloaded_units.Clear;
             { Does any unit use checkpointer function }
             if program_uses_checkpointer then

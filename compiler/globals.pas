@@ -399,6 +399,9 @@ Const
        namespacelist : TCmdStrList;
        { unit name -> exact source file mappings supplied by --pinned-unit }
        pinnedunitfiles : TLinkStrMap;
+       { the process ends after this compile (the command line compiler, pp.pas): the loaded units are not freed
+         one by one at the end - freeing their symbol tables was about 15% of an incremental compile }
+       exit_after_compile : boolean = false;
        { ordered explicit program/library unit prefix required by
          --required-first-unit }
        requiredfirstunit : TIDString;

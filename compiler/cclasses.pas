@@ -488,6 +488,10 @@ type
          FMaxBlocksize  : longword;
          FFirstblock,
          FLastblock  : pdynamicblock;
+         { the blocks in order: seek finds one by binary search (walking the list from the first block for every
+           backward seek was 8% of an incremental compile, reading the ppus) }
+         FBlocks     : array of pdynamicblock;
+         FBlockCount : longint;
          procedure grow;
        public
          constructor Create(Ablocksize:longword);
@@ -2783,6 +2787,7 @@ end;
         FPosnblock:=nil;
         FFirstblock:=nil;
         FLastblock:=nil;
+        FBlockCount:=0;
         grow;
       end;
 
@@ -2822,6 +2827,10 @@ end;
         nblock^.Next:=nil;
         fillchar(nblock^.data,nblock^.size,0);
         FLastblock:=nblock;
+        if FBlockCount>=length(FBlocks) then
+          setlength(FBlocks,FBlockCount*2+8);
+        FBlocks[FBlockCount]:=nblock;
+        inc(FBlockCount);
       end;
 
 
@@ -2847,19 +2856,28 @@ end;
 
 
     procedure tdynamicarray.seek(i:longword);
+      var
+        lo,hi,mid : longint;
       begin
         if (i<FPosnblock^.pos) or (i>=FPosnblock^.pos+FPosnblock^.size) then
          begin
-           { set FPosnblock correct if the size is bigger then
-             the current block }
-           if FPosnblock^.pos>i then
-            FPosnblock:=FFirstblock;
-           while assigned(FPosnblock) do
-            begin
-              if FPosnblock^.pos+FPosnblock^.size>i then
-               break;
-              FPosnblock:=FPosnblock^.Next;
-            end;
+           { the block holding i, else none (beyond the last block) }
+           if i<FLastblock^.pos+FLastblock^.size then
+             begin
+               lo:=0;
+               hi:=FBlockCount-1;
+               while lo<hi do
+                 begin
+                   mid:=(lo+hi+1) shr 1;
+                   if FBlocks[mid]^.pos<=i then
+                     lo:=mid
+                   else
+                     hi:=mid-1;
+                 end;
+               FPosnblock:=FBlocks[lo];
+             end
+           else
+             FPosnblock:=nil;
            { not found ? then increase blocks }
            if not assigned(FPosnblock) then
             begin

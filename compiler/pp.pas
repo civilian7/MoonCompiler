@@ -303,5 +303,8 @@ begin
   Max_Frame_Dump:=50;
 {$endif EXTDEBUG}
 { Call the compiler with empty command, so it will take the parameters }
+{$ifndef EXTDEBUG}
+  exit_after_compile:=true;
+{$endif EXTDEBUG}
   Halt(compiler.Compile(''));
 end.
