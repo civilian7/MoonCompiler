@@ -36,3 +36,20 @@ source-free units, reversed uses order, Debug/O2/O3, nominal and constant argume
 identity, initialization/finalization, RTTI, component streaming and mixed-codegen
 exception unwinding. See
 [`generic_sharing_gate.py`](../qualification/build-driver/generic_sharing_gate.py).
+
+## Reuse while compiling
+
+A unit does not specialize a class or record again when a compiled unit it can
+see already has the same canonical (`$MGS`) specialization in its interface: it
+takes that unit's type, whose methods were generated there
+(`find_compiled_specialization` in `pgenutil.pas`). Searched are the generic's
+own unit, then the current unit's used units in uses order, each followed by
+the units its interface uses, depth first; only units whose compilation has
+finished. The runtime result is the same as with link-time sharing (one
+instance); only the duplicate code generation is skipped. Not covered: generic
+routines, specializations inside a generic or a specialization, forward
+specializations and local symbol tables - they keep the link-time sharing.
+
+Measured on 200 units that each specialize `TList<Integer>` and similar types
+in their interface: a full build 25.3 s -> 5.9 s, the units' objects 116 MB ->
+21 MB, the program 6.8 MB -> 5.4 MB.

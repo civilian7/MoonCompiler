@@ -698,7 +698,11 @@ unit cgx86;
           the 8-byte pointer slot as the data itself (2026-10-09: abs masks in the
           system unit, wrong values and misaligned SSE access). A caller referencing
           its own module's symbol must ask for the direct symbol instead, as
-          FPC_EMPTYCHAR, FPC_THREADVAR_RELOCATE and the abs masks do. }
+          FPC_EMPTYCHAR, FPC_THREADVAR_RELOCATE and the abs masks do.
+          A caller cannot always know: a shared generic's VMT ($MGS name) that this
+          module defines too, referenced from code inlined from another unit, asks for
+          the other unit's slot. The slot being defined here means the data is too, so
+          the direct symbol is referenced instead. }
         if assigned(ref.symbol) and
            not(ref.symbol.bind in asmsymbindindirect) and
            (length(ref.symbol.name)>length(suffix_indirect)) and
@@ -706,7 +710,12 @@ unit cgx86;
            (ref.symbol.name[length(ref.symbol.name)-length(suffix_indirect)+1]='$') and
            (CompareByte(ref.symbol.name[length(ref.symbol.name)-length(suffix_indirect)+1],
               suffix_indirect[1],length(suffix_indirect))=0) then
-          internalerror(2026100960);
+          begin
+            if pos('$MGS',ref.symbol.name)=0 then
+              internalerror(2026100960);
+            ref.symbol:=current_asmdata.RefAsmSymbol(
+              copy(ref.symbol.name,1,length(ref.symbol.name)-length(suffix_indirect)),ref.symbol.typ,false);
+          end;
         if assigned(ref.symbol) and (ref.symbol.bind in asmsymbindindirect) then
           begin
             { load the symbol into a register }

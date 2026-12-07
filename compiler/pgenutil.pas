@@ -1999,6 +1999,68 @@ uses
               end;
           end;
 
+        { A canonical specialization ($MGS name) of a class or record that a compiled unit visible from here already
+          made: its methods were generated in that unit, and the linker keeps one runtime instance anyway
+          (doc/GENERIC_SHARING.md) - its type is taken instead of specializing and generating the code again.
+          Searched: the generic's own unit, then the current unit's used units in uses order, each followed by the
+          units its interface uses (depth first) - a fixed order, so the same sources give the same result. Only
+          finished units: an interface that is still being compiled can gain the specialization later, and its
+          method bodies are generated only at the end of its compilation. }
+        function find_compiled_specialization(const id:thashedidstring;genmodule:tmodule):tdef;
+          var
+            visited : tfplist;
+
+            function search(m:tmodule;all_uses:boolean):tdef;
+              var
+                sym : tsym;
+                uu : tused_unit;
+              begin
+                result:=nil;
+                { the current unit is walked once, with all its uses (second pass) }
+                if not assigned(m) or ((m=current_module) and not all_uses) or (visited.indexof(m)>=0) then
+                  exit;
+                visited.add(m);
+                if (m<>current_module) and
+                   (m.state in [ms_compiled_waitcrc,ms_compiled,ms_processed]) and
+                   assigned(m.globalsymtable) then
+                  begin
+                    sym:=tsym(m.globalsymtable.findwithhash(id));
+                    if assigned(sym) and (sym.typ=typesym) then
+                      begin
+                        result:=ttypesym(sym).typedef;
+                        if not (result.typ in [objectdef,recorddef]) or
+                           not (df_specialization in result.defoptions) or
+                           (tstoreddef(result).genericdef<>genericdef) or
+                           tstoreddef(result).has_generic_paras then
+                          result:=nil
+                        else
+                          exit;
+                      end;
+                  end;
+                uu:=tused_unit(m.used_units.first);
+                while assigned(uu) do
+                  begin
+                    if all_uses or uu.in_interface then
+                      begin
+                        result:=search(uu.u,false);
+                        if assigned(result) then
+                          exit;
+                      end;
+                    uu:=tused_unit(uu.next);
+                  end;
+              end;
+
+          begin
+            visited:=tfplist.create;
+            try
+              result:=search(genmodule,false);
+              if not assigned(result) then
+                result:=search(current_module,true);
+            finally
+              visited.free;
+            end;
+          end;
+
       var
         finalspecializename,
         ufinalspecializename : tidstring;
@@ -2299,6 +2361,17 @@ uses
                       retrieve_genericdef_or_procsym(srsym,result,psym);
                     end;
                 end;
+
+            { not made here: one a compiled unit already made (find_compiled_specialization) - a unit level
+              specialization of a class or record. Also inside a specialization: one module must not hold two
+              types for the same name (a class made here implementing the reused interface) }
+            if not assigned(result) and
+               not assigned(context.forwarddef) and
+               not parse_generic and
+               (genericdef.typ in [objectdef,recorddef]) and
+               (pos('$MGS',ufinalspecializename)>0) and
+               ((specializest=current_module.globalsymtable) or (specializest=current_module.localsymtable)) then
+              result:=find_compiled_specialization(hashedid,hmodule);
           end;
 
         if not assigned(result) and
