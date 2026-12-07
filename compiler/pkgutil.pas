@@ -173,6 +173,7 @@ implementation
 
 
   procedure exportabstractrecorddef(def:tabstractrecorddef;symtable:tsymtable); forward;
+  procedure exportname(const s:tsymstr); forward;
 
 
   procedure exportabstractrecordsymproc(sym:tobject;arg:pointer);
@@ -180,6 +181,17 @@ implementation
       case tsym(sym).typ of
         typesym:
           begin
+            { a nested type's tables, as export_typedef does for a unit's types: a consumer that reuses a
+              specialization of this package (TList<string>) refers to the RTTI of its nested "TArrayOfT" }
+            if (ttypesym(sym).typedef.owner=tsymtable(arg)) and
+               ([df_internal,df_generic]*ttypesym(sym).typedef.defoptions=[]) then
+              begin
+                if ds_rtti_table_written in ttypesym(sym).typedef.defstates then
+                  exportname(ttypesym(sym).typedef.rtti_mangledname(fullrtti));
+                if (ds_init_table_written in ttypesym(sym).typedef.defstates) and
+                   ttypesym(sym).typedef.needs_separate_initrtti then
+                  exportname(ttypesym(sym).typedef.rtti_mangledname(initrtti));
+              end;
             case ttypesym(sym).typedef.typ of
               objectdef,
               recorddef:
