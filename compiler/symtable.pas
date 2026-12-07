@@ -476,6 +476,9 @@ interface
         end;
     var
        unitaliases : TFPHashObjectList;
+       { the class or record a member was last searched in (searchsym_in_class, searchsym_in_record,
+         search_struct_member_no_helper): "no member" names it in the JSON diagnostics (pbase) }
+       last_member_search_def : tabstractrecorddef;
 
     procedure addunitalias(const n:string;configured:boolean);
     function getunitalias(const n:string):string;
@@ -4428,6 +4431,7 @@ implementation
         i        : longint;
       begin
         orgclass:=classh;
+        last_member_search_def:=classh;
         { in case this is a formal class, first find the real definition }
         if assigned(classh) then
           begin
@@ -4519,6 +4523,7 @@ implementation
         hashedid : THashedIDString;
       begin
         result:=false;
+        last_member_search_def:=recordh;
         hashedid.id:=s;
         { search for a record helper method first }
         result:=search_objectpascal_helper(recordh,recordh,s,srsym,srsymtable);
@@ -5495,6 +5500,7 @@ implementation
         hashedid   : THashedIDString;
         srsym      : tsym;
       begin
+        last_member_search_def:=pd;
         hashedid.id:=s;
         while assigned(pd) do
          begin

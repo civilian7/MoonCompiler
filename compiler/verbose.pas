@@ -50,6 +50,13 @@ interface
     var
       msgfilename : string = '';
 
+    type
+      { more members of a message's JSON object (,"type":"TFoo","candidates":["Bar"]) from what the parser knows }
+      tdiagnosticcontext = function(w:longint;const s1:TMsgStr):ansistring;
+    var
+      { set by pbase: the context of "no member", "identifier not found" (--diagnostics=json only) }
+      diagnostic_context : tdiagnosticcontext = nil;
+
     procedure SetRedirectFile(const fn:string);
     function  SetVerbosity(const s:TCmdStr):boolean;
     procedure PrepareReport;
@@ -760,7 +767,8 @@ implementation
         UpdateStatus;
       { Fix replacements }
         DefaultReplacements(s,false);
-        if status.showmsgnrs and ((v and V_Normal)=0) then
+        { (JSON diagnostics carry the number in "code") }
+        if status.showmsgnrs and ((v and V_Normal)=0) and not status.json_diagnostics then
           s:='('+tostr(w)+') '+s;
         if doqueue then
           begin
@@ -768,7 +776,13 @@ implementation
             exit;
           end;
       { show comment }
-        if do_comment(v,s) or dostop then
+        status.currentmsgnr:=w;
+        try
+          dostop:=do_comment(v,s) or dostop;
+        finally
+          status.currentmsgnr:=0;
+        end;
+        if dostop then
           raise ECompilerAbort.Create;
         if (status.errorcount>=status.maxerrorcount) and not status.skip_error then
           begin
@@ -793,32 +807,60 @@ implementation
       end;
 
 
+    { a message with arguments; for --diagnostics=json with the arguments as "args" and what diagnostic_context
+      adds about a one argument message (doc/COMPILER_DIAGNOSTICS_JSON.md) }
+    procedure Msg2CommentArgs(w:longint;const args:array of TMsgStr;onqueue:tmsgqueueevent);
+      var
+        i : longint;
+        extra : ansistring;
+      begin
+        MaybeLoadMessageFile;
+        if status.json_diagnostics and (onqueue=nil) then
+          begin
+            extra:=',"args":[';
+            for i:=0 to high(args) do
+              begin
+                if i>0 then
+                  extra:=extra+',';
+                extra:=extra+JsonQuote(args[i]);
+              end;
+            extra:=extra+']';
+            if (length(args)=1) and assigned(diagnostic_context) then
+              extra:=extra+diagnostic_context(w,args[0]);
+            status.diagnostic_extra:=extra;
+            try
+              Msg2Comment(msg^.Get(w,args),w,onqueue);
+            finally
+              status.diagnostic_extra:='';
+            end;
+          end
+        else
+          Msg2Comment(msg^.Get(w,args),w,onqueue);
+      end;
+
+
     procedure Message1(w:longint;const s1:TMsgStr;onqueue:tmsgqueueevent=nil);
 
       begin
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1]),w,onqueue);
+        Msg2CommentArgs(w,[s1],onqueue);
       end;
 
 
     procedure Message2(w:longint;const s1,s2:TMsgStr;onqueue:tmsgqueueevent=nil);
       begin
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2],onqueue);
       end;
 
 
     procedure Message3(w:longint;const s1,s2,s3:TMsgStr;onqueue:tmsgqueueevent=nil);
       begin
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2,s3]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2,s3],onqueue);
       end;
 
 
     procedure Message4(w:longint;const s1,s2,s3,s4:TMsgStr;onqueue:tmsgqueueevent=nil);
       begin
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2,s3,s4]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2,s3,s4],onqueue);
       end;
 
 
@@ -840,8 +882,7 @@ implementation
       begin
         oldpos:=current_filepos;
         current_filepos:=pos;
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1]),w,onqueue);
+        Msg2CommentArgs(w,[s1],onqueue);
         current_filepos:=oldpos;
       end;
 
@@ -852,8 +893,7 @@ implementation
       begin
         oldpos:=current_filepos;
         current_filepos:=pos;
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2],onqueue);
         current_filepos:=oldpos;
       end;
 
@@ -864,8 +904,7 @@ implementation
       begin
         oldpos:=current_filepos;
         current_filepos:=pos;
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2,s3]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2,s3],onqueue);
         current_filepos:=oldpos;
       end;
 
@@ -876,8 +915,7 @@ implementation
       begin
         oldpos:=current_filepos;
         current_filepos:=pos;
-        MaybeLoadMessageFile;
-        Msg2Comment(msg^.Get(w,[s1,s2,s3,s4]),w,onqueue);
+        Msg2CommentArgs(w,[s1,s2,s3,s4],onqueue);
         current_filepos:=oldpos;
       end;
 

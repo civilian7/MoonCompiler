@@ -87,6 +87,12 @@ type
     use_gccoutput,
     sources_avail,
     print_source_path : boolean;
+  { --diagnostics=json: every message one JSON object per line, for tools and AI (doc/COMPILER_DIAGNOSTICS_JSON.md) }
+    json_diagnostics : boolean;
+  { the number of the message being shown (5038), 0 for one without (Comment) }
+    currentmsgnr : longint;
+  { more members of the message's JSON object (,"type":"TFoo","candidates":[...]), from verbose.diagnostic_context }
+    diagnostic_extra : ansistring;
   { Redirection support }
     redirfile : text;
   { Special file for bug report }
@@ -106,6 +112,9 @@ type
 
 var
   status : tcompilerstatus;
+
+{ s as a JSON string (with its quotes) }
+function JsonQuote(const s:ansistring):ansistring;
 
 { Default Functions }
 Function  def_status:boolean;
@@ -266,6 +275,94 @@ begin
 end;
 
 
+{ s as a JSON string: quotes, backslashes and control characters escaped; other bytes as they are (UTF-8) }
+function JsonQuote(const s:ansistring):ansistring;
+const
+  hexdigits : array[0..15] of char = '0123456789abcdef';
+var
+  i : longint;
+  c : char;
+begin
+  result:='"';
+  for i:=1 to length(s) do
+    begin
+      c:=s[i];
+      case c of
+        '"' : result:=result+'\"';
+        '\' : result:=result+'\\';
+        #8 : result:=result+'\b';
+        #9 : result:=result+'\t';
+        #10 : result:=result+'\n';
+        #12 : result:=result+'\f';
+        #13 : result:=result+'\r';
+        #0..#7,#11,#14..#31 :
+          result:=result+'\u00'+hexdigits[ord(c) shr 4]+hexdigits[ord(c) and 15];
+        else
+          result:=result+c;
+      end;
+    end;
+  result:=result+'"';
+end;
+
+
+{ one message as a JSON line: an object of "kind" (error, ...), "code" (5038), "message", "file", "path", "line",
+  "column", "unit" - the location and the unit only when known (doc/COMPILER_DIAGNOSTICS_JSON.md) }
+procedure WriteJsonDiagnostic(Level:longint;const s:ansistring);
+var
+  kind,
+  line : ansistring;
+begin
+  if (Level and V_Fatal)<>0 then
+    kind:='fatal'
+  else if (Level and V_Error)<>0 then
+    kind:='error'
+  else if (Level and V_Warning)<>0 then
+    begin
+      if status.errorwarning then kind:='error' else kind:='warning';
+    end
+  else if (Level and V_Note)<>0 then
+    begin
+      if status.errornote then kind:='error' else kind:='note';
+    end
+  else if (Level and V_Hint)<>0 then
+    begin
+      if status.errorhint then kind:='error' else kind:='hint';
+    end
+  else
+    kind:='info';
+  line:='{"kind":"'+kind+'"';
+  if status.currentmsgnr>0 then
+    line:=line+',"code":'+tostr(status.currentmsgnr);
+  line:=line+',"message":'+JsonQuote(s);
+  if ((Level and V_LineInfo)=V_LineInfo) and
+     (status.currentsource<>'') and
+     (status.currentline>0) then
+    begin
+      line:=line+',"file":'+JsonQuote(status.currentsource);
+      if status.sources_avail then
+        line:=line+',"path":'+JsonQuote(status.currentsourcepath+status.currentsource);
+      line:=line+',"line":'+tostr(status.currentline);
+      if status.currentcolumn>0 then
+        line:=line+',"column":'+tostr(status.currentcolumn);
+    end;
+  if status.currentmodule<>'' then
+    line:=line+',"unit":'+JsonQuote(status.currentmodule);
+  line:=line+status.diagnostic_extra+'}';
+  if status.use_stderr then
+    begin
+      writeln(StdErr,line);
+      flush(StdErr);
+    end
+  else if status.use_redir then
+    begin
+      writeln(status.redirfile,line);
+      flush(status.redirfile);
+    end
+  else
+    writeln(line);
+end;
+
+
 Function def_comment(Level:Longint;const s:ansistring):boolean;
 const
   rh_errorstr   = 'error:';
@@ -291,6 +388,13 @@ var
   MsgTimeStr: AnsiString;
 begin
   def_comment:=false; { never stop }
+  if status.json_diagnostics then
+    begin
+      if (Level<>V_None) and
+         ((status.verbosity and (Level and V_LevelMask))=(Level and V_LevelMask)) then
+        WriteJsonDiagnostic(Level,s);
+      exit;
+    end;
   MsgTypeStr:='';
   MsgLocStr:='';
   MsgTimeStr:='';

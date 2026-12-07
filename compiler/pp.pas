@@ -252,7 +252,7 @@ uses
     catch,
   {$endif}
 {$endif NOCATCH}
-  globals,compiler;
+  globals,comphook,compiler;
 
 var
   oldexit : pointer;
@@ -306,5 +306,11 @@ begin
 {$ifndef EXTDEBUG}
   exit_after_compile:=true;
 {$endif EXTDEBUG}
-  Halt(compiler.Compile(''));
+  exitcode:=compiler.Compile('');
+  { --diagnostics=json: the last line sums the run up (doc/COMPILER_DIAGNOSTICS_JSON.md) }
+  if status.json_diagnostics then
+    writeln('{"kind":"summary","exitCode":',exitcode,',"errors":',status.errorcount,
+      ',"warnings":',status.countWarnings,',"notes":',status.countNotes,',"hints":',status.countHints,
+      ',"lines":',status.compiledlines,'}');
+  Halt(exitcode);
 end.

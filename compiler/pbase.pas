@@ -125,7 +125,7 @@ interface
 implementation
 
     uses
-       globals,scanner,verbose,fmodule,procinfo,ngenutil;
+       cmsgs,globals,scanner,verbose,comphook,fmodule,procinfo,ngenutil;
 
 {****************************************************************************
                                Token Parsing
@@ -756,4 +756,165 @@ implementation
         until false;
       end;
 
+{****************************************************************************
+                    JSON diagnostics: what a message is about
+****************************************************************************}
+
+    const
+      maxcandidates = 5;
+
+    type
+      tcandidates = record
+        count : longint;
+        names : array[0..maxcandidates-1] of TSymStr;
+        distances : array[0..maxcandidates-1] of longint;
+      end;
+
+    { the edit distance of a and b (insert, delete, change, swap of two neighbours), at most limit+1 }
+    function name_distance(const a,b:TSymStr;limit:longint):longint;
+      var
+        prev2,prev,cur : array of longint;
+        i,j,cost,best : longint;
+      begin
+        if abs(length(a)-length(b))>limit then
+          exit(limit+1);
+        setlength(prev2,length(b)+1);
+        setlength(prev,length(b)+1);
+        setlength(cur,length(b)+1);
+        for j:=0 to length(b) do
+          prev[j]:=j;
+        for i:=1 to length(a) do
+          begin
+            cur[0]:=i;
+            best:=cur[0];
+            for j:=1 to length(b) do
+              begin
+                if a[i]=b[j] then cost:=0 else cost:=1;
+                cur[j]:=min(min(prev[j]+1,cur[j-1]+1),prev[j-1]+cost);
+                if (i>1) and (j>1) and (a[i]=b[j-1]) and (a[i-1]=b[j]) then
+                  cur[j]:=min(cur[j],prev2[j-2]+1);
+                if cur[j]<best then
+                  best:=cur[j];
+              end;
+            if best>limit then
+              exit(limit+1);
+            prev2:=copy(prev);
+            prev:=copy(cur);
+          end;
+        result:=prev[length(b)];
+      end;
+
+    { the symbols of st whose names are near wanted (upper case) join the candidates, the nearest first }
+    procedure add_candidates(st:TSymtable;const wanted:TSymStr;var c:tcandidates);
+      var
+        i,j,k,d,limit : longint;
+        sym : tsym;
+        known : boolean;
+      begin
+        if not assigned(st) then
+          exit;
+        limit:=length(wanted) div 3;
+        if limit<1 then
+          limit:=1;
+        if limit>3 then
+          limit:=3;
+        for i:=0 to st.SymList.Count-1 do
+          begin
+            sym:=tsym(st.SymList[i]);
+            if (sym.realname='') or (sym.realname[1]='$') or
+               (sp_internal in sym.symoptions) or
+               (sym.typ in [unitsym,namespacesym,macrosym,labelsym]) then
+              continue;
+            d:=name_distance(wanted,sym.name,limit);
+            if (d=0) or (d>limit) then
+              continue;
+            known:=false;
+            for j:=0 to c.count-1 do
+              if c.names[j]=sym.realname then
+                known:=true;
+            if known then
+              continue;
+            { insertion by distance }
+            j:=c.count;
+            while (j>0) and (c.distances[j-1]>d) do
+              dec(j);
+            if j>=maxcandidates then
+              continue;
+            if c.count<maxcandidates then
+              inc(c.count);
+            for k:=c.count-1 downto j+1 do
+              begin
+                c.names[k]:=c.names[k-1];
+                c.distances[k]:=c.distances[k-1];
+              end;
+            c.names[j]:=sym.realname;
+            c.distances[j]:=d;
+          end;
+      end;
+
+    function candidates_json(const c:tcandidates):ansistring;
+      var
+        i : longint;
+      begin
+        result:=',"candidates":[';
+        for i:=0 to c.count-1 do
+          begin
+            if i>0 then
+              result:=result+',';
+            result:=result+JsonQuote(c.names[i]);
+          end;
+        result:=result+']';
+      end;
+
+    { verbose.diagnostic_context: "no member" with the type searched and its near members, "identifier not found"
+      with the near names in scope (doc/COMPILER_DIAGNOSTICS_JSON.md) }
+    function json_diagnostic_context(w:longint;const s1:TMsgStr):ansistring;
+      var
+        c : tcandidates;
+        def : tabstractrecorddef;
+        item : psymtablestackitem;
+        wanted : TSymStr;
+      begin
+        result:='';
+        c.count:=0;
+        wanted:=upper(s1);
+        if w=sym_e_id_no_member then
+          begin
+            def:=last_member_search_def;
+            if assigned(def) and is_objectpascal_helper(def) then
+              def:=tabstractrecorddef(tobjectdef(def).extendeddef);
+            result:=',"symbol":'+JsonQuote(s1);
+            if assigned(def) and (def.typ in [objectdef,recorddef]) then
+              begin
+                result:=result+',"type":'+JsonQuote(def.typename);
+                while assigned(def) do
+                  begin
+                    add_candidates(def.symtable,wanted,c);
+                    if def.typ=objectdef then
+                      def:=tobjectdef(def).childof
+                    else
+                      def:=nil;
+                  end;
+                result:=result+candidates_json(c);
+              end;
+          end
+        else if w=sym_e_id_not_found then
+          begin
+            result:=',"symbol":'+JsonQuote(s1);
+            if assigned(symtablestack) then
+              begin
+                item:=symtablestack.stack;
+                while assigned(item) do
+                  begin
+                    add_candidates(item^.symtable,wanted,c);
+                    item:=item^.next;
+                  end;
+              end;
+            result:=result+candidates_json(c);
+          end;
+      end;
+
+
+initialization
+  diagnostic_context:=@json_diagnostic_context;
 end.

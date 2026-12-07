@@ -1644,6 +1644,18 @@ begin
       autoproperty_field_prefix := more;
     exit;
   end;
+  { --diagnostics=json: the messages as JSON lines (doc/COMPILER_DIAGNOSTICS_JSON.md), --diagnostics=text the usual lines;
+    set in the first pass too, so the configuration files' messages come in the chosen form }
+  if opt.StartsWith('--diagnostics=') then begin
+    more:=lower(Copy(opt,Length('--diagnostics=')+1));
+    if more='json' then
+      status.json_diagnostics:=true
+    else if more='text' then
+      status.json_diagnostics:=false
+    else
+      IllegalPara(opt);
+    exit;
+  end;
   if opt.StartsWith('--pinned-unit=') then begin
     if firstpass then exit;
     more:=Copy(opt,Length('--pinned-unit=')+1);
