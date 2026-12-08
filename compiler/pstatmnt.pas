@@ -4200,7 +4200,11 @@ implementation
             else
               result:=cshortstringtype;
           end;
-        if not(nf_explicit in initexpr.flags) and is_integer(result) and
+        { a small integer constant is an Integer (its node has the smallest type
+          holding the value); a Byte or Word value keeps its type, as Delphi
+          infers it (var Key := AKey is passed to a var Word parameter) }
+        if (initexpr.nodetype=ordconstn) and
+           not(nf_explicit in initexpr.flags) and is_integer(result) and
            (torddef(result).ordtype in [s8bit,u8bit,s16bit,u16bit]) then
           result:=s32inttype;
         result:=unleashed_infer_natural_intdef(initexpr,result);

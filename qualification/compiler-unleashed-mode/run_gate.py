@@ -136,6 +136,9 @@ CASES = [
     # Delphi mode keeps the historical ISO-8859-1 default.
     ('utf8-delphi-control', 'utf8_delphi_control.pas', [],
      ['6']),
+    # An inline variable from a Word / Byte value keeps the type; a small constant is an Integer.
+    ('inline-var-small-int', 'inline_var_small_int.pas', [],
+     ['5 1 90000']),
 ]
 
 
