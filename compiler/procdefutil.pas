@@ -1363,6 +1363,22 @@ implementation
 
   { the interface whose Invoke has the signature of pd; suffix names it, and
     an overload of the same routine, which shares the name, gets the next one }
+  { the symtable belongs to a specialized record or class, or to one nested in
+    such }
+  function in_specialized_struct(st:tsymtable):boolean;
+    begin
+      result:=false;
+      while assigned(st) and (st.symtabletype in [objectsymtable,recordsymtable]) do
+        begin
+          if not assigned(st.defowner) then
+            exit;
+          if df_specialization in tdef(st.defowner).defoptions then
+            exit(true);
+          st:=tdef(st.defowner).owner;
+        end;
+    end;
+
+
   function funcref_intf_for_proc(pd:tabstractprocdef;var suffix:string):tobjectdef;
     var
       name : tsymstr;
@@ -1385,6 +1401,11 @@ implementation
       st:=unit_level_symtable(pd.owner);
       if assigned(st) and
          ((st.symtabletype=globalsymtable) or not st.iscurrentunit) then
+        symowner:=current_module.localsymtable
+      else if in_specialized_struct(pd.owner) then
+        { a specialization holds only what its generic declares: its nested
+          types are specialized with it (internal error 201202041 for one
+          that has no generic) }
         symowner:=current_module.localsymtable
       else
         symowner:=pd.owner;

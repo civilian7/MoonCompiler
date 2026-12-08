@@ -3844,13 +3844,23 @@ implementation
                handle_calling_convention(result,hcc_default_actions_impl)
            end;
 
+         { a routine nested in a specialized one (an anonymous function among
+           them) is part of the body being specialized: known as such before it
+           is added, else one nested in a method of a type declared in another
+           unit is taken for a method implemented outside its unit (03354) }
+         if assigned(old_current_procinfo) and
+            (df_specialization in old_current_procinfo.procdef.defoptions) then
+           include(result.defoptions,df_specialization);
+
          { search for forward declarations }
          if not proc_add_definition(result) then
            begin
              { One may not implement a method of a type declared in a different unit }
              if assigned(result.struct) and
                 (result.struct.symtable.moduleid<>current_module.moduleid) and
-                not result.is_specialization then
+                { as proc_add_definition: a routine nested in a specialized one
+                  has the flag, not the generic parameters }
+                not (df_specialization in result.defoptions) then
               begin
                 MessagePos1(result.fileinfo,parser_e_method_for_type_in_other_unit,result.struct.typesymbolprettyname);
               end

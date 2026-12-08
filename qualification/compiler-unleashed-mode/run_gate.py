@@ -49,6 +49,10 @@ CASES = [
     # An anonymous function inside a generic method specializes a generic.
     ('anonymous-function-in-generic', 'anon_in_generic.pas', [],
      ['2 0']),
+    # Generic methods of a class from another unit specialized here: a
+    # specialized class's method taken as a TProc, an anonymous function.
+    ('generic-method-other-unit', 'generic_other_unit.pas', [],
+     ['method anonymous 14']),
     # Fail is an ordinary name in unleashed constructors.
     ('fail-is-an-identifier', 'fail_identifier.pas', [],
      ['bad 1']),

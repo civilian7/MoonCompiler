@@ -14,6 +14,7 @@ python qualification/compiler-unleashed-mode/run_gate.py \
 | `interpolated-string-unicode` | `$'{N}건 조회했습니다.'` is ten characters. The interpolation was built in an AnsiString, so in a Unicode string profile every non-ASCII fragment went through the ANSI code page (thirteen characters, broken text) |
 | `statement-expression-string` | `if` / `case` expressions whose branches are string constants are a `string`. They were a ShortString: a 300-character constant came out as 255 characters, `'한글'` went through the ANSI code page |
 | `auto-property-no-constructor` | Auto-property initializers (`property Width: Integer = 800;`) of a class without a constructor of its own. Only the direct parent's constructors were inherited, so a TPersistent descendant (TObject.Create is two levels up) kept 0 |
+| `generic-method-other-unit` | Generic methods of a class declared in another unit, specialized in the program. One hands a method of a specialized class (`TBox<T>.Ask`) to a `TProc`: the function reference interface was put inside the specialization, whose nested types must all come from its generic (internal error 201202041). The other has an anonymous function, which got the specialization flag only after the check for a method of a type from another unit (error 03354, then EListError) |
 | `utf8-delphi-control` | Control: Delphi mode keeps its historical default unchanged |
 
 Expected values are Unicode code points (U+C608 = 50696, U+D55C = 54620, ...),
