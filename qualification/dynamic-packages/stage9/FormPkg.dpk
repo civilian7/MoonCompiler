@@ -1,0 +1,13 @@
+package FormPkg;
+
+{$mode delphi}
+
+{ FormReg is not listed: -FaFormReg makes it a contained unit (lumi's form registration) }
+
+requires
+  rtlpkg;
+
+contains
+  FormUnit;
+
+end.

@@ -23,7 +23,7 @@ uses
   closablefilestream, resource,
 //readers
   resreader, coffreader, winpeimagereader, elfreader, machoreader,
-  externalreader, dfmreader, tlbreader, rcreader,
+  externalreader, dfmreader, tlbreader, rcreader, formreader,
 //writers
   reswriter, coffwriter, xcoffwriter, elfwriter, machowriter, wasmwriter,
   externalwriter,

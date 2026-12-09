@@ -291,6 +291,17 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host18.pas' $Packages
   Test-Host $Stage 'host18.exe' 0 @('2 1 TRUE', 'host18 ok') | Out-Null
+
+  # Stage 9: a business package's form. {$R *.form} links the form file as the resource named as its class
+  # (fpcres's form reader, FORMFILE its file's name); -Fa makes the registering unit (lumi's) a contained unit,
+  # so a host that only loads the package finds the class by name; unloading takes both away.
+  $Stage = New-Stage 'stage9'
+  Build-Packages $Stage @(, @('rtlpkg', '110000000'))
+  Build-Ok $Stage 'FormUnit.pas' @('FormUnit.pas')
+  Build-Ok $Stage 'FormReg.pas' @('FormReg.pas')
+  Build-Ok $Stage 'FormPkg.dpk' @('-WB150000000', '-FaFormReg', 'FormPkg.dpk')
+  Build-Ok $Stage 'host19.pas' @('-FPrtlpkg', 'host19.pas')
+  Test-Host $Stage 'host19.exe' 0 @('host19 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }

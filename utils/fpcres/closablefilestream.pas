@@ -46,6 +46,8 @@ type
     function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
     procedure CloseHandle;
+    { the file's name (the .form reader puts it beside the form) }
+    property FileName: string read fFileName;
 end;
 
 TClosableFileNotifier = class

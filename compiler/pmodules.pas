@@ -2478,6 +2478,7 @@ type
         pentry: ppackageentry;
         feature : tfeature;
         load_ok : boolean;
+        autoload_names,autoload_name : string;
       begin
          Result:=True;
          Status.IsPackage:=true;
@@ -2680,6 +2681,16 @@ type
                end;
              consume(_SEMICOLON);
            end;
+
+         { -Fa: units the build adds (lumi's unit registering the package's form classes) are contained units too,
+           as they are a program's }
+         autoload_names:=autoloadunits;
+         repeat
+           autoload_name:=GetToken(autoload_names,',');
+           if autoload_name='' then
+             break;
+           AddUnit(curr,autoload_name);
+         until false;
 
          { All units are read, now give them a number }
          curr.updatemaps;
