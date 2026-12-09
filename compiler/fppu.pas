@@ -495,6 +495,87 @@ var
         search_unit_files:=found;
       end;
 
+    { a pinned unit's source as it is: its full name, size and CRC-32. Kept beside the unit's ppu (.pin), with the
+      ppu's checksum, when it is compiled; the ppu is used again only while the pinned file is still this one and
+      the ppu the one made from it - a ppu of the name made from another source (the same name, size and time are
+      possible) is not }
+    function pinnedsourcestamp(const fn:TPathStr):string;
+      var
+        f : file;
+        buf : array[0..65535] of byte;
+        got : longint;
+        crc : cardinal;
+        size : int64;
+        oldmode : byte;
+      begin
+        result:='';
+        oldmode:=filemode;
+        filemode:=0;
+        assign(f,fn);
+        {$push}{$I-}
+        reset(f,1);
+        {$pop}
+        filemode:=oldmode;
+        if ioresult<>0 then
+          exit;
+        crc:=0;
+        size:=0;
+        repeat
+          blockread(f,buf,sizeof(buf),got);
+          if got>0 then
+            begin
+              crc:=UpdateCrc32(crc,buf,got);
+              inc(size,got);
+            end;
+        until got<=0;
+        close(f);
+        result:=ExpandFileName(fn)+'|'+tostr(size)+'|'+hexstr(crc,8);
+      end;
+
+
+    function pinnedstampfile(const ppufn:TPathStr):TPathStr;
+      begin
+        result:=ChangeFileExt(ppufn,'.pin');
+      end;
+
+
+    function readpinnedstamp(const fn:TPathStr):string;
+      var
+        t : text;
+        oldmode : byte;
+      begin
+        result:='';
+        oldmode:=filemode;
+        filemode:=0;
+        assign(t,fn);
+        {$push}{$I-}
+        reset(t);
+        {$pop}
+        filemode:=oldmode;
+        if ioresult<>0 then
+          exit;
+        readln(t,result);
+        close(t);
+      end;
+
+
+    procedure writepinnedstamp(const fn,stamp:string);
+      var
+        t : text;
+      begin
+        assign(t,fn);
+        {$push}{$I-}
+        rewrite(t);
+        if ioresult=0 then
+          begin
+            writeln(t,stamp);
+            close(t);
+          end;
+        {$pop}
+        if ioresult<>0 then ;
+      end;
+
+
     function tppumodule.search_unit(loaded_from : tmodule; onlysource,shortname:boolean):TAvailableUnitFiles;
       var
          singlepathstring,
@@ -682,6 +763,25 @@ var
               if FindFile(sourcefn,'',true,hs) then
                 begin
                   sources_avail:=true;
+                  { the ppu made from it before, in the units' output folder: kept when it is up to date.
+                    readsourcefiles compiles it again when its main source is not this file (another
+                    unit of the name) or is newer - the pinned source still wins. Without this the
+                    unit (the memory manager) was compiled in every build }
+                  if not onlysource and (outputpath<>'') then
+                    begin
+                      filename:=FixFileName(realmodulename^);
+                      if PPUSearchPath(outputpath,'') then
+                        begin
+                          if readpinnedstamp(pinnedstampfile(ppufilename))=
+                             pinnedsourcestamp(hs)+'|'+hexstr(ppufile.header.checksum,8) then
+                            begin
+                              include(fnd,auPPU);
+                              exit(fnd);
+                            end;
+                          { not this source's: closed, and compiled from the pinned file below }
+                          discardppu;
+                        end;
+                    end;
                   state:=ms_compile;
                   recompile_reason:=rr_noppu;
                   mainsource:=hs;
@@ -1463,6 +1563,15 @@ var
            Message1(unit_u_ppu_source,hs+temp,@queuecomment);
            is_main:=false;
          end;
+        { a pinned unit's ppu made from another source: compiled again, from the pinned file }
+        if pinnedsource and
+           (CompareText(ExpandFileName(mainsource),ExpandFileName(sourcefn))<>0) then
+          begin
+            state:=ms_compile;
+            recompile_reason:=rr_sourcenewer;
+            mainsource:=sourcefn;
+            sources_avail:=true;
+          end;
       { check if we want to rebuild every unit, only if the sources are
         available }
         if do_build and sources_avail then
@@ -2001,6 +2110,10 @@ var
 {$endif Test_Double_checksum_write}
 
          discardppu;
+
+         { a pinned unit: the source it was made from, beside its ppu (search_unit) }
+         if pinnedsource then
+           writepinnedstamp(pinnedstampfile(ppufilename),pinnedsourcestamp(mainsource)+'|'+hexstr(crc,8));
       end;
 
 

@@ -109,4 +109,28 @@ Invoke-Compile 'cmem_override.dpr' 'product_runtime_cmem_override' `
 Invoke-Compile 'cmem_override.dpr' 'product_runtime_cmem_vanilla' @($Vanilla)
 Invoke-Compile 'cmem_override.dpr' 'product_runtime_cmem_valgrind' @('-gv')
 
+# Without -B: the pinned unit's own ppu in the units' output folder is kept while it is up to date (the memory
+# manager was compiled in every build); a ppu of the name made from another source there is not - the pinned
+# file is compiled again; nor one older than the pinned file.
+$ReuseOutput = Join-Path $Output 'reuse'
+$ReuseSource = Join-Path $ReuseOutput 'src'
+New-Item -ItemType Directory -Path $ReuseSource | Out-Null
+Copy-Item $Pinned (Join-Path $ReuseSource 'PinFixture.pas')
+$ReusePin = "--pinned-unit=PinFixture=$(Join-Path $ReuseSource 'PinFixture.pas')"
+function Invoke-Reuse([string]$Step) {
+  & $Compiler -n -Mdelphi -O2 "-Fu$Rtl" "-Fu$MonitorUnits" "-FU$ReuseOutput" "-FE$ReuseOutput" `
+    "-o$(Join-Path $ReuseOutput 'reuse.exe')" "--pinned-unit=mormot.core.fpcx64mm=$Mm" $ReusePin '-vui' `
+    (Join-Path $FixtureRoot 'source_wins.dpr') *> (Join-Path $ReuseOutput "$Step.log")
+  If ($LASTEXITCODE -ne 0) { throw "reuse ($Step) did not compile" }
+  & (Join-Path $ReuseOutput 'reuse.exe')
+  If ($LASTEXITCODE -ne 0) { throw "reuse ($Step): not the pinned source's value" }
+  return [bool](Select-String -Path (Join-Path $ReuseOutput "$Step.log") -Pattern 'Compiling .*PinFixture\.pas' -Quiet)
+}
+If (-not (Invoke-Reuse 'first')) { throw 'reuse: the pinned unit was not compiled the first time' }
+If (Invoke-Reuse 'again') { throw 'reuse: the pinned unit was compiled again with its ppu up to date' }
+Copy-Item (Join-Path $StalePpu 'PinFixture.ppu') $ReuseOutput -Force
+If (-not (Invoke-Reuse 'foreign')) { throw 'reuse: a ppu made from another source was used' }
+(Get-Item (Join-Path $ReuseSource 'PinFixture.pas')).LastWriteTime = (Get-Date).AddMinutes(1)
+If (-not (Invoke-Reuse 'newer')) { throw 'reuse: the pinned source was newer and not compiled' }
+
 Write-Host 'pinned-unit: PASS'

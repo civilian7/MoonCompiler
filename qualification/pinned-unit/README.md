@@ -1,8 +1,14 @@
 # Pinned unit
 
 `--pinned-unit=<name>=<source-file>` makes the compiler take the specified unit
-from exactly that source file. For a pinned unit, PPU files, packages, and
-normal search paths are ignored, and `uses ... in 'another file'` is an error.
+from exactly that source file. For a pinned unit, packages, normal search paths
+and PPU files elsewhere are ignored, and `uses ... in 'another file'` is an
+error. The one PPU it uses is its own in the units' output folder (`-FU`), while
+it is up to date: compiling a pinned unit writes `<unit>.pin` beside its PPU
+(the source's full name, size and CRC-32, and the PPU's checksum), and the PPU
+is loaded only when that still matches - otherwise the pinned file is compiled
+again. Before this the unit (the product memory manager) was compiled in every
+build.
 
 The mechanism pins the source, not its hash: the file can be changed together
 with the compiler and will then be rebuilt. Other units continue to resolve in
@@ -15,6 +21,9 @@ the usual way.
 - explicit bypass through `uses ... in` is rejected;
 - a missing pinned file makes the build fail;
 - unpinned units still resolve through `-Fu`;
+- without `-B`, the pinned unit's own up-to-date PPU is used again; a PPU of
+  the name made from another source in the output folder, or a pinned source
+  that changed, compiles the pinned file;
 - `--required-first-unit=<name[,name...]>` checks the ordered prefix of units
   actually included after conditional compilation and rejects an absence,
   a different order, or a hidden `{$IFDEF}` name.
