@@ -1,0 +1,12 @@
+package SpecPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  GenBase,
+  SpecUnit;
+
+end.

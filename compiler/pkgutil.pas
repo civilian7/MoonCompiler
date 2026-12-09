@@ -275,6 +275,20 @@ implementation
             (po_public / df_has_global_ref). }
           if not (def.typ in [recorddef,objectdef]) then
             exit;
+          { A specialization made in a unit's implementation (TProc<TObject>
+            for a local TInterfacedSet<TObject>) is reused by a consumer
+            that needs the same one: it refers to the package's RTTI of it,
+            which was not exported - the IID and IIDSTR were, through
+            exportabstractrecorddef - and the program did not start
+            (RTTI_$$MGS_$$_TPROC$1$MGS..., lumiStudio over rtl.fpl). }
+          if df_specialization in def.defoptions then
+            begin
+              if ds_rtti_table_written in def.defstates then
+                exportname(def.rtti_mangledname(fullrtti));
+              if (ds_init_table_written in def.defstates) and
+                  def.needs_separate_initrtti then
+                exportname(def.rtti_mangledname(initrtti));
+            end;
         end
       else
         begin

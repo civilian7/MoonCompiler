@@ -1,0 +1,26 @@
+package rtlpkg;
+
+{$mode delphi}
+
+{ The RTL package with SyncObjs (a record with management operators,
+  TLightweightMREW) for stage 7. }
+{$RUNONLY}
+
+contains
+  system,
+  objpas,
+  sysutils,
+  classes,
+  types,
+  math,
+  typinfo,
+  rtti,
+  generics.strings,
+  generics.memoryexpanders,
+  generics.helpers,
+  generics.hashes,
+  generics.defaults,
+  generics.collections,
+  syncobjs;
+
+end.

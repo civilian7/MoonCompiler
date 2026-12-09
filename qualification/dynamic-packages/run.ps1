@@ -280,6 +280,17 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host17.pas' $Packages
   Test-Host $Stage 'host17.exe' 0 @('7 TRUE', 'host17 ok') | Out-Null
+
+  # Stage 8: a specialization made only in a unit's implementation (TProc<TObject>) is reused by
+  # the host: its RTTI is exported by the package.
+  $Stage = New-Stage 'stage8'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('SpecPkg', '130000000', 'GenBase', 'SpecUnit'),
+    @('UsePkg', '140000000', 'UseUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host18.pas' $Packages
+  Test-Host $Stage 'host18.exe' 0 @('2 1 TRUE', 'host18 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }

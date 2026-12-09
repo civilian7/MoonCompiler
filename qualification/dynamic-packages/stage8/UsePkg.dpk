@@ -1,0 +1,12 @@
+package UsePkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg,
+  SpecPkg;
+
+contains
+  UseUnit;
+
+end.
