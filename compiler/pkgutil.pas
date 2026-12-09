@@ -897,6 +897,67 @@ implementation
       { packaged units whose implementation-level cross-unit references have
         already been imported -- see importlocalrefprocdefs }
       handledpkgmodules : tfpobjectlist;
+      { alreadyloaded by identity, and every asm name its symbols stand for
+        (a routine's mangled and alias names, its DLL import name; a
+        variable's; a resource string's): a find each instead of walking
+        all of them for every symbol (lumiStudio's program: about a third of
+        the time of a build with nothing to compile) }
+      alreadyloadedset : tfphashlist;
+      alreadyloadednames : tfphashlist;
+
+
+      function symkey(sym:tobject):TSymStr;
+        begin
+          result:=hexstr(ptruint(sym),sizeof(ptruint)*2);
+        end;
+
+
+      procedure addloadedname(const name:TSymStr;sym:tobject);
+        begin
+          if (name<>'') and not assigned(alreadyloadednames.find(name)) then
+            alreadyloadednames.add(name,sym);
+        end;
+
+
+      { the names of alreadyloaded's symbols, once the first pass has made it }
+      procedure collectloadednames;
+        var
+          j,k : longint;
+          psym : tsymentry;
+          pd : tprocdef;
+          item : TCmdStrListItem;
+        begin
+          for j:=0 to alreadyloaded.count-1 do
+            begin
+              psym:=tsymentry(alreadyloaded[j]);
+              case psym.typ of
+                procsym:
+                  for k:=0 to tprocsym(psym).procdeflist.count-1 do
+                    begin
+                      pd:=tprocdef(tprocsym(psym).procdeflist[k]);
+                      addloadedname(pd.mangledname,psym);
+                      item:=TCmdStrListItem(pd.aliasnames.first);
+                      while assigned(item) do
+                        begin
+                          addloadedname(item.str,psym);
+                          item:=TCmdStrListItem(item.next);
+                        end;
+                      if [po_external,po_has_importdll]*pd.procoptions=[po_external,po_has_importdll] then
+                        addloadedname(proc_get_importname(pd),psym);
+                    end;
+                staticvarsym:
+                  addloadedname(tstaticvarsym(psym).mangledname,psym);
+                constsym:
+                  begin
+                    if not (tconstsym(psym).consttyp in [constresourcestring,constwresourcestring]) then
+                      internalerror(2016072202);
+                    addloadedname(make_mangledname('RESSTR',psym.owner,psym.name),psym);
+                  end;
+                else
+                  internalerror(2014101003);
+              end;
+            end;
+        end;
 
 
       function findpackagewithsym(symname:tsymstr):tcacheentry;
@@ -953,12 +1014,9 @@ implementation
 
     procedure processasmsyms(symlist:tfphashobjectlist);
       var
-        i,j,k : longint;
+        i : longint;
         sym : tasmsymbol;
         cacheentry : pcacheentry;
-        psym : tsymentry;
-        pd : tprocdef;
-        found : boolean;
         impname,symname : TSymStr;
         suffixidx : longint;
       begin
@@ -985,42 +1043,7 @@ implementation
               continue;
 
             { was the symbol already imported in the previous pass? }
-            found:=false;
-            for j:=0 to alreadyloaded.count-1 do
-              begin
-                psym:=tsymentry(alreadyloaded[j]);
-                case psym.typ of
-                  procsym:
-                    for k:=0 to tprocsym(psym).procdeflist.count-1 do
-                      begin
-                        pd:=tprocdef(tprocsym(psym).procdeflist[k]);
-                        if pd.has_alias_name(symname) or
-                            (
-                              ([po_external,po_has_importdll]*pd.procoptions=[po_external,po_has_importdll]) and
-                              (symname=proc_get_importname(pd))
-                            ) then
-                          begin
-                            found:=true;
-                            break;
-                          end;
-                      end;
-                  staticvarsym:
-                    if tstaticvarsym(psym).mangledname=symname then
-                      found:=true;
-                  constsym:
-                    begin
-                      if not (tconstsym(psym).consttyp in [constresourcestring,constwresourcestring]) then
-                        internalerror(2016072202);
-                      if make_mangledname('RESSTR',psym.owner,psym.name)=symname then
-                        found:=true;
-                    end;
-                  else
-                    internalerror(2014101003);
-                end;
-                if found then
-                  break;
-              end;
-            if found then begin
+            if assigned(alreadyloadednames.find(symname)) then begin
               { add a dummy entry }
               new(cacheentry);
               cacheentry^.pkg:=nil;
@@ -1182,7 +1205,7 @@ implementation
                   not (tconstsym(sym).consttyp in [constresourcestring,constwresourcestring])
                 ) then
               continue;
-            if alreadyloaded.indexof(sym)>=0 then
+            if assigned(alreadyloadedset.find(symkey(sym))) then
               continue;
             { determine the unit of the symbol }
             srsymtable:=sym.owner;
@@ -1246,6 +1269,7 @@ implementation
                             internalerror(2014101002);
                         end;
                         alreadyloaded.add(sym);
+                        alreadyloadedset.add(symkey(sym),sym);
                       end;
                   end;
               end;
@@ -1265,6 +1289,8 @@ implementation
         contained in the unit of a loaded package (and thus an import entry
         is needed) }
       alreadyloaded:=tfpobjectlist.create(false);
+      alreadyloadedset:=tfphashlist.create;
+      alreadyloadednames:=tfphashlist.create;
       handledpkgmodules:=tfpobjectlist.create(false);
 
       { first pass to find all symbols that were not loaded by asm name }
@@ -1277,6 +1303,7 @@ implementation
         end;
 
       { second pass to find all symbols that were loaded by asm name }
+      collectloadednames;
       module:=tmodule(loaded_units.first);
       while assigned(module) do
         begin
@@ -1287,6 +1314,8 @@ implementation
 
       alreadyloaded.free;
       alreadyloaded := nil;
+      alreadyloadedset.free;
+      alreadyloadednames.free;
       handledpkgmodules.free;
       handledpkgmodules := nil;
       for i:=0 to cache.count-1 do

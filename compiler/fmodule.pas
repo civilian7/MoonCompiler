@@ -233,6 +233,8 @@ interface
         publicasmsyms : TFPHashObjectList; { contains the assembler symbols which need to be exported from a package }
         externasmsyms : TFPHashObjectList; { contains the assembler symbols which are imported from another unit }
         unitimportsyms : tfpobjectlist; { list of symbols (tunitimportsym) that are imported from other units }
+        { unitimportsyms' symbols, to tell one is there without walking the list (a big unit imports thousands) }
+        unitimportsymset : THashSet;
         debuginfo     : TObject;
         _exports      : tlinkedlist;
         dllscannerinputlist : TFPHashList;
@@ -254,6 +256,8 @@ interface
 
         used_units           : tlinkedlist; { list of tused_unit }
         dependent_units      : tlinkedlist;
+        { dependent_units' modules, to tell one is there without walking the list }
+        dependent_set        : THashSet;
 
         { circular unit groups = strongly connected components }
         scc_finished: boolean; { scc is compiled = this module and all used modules even indirectly are ms_procesed
@@ -761,6 +765,7 @@ implementation
         localframeworksearchpath:=TSearchPathList.Create;
         used_units:=TLinkedList.Create;
         dependent_units:=TLinkedList.Create;
+        dependent_set:=THashSet.Create(16,true,false);
         localnamespacelist:=TCmdStrList.Create;
         resourcefiles:=TCmdStrList.Create;
         linkorderedsymbols:=TCmdStrList.Create;
@@ -847,6 +852,7 @@ implementation
         dllscannerinputlist:=TFPHashList.Create;
         asmdata:=casmdata.create(modulename);
         unitimportsyms:=TFPObjectList.Create(true);
+        unitimportsymset:=THashSet.Create(64,true,false);
         publicasmsyms:=TFPHashObjectList.Create(true);
         externasmsyms:=TFPHashObjectList.Create(true);
         InitDebugInfo(self,false);
@@ -908,6 +914,8 @@ implementation
         used_units := nil;
         dependent_units.free;
         dependent_units := nil;
+        dependent_set.free;
+        dependent_set := nil;
         resourcefiles.Free;
         resourcefiles := nil;
         linkorderedsymbols.Free;
@@ -933,6 +941,8 @@ implementation
         publicasmsyms := nil;
         unitimportsyms.Free;
         unitimportsyms := nil;
+        unitimportsymset.Free;
+        unitimportsymset := nil;
         FImportLibraryList.Free;
         FImportLibraryList := nil;
         extendeddefs.Free;
@@ -1126,6 +1136,7 @@ implementation
         externasmsyms:=TFPHashObjectList.Create(true);
         unitimportsyms.free;
         unitimportsyms:=TFPObjectList.Create(true);
+        unitimportsymset.Clear;
         derefdata.free;
         derefdata:=TDynamicArray.Create(1024);
         unitmap:=nil;
@@ -1282,6 +1293,7 @@ implementation
         { dependent_units is needed by the invalid cycle test,
           using the program is an invalid cycle as well }
         dependent_units.concat(tdependent_unit.create(callermodule,frominterface));
+        dependent_set.FindOrAdd(@callermodule,sizeof(callermodule));
 
         if callermodule.scc_finished then
           Internalerror(2026022202);
@@ -1290,6 +1302,7 @@ implementation
     procedure tmodule.removedependency(callermodule: tmodule);
       var
         du, nextdu: tdependent_unit;
+        entry: PHashSetItem;
       begin
         du:=tdependent_unit(dependent_units.First);
         while Assigned(du) do
@@ -1299,20 +1312,14 @@ implementation
             dependent_units.Remove(du);
           du:=nextdu;
         end;
+        entry:=dependent_set.Find(@callermodule,sizeof(callermodule));
+        if assigned(entry) then
+          dependent_set.Remove(entry);
       end;
 
     function tmodule.hasdependency(callermodule: tmodule): boolean;
-      var
-        du: tdependent_unit;
       begin
-        du:=tdependent_unit(dependent_units.First);
-        while Assigned(du) do
-        begin
-          if du.u=callermodule then
-            exit(true);
-          du:=tdependent_unit(du.Next);
-        end;
-        Result:=false;
+        Result:=assigned(dependent_set.Find(@callermodule,sizeof(callermodule)));
       end;
 
     procedure tmodule.flagdependent;
@@ -1492,14 +1499,9 @@ implementation
         importsym: tunitimportsym;
         module: tmodule;
         asymtable: TSymtable;
-        i: Integer;
       begin
-        if check_if_exists then
-        begin
-          for i:=0 to unitimportsyms.Count-1 do
-            if tunitimportsym(unitimportsyms[i]).sym=sym then
-              exit;
-        end;
+        if check_if_exists and assigned(unitimportsymset.Find(@sym,sizeof(sym))) then
+          exit;
 
         asymtable:=sym.owner;
         module:=get_module(asymtable.moduleid);
@@ -1534,6 +1536,7 @@ implementation
         importsym.module:=module;
         importsym.symid:=sym.SymId;
         unitimportsyms.Add(importsym);
+        unitimportsymset.FindOrAdd(@sym,sizeof(sym));
       end;
 
     procedure tmodule.derefimportedsymbols;
@@ -1549,6 +1552,13 @@ implementation
             if (importsym.SymId>=module.symlist.Count) then
               Internalerror(2026022618);
             importsym.sym:=TSymEntry(module.symlist[importsym.symid]);
+          end;
+        { the symbols may be other objects now }
+        unitimportsymset.Clear;
+        for i:=0 to unitimportsyms.Count-1 do
+          begin
+            importsym:=tunitimportsym(unitimportsyms[i]);
+            unitimportsymset.FindOrAdd(@importsym.sym,sizeof(importsym.sym));
           end;
       end;
 
