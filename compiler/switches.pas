@@ -177,8 +177,14 @@ begin
      case typesw of
        alignsw:
          begin
+           { $A+ is $A8 in Delphi and unleashed code, as $ALIGN ON }
            if state='+' then
-             recordpendingpackrecords(4)
+             begin
+               if ([m_delphi,m_unleashed]*current_settings.modeswitches)<>[] then
+                 recordpendingpackrecords(8)
+               else
+                 recordpendingpackrecords(4);
+             end
            else
              recordpendingpackrecords(1);
          end;

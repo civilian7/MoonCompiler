@@ -230,8 +230,15 @@ unit scandir;
          begin
            { Support also the ON and OFF as switch }
            hs:=current_scanner.readid;
+           { ON is Delphi's $A8 in Delphi and unleashed code (records laid out as the C headers they
+             mirror: WSABUF's pointer at offset 8), FPC's 4 elsewhere }
            if (hs='ON') then
-            current_settings.packrecords:=4
+            begin
+              if ([m_delphi,m_unleashed]*current_settings.modeswitches)<>[] then
+                current_settings.packrecords:=8
+              else
+                current_settings.packrecords:=4;
+            end
            else if (hs='OFF') then
              current_settings.packrecords:=1
            else if m_mac in current_settings.modeswitches then

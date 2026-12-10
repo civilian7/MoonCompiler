@@ -145,6 +145,9 @@ CASES = [
     # Delphi x64 asm directives .NOFRAME, .PUSHNV and .SAVENV in unleashed mode.
     ('asm-noframe-pushnv', 'asm_noframe_pushnv.pas', [],
      ['42 5777 39']),
+    # $ALIGN ON and $A+ are Delphi's $A8 (a C header's pointer after a 4-byte field at offset 8).
+    ('align-on-delphi', 'align_on_delphi.pas', [],
+     ['16 8 16 8 12']),
     # System.Error goes through ErrorProc (SysUtils raises ERangeError) instead of halting.
     ('system-error-errorproc', 'system_error_errorproc.pas', [],
      ['ERangeError']),
