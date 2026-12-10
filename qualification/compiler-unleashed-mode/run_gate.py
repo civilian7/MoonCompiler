@@ -139,6 +139,9 @@ CASES = [
     # An inline variable from a Word / Byte value keeps the type; a small constant is an Integer.
     ('inline-var-small-int', 'inline_var_small_int.pas', [],
      ['5 1 90000']),
+    # An inline variable in a try body, finally / except part or case else is scoped to that part.
+    ('inline-var-try-scope', 'inline_var_try_scope.pas', [],
+     ['try finally second except else']),
 ]
 
 

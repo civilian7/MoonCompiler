@@ -317,14 +317,44 @@ implementation
       end;
 
     { creates a block (list) of statements, til the next END token }
+    { Delphi scopes an inline var to the statement list it is declared in: a
+      begin..end, but also a try body, a finally or except part and a case
+      else part. Push a block-scope symtable for such a list (only with
+      m_inline_var), and pop it again with end_inline_block_scope. }
+    function begin_inline_block_scope : tblocksymtable;
+      begin
+        result:=nil;
+        if assigned(current_procinfo) and (m_inline_var in current_settings.modeswitches) then
+          begin
+            result:=tblocksymtable.create(symtablestack.top);
+            symtablestack.push(result);
+          end;
+      end;
+
+
+    procedure end_inline_block_scope(blockst : tblocksymtable; block : tnode);
+      begin
+        if not assigned(blockst) then
+          exit;
+        symtablestack.pop(blockst);
+        if not assigned(current_procinfo.procdef.blocklocalsymtables) then
+          current_procinfo.procdef.blocklocalsymtables:=tfpobjectlist.create(true);
+        current_procinfo.procdef.blocklocalsymtables.add(blockst);
+        if assigned(block) and (block.nodetype=blockn) then
+          tblocknode(block).blocksymtable:=blockst;
+      end;
+
+
     function statements_til_end : tnode;
 
       var
          first,last : tstatementnode;
+         blockst : tblocksymtable;
 
       begin
          first:=nil;
          last:=nil;
+         blockst:=begin_inline_block_scope;
          while current_scanner.token<>_END do
            begin
               if first=nil then
@@ -343,6 +373,7 @@ implementation
            end;
          consume(_END);
          statements_til_end:=cblocknode.create(first);
+         end_inline_block_scope(blockst,statements_til_end);
          if assigned(first) then
            statements_til_end.fileinfo:=first.fileinfo;
       end;
@@ -3583,6 +3614,7 @@ implementation
          trynode : ttryexceptnode;
          statements : tstatementnode;
          resultvar : ttempcreatenode;
+         tryblockst : tblocksymtable;
       begin
          p_default:=nil;
          p_specific:=nil;
@@ -3605,6 +3637,7 @@ implementation
            p_try_block:=readexpr
          else
            begin
+             tryblockst:=begin_inline_block_scope;
              while (current_scanner.token<>_FINALLY) and (current_scanner.token<>_EXCEPT) do
                begin
                   if first=nil then
@@ -3627,6 +3660,7 @@ implementation
              if assigned(first) then
                rewrite_defers_in_block(first);
              p_try_block:=cblocknode.create(first);
+             end_inline_block_scope(tryblockst,p_try_block);
            end;
 
          if current_scanner.token=_FINALLY then
