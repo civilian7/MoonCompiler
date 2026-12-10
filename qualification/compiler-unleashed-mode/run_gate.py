@@ -148,6 +148,15 @@ CASES = [
     # System.Error goes through ErrorProc (SysUtils raises ERangeError) instead of halting.
     ('system-error-errorproc', 'system_error_errorproc.pas', [],
      ['ERangeError']),
+    # Call arguments are evaluated from left to right, as in Delphi.
+    ('arg-order-left-to-right', 'arg_order_left_to_right.pas', [],
+     ['ab 1/20 1x23y4 1234']),
+    # ... in code written in unleashed mode: a Delphi-mode generic specialized there keeps its order.
+    ('arg-order-generic-mode', 'arg_order_generic_mode.pas', [],
+     ['71']),
+    # An ASCII character literal picks the WideChar overload, as in Delphi; -Sew makes warning 4104 fail it.
+    ('char-literal-widechar', 'char_literal_widechar.pas', ['-Sew'],
+     ['000 2 ,;']),
 ]
 
 

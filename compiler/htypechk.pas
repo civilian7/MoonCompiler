@@ -232,7 +232,7 @@ implementation
        cutils,verbose,
        symtable,symutil,
        defutil,defcmp,
-       nbas,ncnv,nld,nmem,ncal,nmat,ninl,nutils,procinfo,
+       nbas,ncnv,ncon,nld,nmem,ncal,nmat,ninl,nutils,procinfo,
        pass_1,
        pgenutil
        ;
@@ -3379,6 +3379,27 @@ implementation
                  not is_array_of_const(def_from) and
                  not is_array_constructor(def_from) then
                 eq:=te_equal
+              else
+              { unleashed: a quoted ASCII character is an AnsiChar constant
+                (so UTF8String + #10 stays a byte string), but Delphi types it
+                Char (WideChar): between character overloads it picks the
+                WideChar one, so StringOfChar('0', 3) is a UnicodeString }
+               if assigned(currpara) and
+                  not(currpara.varspez in [vs_var,vs_out]) and
+                  (m_unleashed in current_settings.modeswitches) and
+                  (m_default_unicodestring in current_settings.modeswitches) and
+                  (currpt.left.nodetype=ordconstn) and
+                  not(nf_explicit in currpt.left.flags) and
+                  not tordconstnode(currpt.left).literalbyte and
+                  is_char(def_from) and
+                  (tordconstnode(currpt.left).value<128) and
+                  (is_char(def_to) or is_widechar(def_to)) then
+                 begin
+                   if is_widechar(def_to) then
+                     eq:=te_exact
+                   else
+                     eq:=te_equal;
+                 end
               else
               { same definition -> exact }
                if (def_from=def_to) then
