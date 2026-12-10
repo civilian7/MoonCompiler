@@ -229,6 +229,9 @@ interface
         scanner       : TObject;  { scanner object used }
         procinfo      : TObject;  { current procedure being compiled }
         asmdata       : TObject;  { Assembler data }
+        { $LAZYRTTI: the private RTTI copies written into asmdata (ncgrtti); emptied with asmdata on a reset, or a
+          recompiled unit referenced copies it no longer wrote }
+        lazyrttiwritten : TFPHashList;
         asmprefix     : pshortstring;  { prefix for the smartlink asmfiles }
         publicasmsyms : TFPHashObjectList; { contains the assembler symbols which need to be exported from a package }
         externasmsyms : TFPHashObjectList; { contains the assembler symbols which are imported from another unit }
@@ -851,6 +854,7 @@ implementation
         _exports:=TLinkedList.Create;
         dllscannerinputlist:=TFPHashList.Create;
         asmdata:=casmdata.create(modulename);
+        lazyrttiwritten:=TFPHashList.Create;
         unitimportsyms:=TFPObjectList.Create(true);
         unitimportsymset:=THashSet.Create(64,true,false);
         publicasmsyms:=TFPHashObjectList.Create(true);
@@ -894,6 +898,7 @@ implementation
              asmdata.free;
              asmdata := nil;
           end;
+        freeandnil(lazyrttiwritten);
         if assigned(procinfo) then
           begin
             if current_procinfo=tprocinfo(procinfo) then
@@ -1079,6 +1084,7 @@ implementation
             asmdata.free;
             asmdata:=nil;
           end;
+        lazyrttiwritten.Clear;
         DoneDebugInfo(self,current_debuginfo_reset);
         { Drop non-owning references before their symbol tables are destroyed. }
         used_rtti_attrs.clear;

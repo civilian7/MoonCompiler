@@ -50,10 +50,6 @@ interface
         defaultpacking: shortint;
         { write comments ? }
         addcomments : boolean;
-        { $LAZYRTTI: the private copies written in lazymodule (a def's defstates are shared by every unit of a
-          compile, so they cannot say "written in this unit") }
-        lazymodule : TObject;
-        lazywritten : TFPHashList;
         { def is a non-class type of another unit compiled with $LAZYRTTI: no persistent RTTI there, the current unit
           writes a private copy }
         { the RTTI's assembler name: the def's own, or the private copy's in the current unit }
@@ -3089,14 +3085,11 @@ implementation
         { prevent recursion }
         if lazy then
           begin
-            if lazymodule<>current_module then
-              begin
-                lazywritten.Clear;
-                lazymodule:=current_module;
-              end;
-            if assigned(lazywritten.Find(rtti_asmname(def,rt))) then
+            { the copies written in this module's asmdata (a def's defstates are shared by every unit of a compile,
+              so they cannot say "written in this unit"; the list goes with asmdata when the unit is recompiled) }
+            if assigned(current_module.lazyrttiwritten.Find(rtti_asmname(def,rt))) then
               exit;
-            lazywritten.Add(rtti_asmname(def,rt),def);
+            current_module.lazyrttiwritten.Add(rtti_asmname(def,rt),def);
           end
         else
           begin
@@ -3143,7 +3136,6 @@ implementation
 
     constructor TRTTIWriter.create;
       begin
-        lazywritten:=TFPHashList.Create;
         addcomments:=cs_asm_rtti_source in current_settings.globalswitches;
         if tf_requires_proper_alignment in target_info.flags then
           begin
