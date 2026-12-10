@@ -142,6 +142,12 @@ CASES = [
     # An inline variable in a try body, finally / except part or case else is scoped to that part.
     ('inline-var-try-scope', 'inline_var_try_scope.pas', [],
      ['try finally second except else']),
+    # Delphi x64 asm directives .NOFRAME, .PUSHNV and .SAVENV in unleashed mode.
+    ('asm-noframe-pushnv', 'asm_noframe_pushnv.pas', [],
+     ['42 5777 39']),
+    # System.Error goes through ErrorProc (SysUtils raises ERangeError) instead of halting.
+    ('system-error-errorproc', 'system_error_errorproc.pas', [],
+     ['ERangeError']),
 ]
 
 

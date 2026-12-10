@@ -464,7 +464,8 @@ implementation
                (target_info.cpu=cpu_x86_64) and
                (current_procinfo.procdef.localst.symtablelevel<>main_program_level) and
                (tabstractlocalsymtable(current_procinfo.procdef.localst).count_locals=0) and
-               not(current_procinfo.procdef.stack_tainting_parameter(calleeside)) then
+               not(current_procinfo.procdef.stack_tainting_parameter(calleeside)) and
+               not current_procinfo.asm_saves_nonvolatile then
               include(current_procinfo.procdef.procoptions,po_nostackframe);
             exit;
           end;

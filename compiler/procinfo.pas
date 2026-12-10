@@ -103,6 +103,11 @@ unit procinfo;
           { Last assembler instruction of procedure prologue }
           endprologue_ai : tlinkedlistitem;
 
+          { a pure assembler body asked (Delphi .PUSHNV / .SAVENV) for a
+            non-volatile register to be saved by the prologue, so the routine
+            needs entry/exit code even when it has no locals }
+          asm_saves_nonvolatile : boolean;
+
           { Amount of stack adjustment after all alignments }
           final_localsize : longint;
 

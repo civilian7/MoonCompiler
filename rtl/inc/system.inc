@@ -1648,9 +1648,17 @@ Begin
 End;
 
 
+{ Delphi: Error goes through ErrorProc, so with SysUtils loaded Error(reRangeError)
+  raises ERangeError instead of halting the program. }
 Procedure Error(RunTimeError : TRunTimeError);
+var
+  bp : pointer;
+  pcaddr : codepointer;
 begin
-  RunError(RuntimeErrorExitCodes[RunTimeError]);
+  pcaddr:=get_pc_addr;
+  bp:=get_frame;
+  get_caller_stackinfo(bp,pcaddr);
+  HandleErrorAddrFrame(RuntimeErrorExitCodes[RunTimeError],pcaddr,bp);
 end;
 
 

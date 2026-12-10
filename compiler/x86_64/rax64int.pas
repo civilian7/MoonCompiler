@@ -59,8 +59,8 @@ Unit rax64int;
       recognized_directives: set of TAsmSehDirective=[
         ash_endprologue,ash_handler,ash_handlerdata,
         ash_setframe,ash_stackalloc,ash_pushreg,
-        ash_savereg,ash_savexmm,ash_pushframe{,
-        ash_pushnv,ash_savenv }
+        ash_savereg,ash_savexmm,ash_pushframe,
+        ash_pushnv,ash_savenv
       ];
 
       { max offset and bitmask for .seh_savereg and .seh_setframe }
@@ -74,7 +74,8 @@ Unit rax64int;
       begin
         result:=false;
         cfidirective:=false;
-        noframedirective:=(upper(s)='.NOFRAME') and (m_delphi in current_settings.modeswitches);
+        noframedirective:=(upper(s)='.NOFRAME') and
+          ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]);
         if noframedirective then
           begin
             result:=true;
@@ -100,7 +101,7 @@ Unit rax64int;
           begin
             if not (i in recognized_directives) then
               continue;
-            if s=sehdirectivestr[i] then
+            if lower(s)=sehdirectivestr[i] then
               begin
                 actsehdirective:=i;
                 result:=true;
@@ -168,6 +169,27 @@ Unit rax64int;
                     else
                       curlist.concat(tai_cfi_op_reg_val.create(actcfidirective,hreg,hnum));
                   end;
+              end;
+            if actasmtoken<>AS_SEPARATOR then
+              Consume(AS_SEPARATOR);
+            exit;
+          end;
+        { Delphi's .PUSHNV/.SAVENV ask the prologue to save a non-volatile
+          register and the epilogue to restore it. Marking the register used
+          makes the normal entry/exit code (and its unwind data) do exactly that. }
+        if actsehdirective in [ash_pushnv,ash_savenv] then
+          begin
+            hreg:=actasmregister;
+            Consume(AS_REGISTER);
+            if (actsehdirective=ash_pushnv) and
+               ((getregtype(hreg)<>R_INTREGISTER) or (getsubreg(hreg)<>R_SUBQ)) then
+              Message1(asmr_e_bad_seh_directive_register,sehdirectivestr[actsehdirective])
+            else if (actsehdirective=ash_savenv) and (getregtype(hreg)<>R_MMREGISTER) then
+              Message1(asmr_e_bad_seh_directive_register,sehdirectivestr[actsehdirective])
+            else
+              begin
+                curlist.concat(tai_regalloc.markused(hreg));
+                current_procinfo.asm_saves_nonvolatile:=true;
               end;
             if actasmtoken<>AS_SEPARATOR then
               Consume(AS_SEPARATOR);

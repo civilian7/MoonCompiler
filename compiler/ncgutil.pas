@@ -898,8 +898,10 @@ implementation
       begin
         if po_noreturn in current_procinfo.procdef.procoptions then
           exit;
-        { Pure assembler routines need to save the registers themselves }
-        if (po_assembler in current_procinfo.procdef.procoptions) then
+        { Pure assembler routines need to save the registers themselves,
+          except the ones they named with Delphi's .PUSHNV / .SAVENV }
+        if (po_assembler in current_procinfo.procdef.procoptions) and
+           not current_procinfo.asm_saves_nonvolatile then
           exit;
 
         cg.g_save_registers(list);
@@ -910,8 +912,10 @@ implementation
       begin
         if po_noreturn in current_procinfo.procdef.procoptions then
           exit;
-        { Pure assembler routines need to save the registers themselves }
-        if (po_assembler in current_procinfo.procdef.procoptions) then
+        { Pure assembler routines need to save the registers themselves,
+          except the ones they named with Delphi's .PUSHNV / .SAVENV }
+        if (po_assembler in current_procinfo.procdef.procoptions) and
+           not current_procinfo.asm_saves_nonvolatile then
           exit;
 
         cg.g_restore_registers(list);
