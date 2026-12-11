@@ -710,6 +710,19 @@ var
             result:=PPUSearchPath(main_module.Path,prefix);
          end;
 
+         { a pinned unit's ppu in dir made from the pinned source hs (its .pin stamp); one made from another
+           source is closed }
+         function PinnedPPUIn(const dir:TCmdStr;const hs:TPathStr):boolean;
+         begin
+           result:=false;
+           if not PPUSearchPath(dir,'') then
+             exit;
+           if readpinnedstamp(pinnedstampfile(ppufilename))=
+              pinnedsourcestamp(hs)+'|'+hexstr(ppufile.header.checksum,8) then
+             exit(true);
+           discardppu;
+         end;
+
          function SearchSourcePaths(const prefix:TCmdStr):TAvailableUnitFiles;
          begin
            result:=[];
@@ -754,6 +767,7 @@ var
        var
          fnd : TAvailableUnitFiles;
          hs : TPathStr;
+         hp : TCmdStrListItem;
        begin
           fnd:=[];
           if pinnedsource then
@@ -767,19 +781,25 @@ var
                     readsourcefiles compiles it again when its main source is not this file (another
                     unit of the name) or is newer - the pinned source still wins. Without this the
                     unit (the memory manager) was compiled in every build }
-                  if not onlysource and (outputpath<>'') then
+                  if not onlysource then
                     begin
                       filename:=FixFileName(realmodulename^);
-                      if PPUSearchPath(outputpath,'') then
+                      if (outputpath<>'') and PinnedPPUIn(outputpath,hs) then
                         begin
-                          if readpinnedstamp(pinnedstampfile(ppufilename))=
-                             pinnedsourcestamp(hs)+'|'+hexstr(ppufile.header.checksum,8) then
+                          include(fnd,auPPU);
+                          exit(fnd);
+                        end;
+                      { then one made once for every program: a library's (lumi lib puts the memory manager's in
+                        lib\win64\base) - without this each program's unit folder got its own copy of the unit }
+                      hp:=TCmdStrListItem(UnitSearchPath.First);
+                      while assigned(hp) do
+                        begin
+                          if PinnedPPUIn(hp.Str,hs) then
                             begin
                               include(fnd,auPPU);
                               exit(fnd);
                             end;
-                          { not this source's: closed, and compiled from the pinned file below }
-                          discardppu;
+                          hp:=TCmdStrListItem(hp.next);
                         end;
                     end;
                   state:=ms_compile;
