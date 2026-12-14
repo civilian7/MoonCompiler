@@ -94,6 +94,8 @@ implementation
         not(pd.proccalloption in [pocall_internproc]) and
         not (df_generic in pd.defoptions) and
         ((pd.procoptions*[po_external])=[]) and
+        { a dispinterface's member (and its property accessors) has no body: a call is a late-bound dispatch }
+        not (po_dispid in pd.procoptions) and
         (
           (symtable.symtabletype in [globalsymtable,recordsymtable,objectsymtable]) or
           (symtable.symtabletype=staticsymtable)
