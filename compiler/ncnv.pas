@@ -834,7 +834,18 @@ implementation
            (p.nodetype=stringconstn) and
            { don't cast to AnsiString if already casted to Wide/UnicodeString, issue #18266 }
            (tstringconstnode(p).cst_type in [cst_conststring,cst_shortstring,cst_longstring]) then
-          p:=ctypeconvnode.create_internal(p,getansistringdef)
+          begin
+            { a string literal (or untyped string constant) where the default string is UnicodeString
+              (H+ and the unicodestrings mode switch) goes as vtUnicodeString, as in Delphi: as
+              vtAnsiString it was converted again by every Format call, and a callee testing
+              VType = vtUnicodeString took the literal for something else }
+            if (tstringconstnode(p).cst_type=cst_conststring) and
+               (cs_refcountedstrings in current_settings.localswitches) and
+               (m_default_unicodestring in current_settings.modeswitches) then
+              p:=ctypeconvnode.create_internal(p,cunicodestringtype)
+            else
+              p:=ctypeconvnode.create_internal(p,getansistringdef);
+          end
         else
           case p.resultdef.typ of
             enumdef :
