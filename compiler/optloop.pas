@@ -1264,7 +1264,8 @@ unit optloop;
         continuations : tflowcontinuations;
         nonlocal_live,
         new_nonlocal_live,
-        has_nonlocal_entry : boolean;
+        has_nonlocal_entry,
+        has_consumer : boolean;
       begin
         found.loops:=tfplist.create;
         analysis_syms:=tfplist.create;
@@ -1281,6 +1282,33 @@ unit optloop;
                 tnf_loopvar_observable_on_normal_exit);
               exclude(tfornode(found.loops[i]).transientflags,
                 tnf_loopvar_observable_on_abrupt_exit);
+            end;
+          { The two flags have exactly two readers: delayed full unrolling
+            (a loop carries tnf_delay_loop_unroll from its typing when
+            LOOPUNROLL applies to it) and counter reversal (OptimizeForLoop,
+            run under FORLOOP).  A routine with neither has no consumer, and
+            the whole-routine solve per counter below was most of the compile
+            time of large routines at -O-, -O1 and -O2.  Leave the
+            conservative answer behind: a reader that runs after all only
+            declines its transformation. }
+          has_consumer:=cs_opt_forloop in current_settings.optimizerswitches;
+          i:=0;
+          while not has_consumer and (i<found.loops.count) do
+            begin
+              has_consumer:=tnf_delay_loop_unroll in
+                tfornode(found.loops[i]).transientflags;
+              inc(i);
+            end;
+          if not has_consumer then
+            begin
+              for i:=0 to found.loops.count-1 do
+                begin
+                  include(tfornode(found.loops[i]).transientflags,
+                    tnf_loopvar_observable_on_normal_exit);
+                  include(tfornode(found.loops[i]).transientflags,
+                    tnf_loopvar_observable_on_abrupt_exit);
+                end;
+              exit;
             end;
           has_nonlocal_entry:=foreachnodestatic(node,
             @find_nonlocal_loop_entry,nil);
