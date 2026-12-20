@@ -472,6 +472,7 @@ implementation
         def : tdef;
         i   : longint;
         nonewadded : boolean;
+        m : tmodule;
       begin
         case st.symtabletype of
           staticsymtable :
@@ -481,6 +482,26 @@ implementation
           else
             ;
         end;
+        if st.lazystate>=4 then
+          begin
+            { a table read entry by entry: a def that was not read is not
+              used.  In the order of the file, as a whole table has it }
+            m:=tmodule(st.lazymodule);
+            repeat
+              nonewadded:=true;
+              for i:=0 to high(m.lazygdefid) do
+                begin
+                  def:=tdef(m.deflist[m.lazygdefid[i]]);
+                  if assigned(def) and (def.owner=st) and
+                     (def.dbg_state in [dbg_state_used,dbg_state_queued]) then
+                    begin
+                      appenddef(list,def);
+                      nonewadded:=false;
+                    end;
+                end;
+            until nonewadded;
+          end
+        else
         repeat
           nonewadded:=true;
           for i:=0 to st.DefList.Count-1 do

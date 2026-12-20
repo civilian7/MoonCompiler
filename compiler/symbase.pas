@@ -92,8 +92,15 @@ interface
        public
           name      : pshortstring;
           realname  : pshortstring;
-          DefList   : TFPObjectList;
-          SymList   : TFPHashObjectList;
+          FDefList  : TFPObjectList;
+          FSymList  : TFPHashObjectList;
+          { A table whose entries are still in the ppu (lazy_* below):
+            0 loaded, 1 pending, 2 being loaded, 3 abandoned }
+          lazystate : byte;
+          lazywantderef,
+          lazywantderefimpl : boolean;
+          lazyregion : longint;
+          lazymodule : TObject;
           defowner  : TDefEntry; { for records and objects }
           { enclosing symtable for blocksymtable scope; nil for all other types }
           blockparentst : TSymtable;
@@ -107,6 +114,19 @@ interface
           { do not allow to add new definitions, can be extended to symbols probably }
           sealed : boolean;
           symtabletype  : TSymtabletype;
+          function GetDefList:TFPObjectList;{$ifdef USEINLINE}inline;{$endif}
+          function GetSymList:TFPHashObjectList;{$ifdef USEINLINE}inline;{$endif}
+          { the lists as they are, for a table read entry by entry (lazystate 4): to put an entry in }
+          function lazy_symlist:TFPHashObjectList;
+          function lazy_deflist:TFPObjectList;
+          { reads the entries of a pending table from its unit's ppu }
+          procedure lazy_materialize;virtual;
+          { a unit's interface table read entry by entry (lazystate 4, 5 while
+            one is being put in): one def or sym by its id, a sym by its name }
+          procedure lazy_load_entry(isdef:boolean;id:longint);virtual;
+          function lazy_find(const s:TIDString;hash:longword):TSymEntry;virtual;
+          property DefList:TFPObjectList read GetDefList write FDefList;
+          property SymList:TFPHashObjectList read GetSymList write FSymList;
           constructor Create(const s:string);
           { attention: only execute the a child's destructor if refcount is 1! }
           destructor  destroy;override;
@@ -164,6 +184,28 @@ interface
       memrealnames : tmemdebug;
 {$endif MEMDEBUG}
 
+
+    type
+      { The entries of a record or object symtable in a ppu, which the
+        loader may leave unread until the table is used }
+      tlazyregion = record
+        ownerdefid,
+        startpos,
+        endpos,
+        parent : longint;
+        table : TSymtable;
+      end;
+      tlazyregions = array of tlazyregion;
+      tlongintarray = array of longint;
+
+    var
+      lazy_ppu_enabled,
+      lazy_ppu_entries : boolean;
+      lazy_stat_entries,
+      lazy_stat_loadall : longint;
+      lazy_depth,
+      lazy_stat_deferred,
+      lazy_stat_materialized : longint;
 
 implementation
 
@@ -263,8 +305,8 @@ implementation
          symtabletype:=abstractsymtable;
          symtablelevel:=0;
          defowner:=nil;
-         DefList:=TFPObjectList.Create(true);
-         SymList:=TFPHashObjectList.Create(true);
+         FDefList:=TFPObjectList.Create(true);
+         FSymList:=TFPHashObjectList.Create(true);
          refcount:=1;
          currentvisibility:=vis_public;
          currentlyoptional:=false;
@@ -276,13 +318,15 @@ implementation
         { freeinstance decreases refcount }
         if refcount>1 then
           exit;
+        if lazystate in [1,4,5] then
+          lazystate:=3;
         Clear;
-        DefList.Free;
-        DefList := nil;
+        FDefList.Free;
+        FDefList := nil;
         { SymList can already be disposed or set to nil for withsymtable, }
         { but in that case Free does nothing                              }
-        SymList.Free;
-        SymList := nil;
+        FSymList.Free;
+        FSymList := nil;
         stringdispose(name);
         stringdispose(realname);
       end;
@@ -337,14 +381,68 @@ implementation
       var
         i : integer;
       begin
-         SymList.Clear;
+         if lazystate in [1,4,5] then
+           lazystate:=3;
+         FSymList.Clear;
          { Prevent recursive calls between TDef.destroy and TSymtable.Remove }
-         if DefList.OwnsObjects then
+         if FDefList.OwnsObjects then
            begin
-             for i := 0 to DefList.Count-1 do
-               TDefEntry(DefList[i]).Owner:=nil;
+             for i := 0 to FDefList.Count-1 do
+               TDefEntry(FDefList[i]).Owner:=nil;
            end;
-         DefList.Clear;
+         FDefList.Clear;
+      end;
+
+
+    function TSymtable.GetDefList:TFPObjectList;
+      begin
+        if lazystate in [1,4] then
+          lazy_materialize;
+        result:=FDefList;
+      end;
+
+
+    function TSymtable.GetSymList:TFPHashObjectList;
+      begin
+        if lazystate in [1,4] then
+          lazy_materialize;
+        result:=FSymList;
+      end;
+
+
+    function TSymtable.lazy_symlist:TFPHashObjectList;
+      begin
+        if lazystate>=4 then
+          result:=FSymList
+        else
+          result:=SymList;
+      end;
+
+
+    function TSymtable.lazy_deflist:TFPObjectList;
+      begin
+        if lazystate>=4 then
+          result:=FDefList
+        else
+          result:=DefList;
+      end;
+
+
+    procedure TSymtable.lazy_materialize;
+      begin
+        internalerror(2026122001);
+      end;
+
+
+    procedure TSymtable.lazy_load_entry(isdef:boolean;id:longint);
+      begin
+        internalerror(2026122004);
+      end;
+
+
+    function TSymtable.lazy_find(const s:TIDString;hash:longword):TSymEntry;
+      begin
+        result:=nil;
       end;
 
 
@@ -371,11 +469,11 @@ implementation
          { Now we can insert the symbol, any duplicate entries
            are renamed to an unique (and for users inaccessible) name }
          if sym.realname[1]='$' then
-           sym.ChangeOwnerAndName(SymList,Copy(sym.realname,2,maxidlen+1))
+           sym.ChangeOwnerAndName(lazy_symlist,Copy(sym.realname,2,maxidlen+1))
          else if length(sym.realname)>maxidlen then
-           sym.ChangeOwnerAndName(SymList,Upper(Copy(sym.realname,1,maxidlen)))
+           sym.ChangeOwnerAndName(lazy_symlist,Upper(Copy(sym.realname,1,maxidlen)))
          else
-           sym.ChangeOwnerAndName(SymList,Upper(sym.realname));
+           sym.ChangeOwnerAndName(lazy_symlist,Upper(sym.realname));
          sym.Owner:=self;
       end;
 
@@ -390,7 +488,7 @@ implementation
 
     procedure TSymtable.insertdef(def:TDefEntry);
       begin
-         DefList.Add(def);
+         lazy_deflist.Add(def);
          def.owner:=self;
       end;
 
@@ -406,13 +504,27 @@ implementation
 
     function TSymtable.Find(const s : TIDString) : TSymEntry;
       begin
-        result:=TSymEntry(SymList.Find(s));
+        if lazystate>=4 then
+          begin
+            result:=TSymEntry(FSymList.Find(s));
+            if not assigned(result) then
+              result:=lazy_find(s,FPHash(s));
+          end
+        else
+          result:=TSymEntry(SymList.Find(s));
       end;
 
 
     function TSymtable.FindWithHash(const s:THashedIDString) : TSymEntry;
       begin
-        result:=TSymEntry(SymList.FindWithHash(s.id,s.hash));
+        if lazystate>=4 then
+          begin
+            result:=TSymEntry(FSymList.FindWithHash(s.id,s.hash));
+            if not assigned(result) then
+              result:=lazy_find(s.id,s.hash);
+          end
+        else
+          result:=TSymEntry(SymList.FindWithHash(s.id,s.hash));
       end;
 
 

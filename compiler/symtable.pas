@@ -60,6 +60,10 @@ interface
           procedure objectprivatesymbolused(sym:TObject;arg:pointer);
           procedure loaddefs(ppufile:tcompilerppufile);
           procedure loadsyms(ppufile:tcompilerppufile);
+          function lazy_try_defer(ppufile:tcompilerppufile):boolean;
+          function readdef_entry(ppufile:tcompilerppufile;b:byte):tdef;
+          function readsym_entry(ppufile:tcompilerppufile;b:byte):tsym;
+          procedure lazy_load_all;
           procedure writedefs(ppufile:tcompilerppufile);
           procedure writesyms(ppufile:tcompilerppufile);
        public
@@ -69,6 +73,9 @@ interface
           { load/write }
           procedure ppuload(ppufile:tcompilerppufile);virtual;
           procedure ppuwrite(ppufile:tcompilerppufile);virtual;
+          procedure lazy_materialize;override;
+          procedure lazy_load_entry(isdef:boolean;id:longint);override;
+          function lazy_find(const s:TIDString;hash:longword):TSymEntry;override;
           procedure buildderef;
           procedure buildderefimpl;
           { buildderef but only for (recursively) used symbols/defs }
@@ -592,13 +599,172 @@ implementation
           Message(unit_f_ppu_read_error);
         ppufile.getset(tppuset1(tableoptions));
 
+        init_final_check_done:=true;
+
+        { a unit's interface: each def and sym stays in the file until it
+          is asked for.  Not System: the compiler picks its internal types
+          out of it while it is read }
+        if lazy_ppu_entries and (symtabletype=globalsymtable) and
+           (current_module.lazyfile=tobject(ppufile)) and
+           (current_module.lazygend>0) and
+           { a helper type puts its lookup symbols into this table when its
+             implementation part is resolved (create_class_helper_for_procdef):
+             their order, which a package's export table follows, must be
+             that of the file }
+           not (sto_has_helper in tableoptions) and
+           (current_module.modulename^<>'SYSTEM') then
+          begin
+            lazymodule:=current_module;
+            lazystate:=4;
+            ppufile.seekentry(current_module.lazygend);
+            exit;
+          end;
+
+        { leave the entries of a record or object in the file until the
+          table is used }
+        if lazy_try_defer(ppufile) then
+          exit;
+
         { load definitions }
         loaddefs(ppufile);
 
         { load symbols }
         loadsyms(ppufile);
+      end;
 
-        init_final_check_done:=true;
+
+    { derefimpl of what was read late waits until no deref is running: an
+      inlined body may call a routine whose own deref is still on the stack }
+    var
+      lazy_busy : longint;
+      lazy_draining : boolean;
+      lazy_pend_obj,
+      lazy_pend_mod : TFPList;
+
+    procedure lazy_queue_derefimpl(def:tdef;st:tstoredsymtable;m:tmodule);
+      begin
+        if not assigned(lazy_pend_obj) then
+          begin
+            lazy_pend_obj:=TFPList.Create;
+            lazy_pend_mod:=TFPList.Create;
+          end;
+        if assigned(def) then
+          lazy_pend_obj.Add(def)
+        else
+          lazy_pend_obj.Add(st);
+        lazy_pend_mod.Add(m);
+      end;
+
+
+    procedure lazy_drain;
+      var
+        o : tobject;
+        old : tmodule;
+      begin
+        if (lazy_busy>0) or lazy_draining or not assigned(lazy_pend_obj) or
+           (lazy_pend_obj.count=0) then
+          exit;
+        lazy_draining:=true;
+        old:=current_module;
+        while lazy_pend_obj.count>0 do
+          begin
+            o:=tobject(lazy_pend_obj[0]);
+            current_module:=tmodule(lazy_pend_mod[0]);
+            lazy_pend_obj.Delete(0);
+            lazy_pend_mod.Delete(0);
+            if o is tstoredsymtable then
+              tstoredsymtable(o).derefimpl(false)
+            else
+              tstoreddef(o).derefimpl;
+          end;
+        current_module:=old;
+        lazy_draining:=false;
+      end;
+
+
+    function tstoredsymtable.lazy_try_defer(ppufile:tcompilerppufile):boolean;
+      var
+        id,r : longint;
+      begin
+        result:=false;
+        if not lazy_ppu_enabled or
+           not(symtabletype in [recordsymtable,ObjectSymtable]) or
+           not assigned(defowner) or
+           not assigned(current_module.lazyregions) or
+           (current_module.lazyfile<>tobject(ppufile)) then
+          exit;
+        id:=tdef(defowner).defid;
+        if (id<0) or (id>=length(current_module.lazyownerregion)) then
+          exit;
+        r:=current_module.lazyownerregion[id]-1;
+        if (r<0) or
+           (current_module.lazyregions[r].startpos<>ppufile.nextentrypos) or
+           (current_module.lazyregions[r].endpos<=current_module.lazyregions[r].startpos) then
+          exit;
+        current_module.lazyregions[r].table:=self;
+        lazyregion:=r;
+        lazymodule:=current_module;
+        lazystate:=1;
+        inc(lazy_stat_deferred);
+        ppufile.seekentry(current_module.lazyregions[r].endpos);
+        result:=true;
+      end;
+
+
+    procedure tstoredsymtable.lazy_materialize;
+      var
+        m,old : tmodule;
+        f : tcompilerppufile;
+        st : tentryreadstate;
+        wasloading : boolean;
+      begin
+        if lazystate=4 then
+          begin
+            lazy_load_all;
+            exit;
+          end;
+        if lazystate<>1 then
+          exit;
+        m:=tmodule(lazymodule);
+        f:=tcompilerppufile(m.lazyfile);
+        if not assigned(f) or (lazyregion<0) or (lazyregion>=length(m.lazyregions)) then
+          internalerror(2026122003);
+        lazystate:=2;
+        inc(lazy_stat_materialized);
+        inc(lazy_depth);
+        old:=current_module;
+        current_module:=m;
+        f.savereadstate(st);
+        f.seekentry(m.lazyregions[lazyregion].startpos);
+        wasloading:=false;
+        if self is tabstractrecordsymtable then
+          begin
+            wasloading:=tabstractrecordsymtable(self).loadingppu;
+            tabstractrecordsymtable(self).loadingppu:=true;
+          end;
+        loaddefs(f);
+        loadsyms(f);
+        if self is tabstractrecordsymtable then
+          tabstractrecordsymtable(self).loadingppu:=wasloading;
+        f.restorereadstate(st);
+        lazystate:=0;
+        inc(lazy_busy);
+        if lazywantderef then
+          begin
+            lazywantderef:=false;
+            deref(false);
+            if defowner is tobjectdef then
+              tobjectdef(defowner).lazy_deref_members;
+          end;
+        if lazywantderefimpl then
+          begin
+            lazywantderefimpl:=false;
+            lazy_queue_derefimpl(nil,self,m);
+          end;
+        dec(lazy_depth);
+        current_module:=old;
+        dec(lazy_busy);
+        lazy_drain;
       end;
 
 
@@ -612,11 +778,239 @@ implementation
          ppufile.putset(tppuset1(tableoptions));
          ppufile.writeentry(ibsymtableoptions);
 
+         if symtabletype in [recordsymtable,ObjectSymtable] then
+           ppufile.lazy_begin(tdef(defowner).defid);
+
          { write definitions }
          writedefs(ppufile);
 
          { write symbols }
          writesyms(ppufile);
+
+         if symtabletype in [recordsymtable,ObjectSymtable] then
+           ppufile.lazy_end;
+         if symtabletype=globalsymtable then
+           ppufile.lazy_note_gend;
+      end;
+
+
+    function tstoredsymtable.readdef_entry(ppufile:tcompilerppufile;b:byte):tdef;
+      var
+        def : tdef;
+      begin
+        def:=nil;
+        case b of
+             ibpointerdef : def:=cpointerdef.ppuload(ppufile);
+             ibarraydef : def:=carraydef.ppuload(ppufile);
+             iborddef : def:=corddef.ppuload(ppufile);
+             ibfloatdef : def:=cfloatdef.ppuload(ppufile);
+             ibprocdef : def:=cprocdef.ppuload(ppufile);
+             ibshortstringdef : def:=cstringdef.loadshort(ppufile);
+             iblongstringdef : def:=cstringdef.loadlong(ppufile);
+             ibansistringdef : def:=cstringdef.loadansi(ppufile);
+             ibwidestringdef : def:=cstringdef.loadwide(ppufile);
+             ibunicodestringdef : def:=cstringdef.loadunicode(ppufile);
+             ibrecorddef : def:=crecorddef.ppuload(ppufile);
+             ibobjectdef : def:=cobjectdef.ppuload(ppufile);
+             ibenumdef : def:=cenumdef.ppuload(ppufile);
+             ibsetdef : def:=csetdef.ppuload(ppufile);
+             ibprocvardef : def:=cprocvardef.ppuload(ppufile);
+             ibfiledef : def:=cfiledef.ppuload(ppufile);
+             ibclassrefdef : def:=cclassrefdef.ppuload(ppufile);
+             ibformaldef : def:=cformaldef.ppuload(ppufile);
+             ibvariantdef : def:=cvariantdef.ppuload(ppufile);
+             ibundefineddef : def:=cundefineddef.ppuload(ppufile);
+        else
+          Message1(unit_f_ppu_invalid_entry,tostr(b));
+        end;
+        result:=def;
+      end;
+
+
+    function tstoredsymtable.readsym_entry(ppufile:tcompilerppufile;b:byte):tsym;
+      var
+        sym : tsym;
+      begin
+        sym:=nil;
+        case b of
+                ibtypesym : sym:=ctypesym.ppuload(ppufile);
+                ibprocsym : sym:=cprocsym.ppuload(ppufile);
+               ibconstsym : sym:=cconstsym.ppuload(ppufile);
+           ibstaticvarsym : sym:=cstaticvarsym.ppuload(ppufile);
+            iblocalvarsym : sym:=clocalvarsym.ppuload(ppufile);
+             ibparavarsym : sym:=cparavarsym.ppuload(ppufile);
+            ibfieldvarsym : sym:=cfieldvarsym.ppuload(ppufile);
+         ibabsolutevarsym : sym:=cabsolutevarsym.ppuload(ppufile);
+                ibenumsym : sym:=cenumsym.ppuload(ppufile);
+            ibpropertysym : sym:=cpropertysym.ppuload(ppufile);
+                ibunitsym : sym:=cunitsym.ppuload(ppufile);
+               iblabelsym : sym:=clabelsym.ppuload(ppufile);
+                 ibsyssym : sym:=csyssym.ppuload(ppufile);
+               ibmacrosym : sym:=tmacro.ppuload(ppufile);
+           ibnamespacesym : sym:=cnamespacesym.ppuload(ppufile);
+        else
+          Message1(unit_f_ppu_invalid_entry,tostr(b));
+        end;
+        result:=sym;
+      end;
+
+
+    procedure tstoredsymtable.lazy_load_entry(isdef:boolean;id:longint);
+      var
+        m,old : tmodule;
+        f : tcompilerppufile;
+        st : tentryreadstate;
+        pos : longint;
+        b,oldstate : byte;
+        def : tdef;
+        sym : tsym;
+      begin
+        m:=tmodule(lazymodule);
+        f:=tcompilerppufile(m.lazyfile);
+        if not assigned(f) then
+          internalerror(2026122005);
+        if isdef then
+          begin
+            if (id<0) or (id>=length(m.lazydefpos)) or assigned(m.deflist[id]) then
+              exit;
+            pos:=m.lazydefpos[id];
+          end
+        else
+          begin
+            if (id<0) or (id>=length(m.lazysympos)) or assigned(m.symlist[id]) then
+              exit;
+            pos:=m.lazysympos[id];
+          end;
+        if pos<=0 then
+          exit;
+        inc(lazy_stat_entries);
+        old:=current_module;
+        current_module:=m;
+        f.savereadstate(st);
+        f.seekentry(pos);
+        b:=f.readentry;
+        def:=nil;
+        sym:=nil;
+        oldstate:=lazystate;
+        lazystate:=5;
+        if isdef then
+          begin
+            def:=readdef_entry(f,b);
+            if assigned(def) then
+              begin
+                tstoreddef(def).ppuload_subentries(f);
+                InsertDef(def);
+              end;
+          end
+        else
+          begin
+            sym:=readsym_entry(f,b);
+            if assigned(sym) then
+              begin
+                tstoredsym(sym).ppuload_subentries(f);
+                InsertSym(sym,false);
+              end;
+          end;
+        lazystate:=oldstate;
+        f.restorereadstate(st);
+        inc(lazy_busy);
+        if lazywantderef then
+          begin
+            if assigned(def) then
+              tstoreddef(def).deref;
+            if assigned(sym) then
+              tstoredsym(sym).deref;
+          end;
+        if lazywantderefimpl and assigned(def) then
+          lazy_queue_derefimpl(def,nil,m);
+        current_module:=old;
+        dec(lazy_busy);
+        lazy_drain;
+      end;
+
+
+    function tstoredsymtable.lazy_find(const s:TIDString;hash:longword):TSymEntry;
+      var
+        m : tmodule;
+        i,k : longint;
+        found : boolean;
+      begin
+        result:=nil;
+        m:=tmodule(lazymodule);
+        if not assigned(m) or not assigned(m.lazyghash) then
+          exit;
+        found:=false;
+        i:=longint(hash) and m.lazygmask;
+        while m.lazyghash[i]<>0 do
+          begin
+            k:=m.lazyghash[i]-1;
+            if (m.lazygsymhash[k]=longint(hash)) and
+               not assigned(m.symlist[m.lazygsymid[k]]) then
+              begin
+                lazy_load_entry(false,m.lazygsymid[k]);
+                found:=true;
+              end;
+            i:=(i+1) and m.lazygmask;
+          end;
+        if found then
+          result:=TSymEntry(FSymList.FindWithHash(s,hash));
+      end;
+
+
+    procedure tstoredsymtable.lazy_load_all;
+      var
+        m : tmodule;
+        i : longint;
+        olddefs : TFPObjectList;
+        oldsyms : TFPHashObjectList;
+        def : tdef;
+        sym : tsym;
+      begin
+        m:=tmodule(lazymodule);
+        inc(lazy_stat_loadall);
+        lazystate:=5;
+        for i:=0 to high(m.lazygdefid) do
+          lazy_load_entry(true,m.lazygdefid[i]);
+        for i:=0 to high(m.lazygsymid) do
+          lazy_load_entry(false,m.lazygsymid[i]);
+        { the lists in the order of the file, as a table read at once has
+          them: what walks them (exports of a package, a search for an equal
+          def) must not depend on what was asked for first.  Entries put in
+          since (a class helper's wrappers) follow, as they would have }
+        olddefs:=FDefList;
+        olddefs.OwnsObjects:=false;
+        FDefList:=TFPObjectList.Create(true);
+        for i:=0 to high(m.lazygdefid) do
+          begin
+            def:=tdef(m.deflist[m.lazygdefid[i]]);
+            if assigned(def) and (def.owner=self) then
+              FDefList.Add(def);
+          end;
+        for i:=0 to olddefs.count-1 do
+          begin
+            def:=tdef(olddefs[i]);
+            if not ((def.defid>=0) and (def.defid<length(m.lazydefpos)) and
+                    (m.lazydefpos[def.defid]>0) and (m.deflist[def.defid]=def)) then
+              FDefList.Add(def);
+          end;
+        olddefs.free;
+        oldsyms:=FSymList;
+        oldsyms.OwnsObjects:=false;
+        FSymList:=TFPHashObjectList.Create(true);
+        for i:=0 to high(m.lazygsymid) do
+          begin
+            sym:=tsym(m.symlist[m.lazygsymid[i]]);
+            if assigned(sym) and (sym.owner=self) then
+              TFPHashObject(sym).ChangeOwner(FSymList);
+          end;
+        for i:=0 to oldsyms.count-1 do
+          begin
+            sym:=tsym(oldsyms[i]);
+            if sym.OwnerList<>FSymList then
+              TFPHashObject(sym).ChangeOwner(FSymList);
+          end;
+        oldsyms.free;
+        lazystate:=0;
       end;
 
 
@@ -725,6 +1119,9 @@ implementation
             def:=tstoreddef(DefList[i]);
             if def.is_registered then
               begin
+                ppufile.lazy_note_def(def.defid);
+                if symtabletype=globalsymtable then
+                  ppufile.lazy_note_gdef(def.defid);
                 def.ppuwrite(ppufile);
                 def.ppuwrite_subentries(ppufile);
               end;
@@ -754,6 +1151,9 @@ implementation
             sym:=tstoredsym(SymList[i]);
             if sym.is_registered then
               begin
+                ppufile.lazy_note_sym(sym.symid);
+                if symtabletype=globalsymtable then
+                  ppufile.lazy_note_gsym(sym.symid,FPHash(sym.name));
                 sym.ppuwrite(ppufile);
                 sym.ppuwrite_subentries(ppufile);
               end;
@@ -893,30 +1293,38 @@ implementation
         def : tstoreddef;
         sym : tstoredsym;
       begin
+        if lazystate=1 then
+          begin
+            lazywantderef:=true;
+            exit;
+          end;
+        if lazystate>=4 then
+          lazywantderef:=true;
+        inc(lazy_busy);
         { first deref the interface ttype symbols. This needs
           to be done before the interface defs are derefed, because
           the interface defs can contain references to the type symbols
           which then already need to contain a resolved typedef field (PFV) }
-        for i:=0 to SymList.Count-1 do
+        for i:=0 to FSymList.Count-1 do
           begin
-            sym:=tstoredsym(SymList[i]);
+            sym:=tstoredsym(FSymList[i]);
             if (sym.typ=typesym) and
                (not only_registered or
                 sym.is_registered) then
               sym.deref;
           end;
         { interface definitions }
-        for i:=0 to DefList.Count-1 do
+        for i:=0 to FDefList.Count-1 do
           begin
-            def:=tstoreddef(DefList[i]);
+            def:=tstoreddef(FDefList[i]);
             if not only_registered or
                def.is_registered then
               def.deref;
           end;
         { interface symbols }
-        for i:=0 to SymList.Count-1 do
+        for i:=0 to FSymList.Count-1 do
           begin
-            sym:=tstoredsym(SymList[i]);
+            sym:=tstoredsym(FSymList[i]);
             if (not only_registered or
                 sym.is_registered) and
                (sym.typ<>typesym) then
@@ -931,6 +1339,8 @@ implementation
           an interface change of a low-level unit then crashed with a
           use-after-free on a tdef, 2026-09-16). }
         deref_built:=true;
+        dec(lazy_busy);
+        lazy_drain;
       end;
 
 
@@ -939,10 +1349,17 @@ implementation
         i   : longint;
         def : tstoreddef;
       begin
-        { implementation definitions }
-        for i:=0 to DefList.Count-1 do
+        if lazystate=1 then
           begin
-            def:=tstoreddef(DefList[i]);
+            lazywantderefimpl:=true;
+            exit;
+          end;
+        if lazystate>=4 then
+          lazywantderefimpl:=true;
+        { implementation definitions }
+        for i:=0 to FDefList.Count-1 do
+          begin
+            def:=tstoreddef(FDefList[i]);
             if not only_registered or
                def.is_registered then
               def.derefimpl;

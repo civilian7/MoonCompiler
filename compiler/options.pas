@@ -167,7 +167,7 @@ uses
   cutils,cmsgs,
   comphook,
   symtable,scanner,rabase,
-  symconst,
+  symconst,symbase,
 {$ifdef llvm}
   { override supported optimizer transformations at the compiler level }
   llvminfo,
@@ -1725,6 +1725,29 @@ begin
   end;
   if opt='--striprtti' then begin
     force_striprtti_cli:=true;
+    exit;
+  end;
+  { `--lazy-ppu=off|tables|entries` - how much of a .ppu that carries a lazy
+    index is read when the unit is loaded: all of it (off, the default),
+    all but the members of classes and records (tables), or only what is
+    asked for, entry by entry (entries).  The result of a compilation is the
+    same; a build with little to compile reads less. }
+  if opt.StartsWith('--lazy-ppu=') then begin
+    more:=Copy(opt,Length('--lazy-ppu=')+1);
+    if more='off' then begin
+      lazy_ppu_enabled:=false;
+      lazy_ppu_entries:=false;
+    end
+    else if more='tables' then begin
+      lazy_ppu_enabled:=true;
+      lazy_ppu_entries:=false;
+    end
+    else if more='entries' then begin
+      lazy_ppu_enabled:=true;
+      lazy_ppu_entries:=true;
+    end
+    else
+      IllegalPara(opt);
     exit;
   end;
   { `--rtl=<path>` - point the compiler at a project-local RTL source dir.

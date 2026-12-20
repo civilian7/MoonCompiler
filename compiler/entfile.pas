@@ -225,6 +225,13 @@ type
     nr   : byte;
   end;
 
+  tentryreadstate=record
+    pos : longint;
+    entry : tentry;
+    entrystart,
+    entryidx : integer;
+  end;
+
   tentryfile=class
   private
     function getposition:longint;
@@ -241,6 +248,7 @@ type
     closed,
     tempclosed : boolean;
     closepos : integer;
+    seekreadsize : integer;
   protected
     f        : TCStream;
 {$ifdef DEBUG_PPU}
@@ -284,6 +292,13 @@ type
     property position:longint read getposition write setposition;
     { Warning: don't keep the stream open during a tempclose! }
     function substream(ofs,len:longint):TCStream;
+    { Offset in the stream of the header of the next entry: while writing,
+      right after writeentry; while reading, once the current entry is done }
+    function nextentrypos:longint;
+    { Continue reading at the entry header at pos }
+    procedure seekentry(pos:longint);
+    procedure savereadstate(out st:tentryreadstate);
+    procedure restorereadstate(const st:tentryreadstate);
     { Warning: don't use the put* or write* functions anymore when writing through this }
     property stream:TCStream read f;
 {$ifdef DEBUG_PPU}
@@ -650,6 +665,51 @@ begin
     result:=TCRangeStream.Create(f,ofs,len);
 end;
 
+function tentryfile.nextentrypos:longint;
+begin
+  if mode=2 then
+    result:=entrystart
+  else
+    result:=bufstart+bufidx+(entry.size-entryidx);
+end;
+
+
+procedure tentryfile.seekentry(pos:longint);
+begin
+  if (pos>=bufstart) and (pos<=bufstart+bufsize) then
+    bufidx:=pos-bufstart
+  else
+    begin
+      f.Position:=pos;
+      bufstart:=pos;
+      bufsize:=0;
+      bufidx:=0;
+      seekreadsize:=1024;
+    end;
+  entry.size:=0;
+  entryidx:=0;
+  entrystart:=pos;
+end;
+
+
+procedure tentryfile.savereadstate(out st:tentryreadstate);
+begin
+  st.pos:=bufstart+bufidx;
+  st.entry:=entry;
+  st.entrystart:=entrystart;
+  st.entryidx:=entryidx;
+end;
+
+
+procedure tentryfile.restorereadstate(const st:tentryreadstate);
+begin
+  seekentry(st.pos);
+  entry:=st.entry;
+  entrystart:=st.entrystart;
+  entryidx:=st.entryidx;
+end;
+
+
 {*****************************************************************************
                               tentryfile Reading
 *****************************************************************************}
@@ -707,7 +767,14 @@ end;
 procedure tentryfile.reloadbuf;
 begin
   inc(bufstart,bufsize);
-  bufsize:=f.Read(buf^,entryfilebufsize);
+  { after a seek, read little: one entry is wanted, not the file }
+  if (seekreadsize>0) and (seekreadsize<entryfilebufsize) then
+    begin
+      bufsize:=f.Read(buf^,seekreadsize);
+      seekreadsize:=seekreadsize*4;
+    end
+  else
+    bufsize:=f.Read(buf^,entryfilebufsize);
   bufidx:=0;
 end;
 

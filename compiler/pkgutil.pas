@@ -505,17 +505,103 @@ implementation
     Var
       buffer : array[0..$1fff] of byte;
       inppu,
-      outppu : tppufile;
+      outppu : tcompilerppufile;
+      { lazy table index: where each entry of the unit's ppu went }
+      lazyidx : tlongintarray;
+      inpos,outpos : tlongintarray;
+      npos : longint;
       b,
       untilb : byte;
+
+
       l,m    : longint;
       ext,
       s      : string;
       ppuversion : dword;
+    procedure notepos;
+      begin
+        if npos>=length(inpos) then
+          begin
+            setlength(inpos,npos*2+4096);
+            setlength(outpos,npos*2+4096);
+          end;
+        inpos[npos]:=inppu.nextentrypos;
+        outpos[npos]:=outppu.nextentrypos;
+        inc(npos);
+      end;
+
+    function newpos(old:longint;out moved:longint):boolean;
+      var
+        lo,hi,mid : longint;
+      begin
+        lo:=0;
+        hi:=npos-1;
+        while lo<=hi do
+          begin
+            mid:=(lo+hi) shr 1;
+            if inpos[mid]=old then
+              begin
+                moved:=outpos[mid];
+                exit(true);
+              end;
+            if inpos[mid]<old then
+              lo:=mid+1
+            else
+              hi:=mid-1;
+          end;
+        moved:=-1;
+        result:=false;
+      end;
+
+    procedure movelazyindex;
+      var
+        p,i,n : longint;
+        ok : boolean;
+      begin
+        if length(lazyidx)<3 then
+          exit;
+        ok:=true;
+        p:=3;
+        for i:=0 to lazyidx[1]-1 do
+          begin
+            if p+5>length(lazyidx) then
+              exit;
+            ok:=newpos(lazyidx[p+1],lazyidx[p+1]) and ok;
+            ok:=newpos(lazyidx[p+2],lazyidx[p+2]) and ok;
+            n:=lazyidx[p+4];
+            inc(p,5+n);
+            if (n<0) or (p>=length(lazyidx)) then
+              exit;
+            n:=lazyidx[p];
+            inc(p,1+n);
+            if (n<0) or (p>length(lazyidx)) then
+              exit;
+          end;
+        { the entries of the interface table }
+        if ok and (p+3<length(lazyidx)) and (lazyidx[p]=longint(lazy_entries_magic)) then
+          begin
+            ok:=newpos(lazyidx[p+1],lazyidx[p+1]);
+            n:=lazyidx[p+2];
+            if (n<0) or (p+3+2*n>=length(lazyidx)) then
+              exit;
+            for i:=0 to n-1 do
+              ok:=newpos(lazyidx[p+4+2*i],lazyidx[p+4+2*i]) and ok;
+            p:=p+3+2*n;
+            n:=lazyidx[p];
+            if (n<0) or (p+1+3*n>length(lazyidx)) then
+              exit;
+            for i:=0 to n-1 do
+              ok:=newpos(lazyidx[p+2+3*i],lazyidx[p+2+3*i]) and ok;
+          end;
+        if ok then
+          outppu.lazy_writeraw(lazyidx);
+      end;
+
     begin
       Result:=false;
       MakeStatic:=False;
-      inppu:=tppufile.create(PPUFn);
+      npos:=0;
+      inppu:=tcompilerppufile.create(PPUFn);
       if not inppu.openfile then
        begin
          inppu.free;
@@ -562,8 +648,9 @@ implementation
          MakeStatic:=true;
        end;
     { Create the new ppu }
-      outppu:=tppufile.create(PPUFn);
+      outppu:=tcompilerppufile.create(PPUFn);
       outppu.createstream(OutStream);
+      inppu.lazy_readindex(lazyidx);
     { Create new header, with the new flags }
       outppu.header:=inppu.header;
       outppu.header.common.flags:=outppu.header.common.flags or uf_in_library;
@@ -574,6 +661,7 @@ implementation
     { read until the object files are found }
       untilb:=iblinkunitofiles;
       repeat
+        notepos;
         b:=inppu.readentry;
         if b in [ibendinterface,ibend] then
          begin
@@ -642,6 +730,7 @@ implementation
        end;
     { read all entries until the end and write them also to the new ppu }
       repeat
+        notepos;
         b:=inppu.readentry;
       { don't write ibend, that's written automatically }
         if b<>ibend then
@@ -677,6 +766,7 @@ implementation
     { write the last stuff and close }
       outppu.flush;
       outppu.writeheader;
+      movelazyindex;
       outppu.free;
       outppu := nil;
       inppu.free;
@@ -1097,6 +1187,12 @@ implementation
                   continue;
                 st:=tmodule(unitentry^.module).globalsymtable;
                 if not assigned(st) then
+                  continue;
+                { a routine that is not external has its name among the unit's
+                  public symbols: a table read entry by entry is read whole
+                  only for a unit that can hold it }
+                if (st.lazystate>=4) and
+                   not assigned(tmodule(unitentry^.module).publicasmsyms.find(name)) then
                   continue;
                 for k:=0 to st.symlist.count-1 do
                   begin

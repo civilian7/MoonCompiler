@@ -534,14 +534,24 @@ interface
           objextname     : pshortstring;
           { to be able to have a variable vmt position }
           { and no vmt field for objects without virtuals }
-          vmtentries     : TFPList;
+          fvmtentries    : TFPList;
           vmcallstaticinfo : pmvcallstaticinfo;
-          vmt_field       : tsym;
+          fvmt_field      : tsym;
           vmt_fieldderef  : tderef;
           iidguid        : pguid;
           iidstr         : pshortstring;
           { store implemented interfaces defs and name mappings }
-          ImplementedInterfaces : TFPObjectList;
+          fImplementedInterfaces : TFPObjectList;
+          { these point into the symtable; a table whose entries are still
+            in the ppu is read before they are handed out }
+          function getvmtentries:TFPList;
+          function getvmt_field:tsym;
+          function getImplementedInterfaces:TFPObjectList;
+          procedure lazy_deref_members;
+          property vmtentries:TFPList read getvmtentries write fvmtentries;
+          property vmt_field:tsym read getvmt_field write fvmt_field;
+          property ImplementedInterfaces:TFPObjectList read getImplementedInterfaces write fImplementedInterfaces;
+       public
           { number of abstract methods (used by JVM target to determine whether
             or not the class should be marked as abstract: must be done if 1 or
             more abstract methods) }
@@ -8841,17 +8851,17 @@ implementation
            end;
          stringdispose(objextname);
          stringdispose(iidstr);
-         if assigned(ImplementedInterfaces) then
+         if assigned(fImplementedInterfaces) then
            begin
-             ImplementedInterfaces.free;
-             ImplementedInterfaces:=nil;
+             fImplementedInterfaces.free;
+             fImplementedInterfaces:=nil;
            end;
          if assigned(iidguid) then
            begin
              dispose(iidguid);
              iidguid:=nil;
            end;
-         TFPList.FreeAndNilDisposing(vmtentries,TypeInfo(tvmtentry));
+         TFPList.FreeAndNilDisposing(fvmtentries,TypeInfo(tvmtentry));
          if assigned(vmcallstaticinfo) then
            begin
              freemem(vmcallstaticinfo);
@@ -9048,7 +9058,6 @@ implementation
          vmtentry : pvmtentry;
       begin
          inherited deref;
-         vmt_field:=tsym(vmt_fieldderef.resolve);
          childof:=tobjectdef(childofderef.resolve);
          if (target_cpu=tsystemcpu.cpu_wasm32) and (objecttype in objecttypes_with_thunk) then
            hiddenclassdef:=tobjectdef(hiddenclassdefref.resolve);
@@ -9065,16 +9074,52 @@ implementation
            tstoredsymtable(symtable).deref(false);
          if objecttype=odt_helper then
            extendeddef:=tdef(extendeddefderef.resolve);
-         for i:=0 to vmtentries.count-1 do
+         { the rest points into the symtable: wait for its entries }
+         if not assigned(symtable) or (symtable.lazystate<>1) then
+           lazy_deref_members;
+      end;
+
+
+    procedure tobjectdef.lazy_deref_members;
+      var
+         i : longint;
+         vmtentry : pvmtentry;
+      begin
+         fvmt_field:=tsym(vmt_fieldderef.resolve);
+         for i:=0 to fvmtentries.count-1 do
            begin
-             vmtentry:=pvmtentry(vmtentries[i]);
+             vmtentry:=pvmtentry(fvmtentries[i]);
              vmtentry^.procdef:=tprocdef(vmtentry^.procdefderef.resolve);
            end;
-         if assigned(ImplementedInterfaces) then
+         if assigned(fImplementedInterfaces) then
            begin
-             for i:=0 to ImplementedInterfaces.count-1 do
-               TImplementedInterface(ImplementedInterfaces[i]).deref;
+             for i:=0 to fImplementedInterfaces.count-1 do
+               TImplementedInterface(fImplementedInterfaces[i]).deref;
            end;
+      end;
+
+
+    function tobjectdef.getvmtentries:TFPList;
+      begin
+        if assigned(symtable) and (symtable.lazystate=1) then
+          symtable.lazy_materialize;
+        result:=fvmtentries;
+      end;
+
+
+    function tobjectdef.getvmt_field:tsym;
+      begin
+        if assigned(symtable) and (symtable.lazystate=1) then
+          symtable.lazy_materialize;
+        result:=fvmt_field;
+      end;
+
+
+    function tobjectdef.getImplementedInterfaces:TFPObjectList;
+      begin
+        if assigned(symtable) and (symtable.lazystate=1) then
+          symtable.lazy_materialize;
+        result:=fImplementedInterfaces;
       end;
 
 

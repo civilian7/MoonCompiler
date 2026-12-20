@@ -91,6 +91,10 @@ interface
           procedure post_load_or_compile(from_module : tmodule);
           procedure discardppu;
           procedure setdefgeneration;
+       public
+          { the ppu goes even though tables are still to be read from it }
+          lazy_drop : boolean;
+       public
           procedure end_of_parsing;override;
        private
           unitimportsymsderefs : tfplist;
@@ -188,6 +192,7 @@ var
 
     destructor tppumodule.destroy;
       begin
+        lazy_drop:=true;
         discardppu;
         comments.free;
         comments:=nil;
@@ -223,7 +228,9 @@ var
       begin
         loadedfrommodule:=nil;
         ppu_waitingfor_crc:=false;
+        lazy_drop:=true;
         discardppu;
+        lazy_drop:=false;
         freederefunitimportsyms;
         unitimportsymsderefs.free;
         unitimportsymsderefs:=tfplist.create;
@@ -2116,6 +2123,7 @@ var
          ppufile.header.deflistsize:=current_module.deflist.count;
          ppufile.header.symlistsize:=current_module.symlist.count;
          ppufile.writeheader;
+         ppufile.lazy_writeindex;
 
 {$ifdef Test_Double_checksum_write}
          Writeln(ppufile.CRCFile,'End of implementation CRC in writeppu method of ',ppufilename,
@@ -2354,6 +2362,7 @@ var
       { self is a ppu (or in a package) }
       var
         waitm : tmodule;
+        lazyidx : tlongintarray;
       begin
         Result:=true;
         if current_module<>self then
@@ -2372,6 +2381,8 @@ var
             internalerror(200208187);
           deflist.count:=ppufile.header.deflistsize;
           symlist.count:=ppufile.header.symlistsize;
+          if lazy_ppu_enabled and ppufile.lazy_readindex(lazyidx) then
+            lazy_setindex(lazyidx,ppufile);
           globalsymtable:=tglobalsymtable.create(realmodulename^,moduleid);
           tstoredsymtable(globalsymtable).ppuload(ppufile);
 
@@ -2454,7 +2465,11 @@ var
           exit(false);
         ppu_waitingfor_crc:=false;
 
-        derefunitimportsyms;
+        { the list is there for the import library of a program or package
+          the unit is linked into (pkgutil): a unit that comes from a package
+          is not, and resolving its symbols reads the tables they are in }
+        if not (lazy_ppu_enabled and assigned(package)) then
+          derefunitimportsyms;
 
         { read whole program optimisation-related information }
         wpoinfo:=tunitwpoinfo.ppuload(ppufile);
@@ -3020,6 +3035,11 @@ var
         { PPU is not needed anymore }
         if not assigned(ppufile) then
           exit;
+        { tables that are still in the file are read from it later }
+        if (lazyfile=tobject(ppufile)) and not lazy_drop then
+          exit;
+        if lazyfile=tobject(ppufile) then
+          lazyfile:=nil;
         ppufile.closefile;
         ppufile.free;
         ppufile:=nil;

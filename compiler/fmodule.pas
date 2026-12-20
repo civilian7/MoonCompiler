@@ -207,6 +207,23 @@ interface
         checkforwarddefs,
         deflist,
         symlist       : TFPObjectList;
+        { record and object symtables of this unit whose entries are still
+          in the ppu; which table holds a def or sym id, and which table a
+          def owns (index+1, 0 for none) }
+        lazyregions   : tlazyregions;
+        lazydefregion,
+        lazysymregion,
+        lazyownerregion : tlongintarray;
+        lazyfile      : tobject;
+        { the entries of the interface table: in file order, their place by
+          id (0: not one of them), and the syms by the hash of their name
+          (index+1 into lazygsym*, open addressing) }
+        lazygend      : longint;
+        lazygdefid,lazygdefpos,
+        lazygsymid,lazygsympos,lazygsymhash,
+        lazydefpos,lazysympos,
+        lazyghash     : tlongintarray;
+        lazygmask     : longint;
         forwardgenericdefs : TFPHashObjectList; { contains a list of specializations of a forward declared generic (the key) }
         ptrdefs       : THashSet; { list of pointerdefs created in this module so we can reuse them (not saved/restored) }
         arraydefs     : THashSet; { list of single-element-arraydefs created in this module so we can reuse them (not saved/restored) }
@@ -398,6 +415,11 @@ interface
         procedure updatemaps;
         function  derefidx_unit(id:longint):longint;
         function  resolve_unit(id:longint):tmodule;
+        procedure lazy_setindex(const idx:tlongintarray;afile:tobject);
+        procedure lazy_clear;
+        procedure lazy_force(r:longint);
+        function  lazy_need_def(id:longint):boolean;
+        function  lazy_need_sym(id:longint):boolean;
         procedure allunitsused;
         procedure end_of_parsing;virtual;
         procedure setmodulename(const s:string);
@@ -1050,6 +1072,7 @@ implementation
         current_debuginfo_reset : boolean;
         m : tmodule;
       begin
+        lazy_clear;
         is_reset:=true;
         do_recompile:=false;
         fromppu:=false;
@@ -1545,6 +1568,167 @@ implementation
         unitimportsymset.FindOrAdd(@sym,sizeof(sym));
       end;
 
+    procedure tmodule.lazy_setindex(const idx:tlongintarray;afile:tobject);
+      var
+        p,i,j,n,cnt : longint;
+      begin
+        lazy_clear;
+        cnt:=idx[1];
+        setlength(lazyregions,cnt);
+        setlength(lazydefregion,deflist.count);
+        setlength(lazysymregion,symlist.count);
+        setlength(lazyownerregion,deflist.count);
+        p:=3;
+        for i:=0 to cnt-1 do
+          begin
+            if p+5>length(idx) then
+              begin
+                lazy_clear;
+                exit;
+              end;
+            lazyregions[i].ownerdefid:=idx[p];
+            lazyregions[i].startpos:=idx[p+1];
+            lazyregions[i].endpos:=idx[p+2];
+            lazyregions[i].parent:=idx[p+3];
+            lazyregions[i].table:=nil;
+            if (idx[p]>=0) and (idx[p]<length(lazyownerregion)) then
+              lazyownerregion[idx[p]]:=i+1;
+            n:=idx[p+4];
+            inc(p,5);
+            if (n<0) or (p+n>=length(idx)) then
+              begin
+                lazy_clear;
+                exit;
+              end;
+            for j:=0 to n-1 do
+              if (idx[p+j]>=0) and (idx[p+j]<length(lazydefregion)) then
+                lazydefregion[idx[p+j]]:=i+1;
+            inc(p,n);
+            n:=idx[p];
+            inc(p);
+            if (n<0) or (p+n>length(idx)) then
+              begin
+                lazy_clear;
+                exit;
+              end;
+            for j:=0 to n-1 do
+              if (idx[p+j]>=0) and (idx[p+j]<length(lazysymregion)) then
+                lazysymregion[idx[p+j]]:=i+1;
+            inc(p,n);
+          end;
+        lazyfile:=afile;
+        { the interface table's entries }
+        if (p+3<length(idx)) and (idx[p]=longint($544E454D)) then
+          begin
+            n:=idx[p+2];
+            if (n<0) or (p+3+2*n>=length(idx)) then
+              exit;
+            setlength(lazygdefid,n);
+            setlength(lazygdefpos,n);
+            setlength(lazydefpos,deflist.count);
+            for j:=0 to n-1 do
+              begin
+                lazygdefid[j]:=idx[p+3+2*j];
+                lazygdefpos[j]:=idx[p+4+2*j];
+                if (lazygdefid[j]>=0) and (lazygdefid[j]<length(lazydefpos)) then
+                  lazydefpos[lazygdefid[j]]:=lazygdefpos[j];
+              end;
+            i:=p+3+2*n;
+            n:=idx[i];
+            if (n<0) or (i+1+3*n>length(idx)) then
+              exit;
+            setlength(lazygsymid,n);
+            setlength(lazygsympos,n);
+            setlength(lazygsymhash,n);
+            setlength(lazysympos,symlist.count);
+            lazygmask:=255;
+            while lazygmask<2*n do
+              lazygmask:=lazygmask*2+1;
+            setlength(lazyghash,lazygmask+1);
+            for j:=0 to n-1 do
+              begin
+                lazygsymid[j]:=idx[i+1+3*j];
+                lazygsympos[j]:=idx[i+2+3*j];
+                lazygsymhash[j]:=idx[i+3+3*j];
+                if (lazygsymid[j]>=0) and (lazygsymid[j]<length(lazysympos)) then
+                  lazysympos[lazygsymid[j]]:=lazygsympos[j];
+                cnt:=lazygsymhash[j] and lazygmask;
+                while lazyghash[cnt]<>0 do
+                  cnt:=(cnt+1) and lazygmask;
+                lazyghash[cnt]:=j+1;
+              end;
+            lazygend:=idx[p+1];
+          end;
+      end;
+
+
+    procedure tmodule.lazy_clear;
+      begin
+        lazyregions:=nil;
+        lazydefregion:=nil;
+        lazysymregion:=nil;
+        lazyownerregion:=nil;
+        lazyfile:=nil;
+        lazygend:=0;
+        lazygdefid:=nil;
+        lazygdefpos:=nil;
+        lazygsymid:=nil;
+        lazygsympos:=nil;
+        lazygsymhash:=nil;
+        lazydefpos:=nil;
+        lazysympos:=nil;
+        lazyghash:=nil;
+      end;
+
+
+    procedure tmodule.lazy_force(r:longint);
+      begin
+        if (r<0) or (r>=length(lazyregions)) then
+          exit;
+        { the table object exists once the table around it was read, or the
+          def that owns it }
+        if not assigned(lazyregions[r].table) then
+          begin
+            if lazyregions[r].parent>=0 then
+              lazy_force(lazyregions[r].parent)
+            else
+              lazy_need_def(lazyregions[r].ownerdefid);
+          end;
+        if assigned(lazyregions[r].table) and
+           (lazyregions[r].table.lazystate=1) then
+          lazyregions[r].table.lazy_materialize;
+      end;
+
+
+    function tmodule.lazy_need_def(id:longint):boolean;
+      begin
+        result:=(id>=0) and (id<length(lazydefregion)) and (lazydefregion[id]>0);
+        if result then
+          lazy_force(lazydefregion[id]-1)
+        else if (id>=0) and (id<length(lazydefpos)) and (lazydefpos[id]>0) and
+           assigned(globalsymtable) and (globalsymtable.lazystate>=4) then
+          begin
+            globalsymtable.lazy_load_entry(true,id);
+            result:=true;
+          end;
+
+      end;
+
+
+    function tmodule.lazy_need_sym(id:longint):boolean;
+      begin
+        result:=(id>=0) and (id<length(lazysymregion)) and (lazysymregion[id]>0);
+        if result then
+          lazy_force(lazysymregion[id]-1)
+        else if (id>=0) and (id<length(lazysympos)) and (lazysympos[id]>0) and
+           assigned(globalsymtable) and (globalsymtable.lazystate>=4) then
+          begin
+            globalsymtable.lazy_load_entry(false,id);
+            result:=true;
+          end;
+      end;
+
+
     procedure tmodule.derefimportedsymbols;
       var
         i: Integer;
@@ -1558,6 +1742,9 @@ implementation
             if (importsym.SymId>=module.symlist.Count) then
               Internalerror(2026022618);
             importsym.sym:=TSymEntry(module.symlist[importsym.symid]);
+            if not assigned(importsym.sym) and assigned(module.lazysymregion) and
+               module.lazy_need_sym(importsym.symid) then
+              importsym.sym:=TSymEntry(module.symlist[importsym.symid]);
           end;
         { the symbols may be other objects now }
         unitimportsymset.Clear;

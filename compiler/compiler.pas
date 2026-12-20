@@ -161,7 +161,7 @@ function Compile(const cmd:TCmdStr):longint;
 implementation
 
 uses
-  finput,
+  finput,symbase,
   fppu,
   aasmcpu;
 
@@ -180,6 +180,9 @@ var
 
 procedure DoneCompiler;
 begin
+  { how much --lazy-ppu left unread, for measuring }
+  if GetEnvironmentVariable('MC_LAZYSTAT')<>'' then
+    writeln(stderr,'lazy tables: deferred ',lazy_stat_deferred,' read ',lazy_stat_materialized,'; entries read ',lazy_stat_entries,', whole tables ',lazy_stat_loadall);
   if not CompilerInited then
    exit;
 { Free compiler if args are read }
@@ -214,6 +217,9 @@ begin
   SourceSystemCodePage:=DefaultSystemCodePage;
 {$endif}
 { inits which need to be done before the arguments are parsed }
+  { --lazy-ppu sets them }
+  lazy_ppu_enabled:=false;
+  lazy_ppu_entries:=false;
   InitSystems;
   { fileutils depends on source_info so it must be after systems }
   InitFileUtils;

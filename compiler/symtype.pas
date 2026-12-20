@@ -225,9 +225,39 @@ interface
            tstringconstnode and tconstsym used to carry two copies of it }
          function  getliteralbytes(out b:TAnsiCharDynArray):boolean;
          procedure putliteralbytes(has:boolean;const b:TAnsiCharDynArray);
+       private
+         { writing: where the entries of each record and object symtable
+           sit in the file, and which defs and syms lie inside (lazy tables) }
+         lazyw : array of record
+           owner,startpos,endpos,parent : longint;
+           defs,syms : tlongintarray;
+           ndefs,nsyms : longint;
+         end;
+         lazywcount,
+         lazywcur : longint; { index+1 of the innermost open table }
+         { the entries of the unit's interface table, in the order written }
+         lazywgdef,lazywgsym : tlongintarray;
+         lazywgdefn,lazywgsymn,
+         lazywgend : longint;
+       public
+         procedure lazy_begin(ownerdefid:longint);
+         procedure lazy_end;
+         procedure lazy_note_def(id:longint);
+         procedure lazy_note_sym(id:longint);
+         procedure lazy_note_gdef(id:longint);
+         procedure lazy_note_gsym(id:longint;hash:longword);
+         procedure lazy_note_gend;
+         { appends the table index behind the ppu, after writeheader }
+         procedure lazy_writeindex;
+         procedure lazy_writeraw(const data:tlongintarray);
+         function  lazy_readindex(out idx:tlongintarray):boolean;
        protected
          procedure RaiseAssertion(Code: Longint); override;
        end;
+
+    const
+      lazy_index_magic = $58444C4D;
+      lazy_entries_magic = $544E454D;
 
 {$ifdef MEMDEBUG}
     var
@@ -1047,12 +1077,18 @@ implementation
                   idx:=BEtoN(unaligned(PInt32(@data[i{..i+3}])^));
                   inc(i,4);
                   result:=tdef(pm.deflist[idx]);
+                  if not assigned(result) and assigned(pm.lazydefregion) and
+                     pm.lazy_need_def(idx) then
+                    result:=tdef(pm.deflist[idx]);
                 end;
               deref_symid :
                 begin
                   idx:=BEtoN(unaligned(PInt32(@data[i{..i+3}])^));
                   inc(i,4);
                   result:=tsym(pm.symlist[idx]);
+                  if not assigned(result) and assigned(pm.lazysymregion) and
+                     pm.lazy_need_sym(idx) then
+                    result:=tsym(pm.symlist[idx]);
                 end;
               deref_nil :
                 begin
@@ -1069,6 +1105,176 @@ implementation
 {*****************************************************************************
                             TCompilerPPUFile
 *****************************************************************************}
+
+    procedure tcompilerppufile.lazy_begin(ownerdefid:longint);
+      begin
+        if lazywcount>=length(lazyw) then
+          setlength(lazyw,lazywcount*2+64);
+        with lazyw[lazywcount] do
+          begin
+            owner:=ownerdefid;
+            startpos:=nextentrypos;
+            endpos:=-1;
+            parent:=lazywcur-1;
+            ndefs:=0;
+            nsyms:=0;
+          end;
+        inc(lazywcount);
+        lazywcur:=lazywcount;
+      end;
+
+
+    procedure tcompilerppufile.lazy_end;
+      begin
+        if lazywcur=0 then
+          internalerror(2026122002);
+        lazyw[lazywcur-1].endpos:=nextentrypos;
+        lazywcur:=lazyw[lazywcur-1].parent+1;
+      end;
+
+
+    procedure tcompilerppufile.lazy_note_def(id:longint);
+      begin
+        if lazywcur=0 then
+          exit;
+        with lazyw[lazywcur-1] do
+          begin
+            if ndefs>=length(defs) then
+              setlength(defs,ndefs*2+16);
+            defs[ndefs]:=id;
+            inc(ndefs);
+          end;
+      end;
+
+
+    procedure tcompilerppufile.lazy_note_sym(id:longint);
+      begin
+        if lazywcur=0 then
+          exit;
+        with lazyw[lazywcur-1] do
+          begin
+            if nsyms>=length(syms) then
+              setlength(syms,nsyms*2+16);
+            syms[nsyms]:=id;
+            inc(nsyms);
+          end;
+      end;
+
+
+    procedure tcompilerppufile.lazy_note_gdef(id:longint);
+      begin
+        if lazywgdefn+2>length(lazywgdef) then
+          setlength(lazywgdef,lazywgdefn*2+256);
+        lazywgdef[lazywgdefn]:=id;
+        lazywgdef[lazywgdefn+1]:=nextentrypos;
+        inc(lazywgdefn,2);
+      end;
+
+
+    procedure tcompilerppufile.lazy_note_gsym(id:longint;hash:longword);
+      begin
+        if lazywgsymn+3>length(lazywgsym) then
+          setlength(lazywgsym,lazywgsymn*2+256);
+        lazywgsym[lazywgsymn]:=id;
+        lazywgsym[lazywgsymn+1]:=nextentrypos;
+        lazywgsym[lazywgsymn+2]:=longint(hash);
+        inc(lazywgsymn,3);
+      end;
+
+
+    procedure tcompilerppufile.lazy_note_gend;
+      begin
+        lazywgend:=nextentrypos;
+      end;
+
+
+    procedure tcompilerppufile.lazy_writeindex;
+      var
+        data : tlongintarray;
+        n,i,j : longint;
+
+      procedure add(v:longint);
+        begin
+          if n>=length(data) then
+            setlength(data,n*2+1024);
+          data[n]:=v;
+          inc(n);
+        end;
+
+      begin
+        if crc_only or not assigned(f) or ((lazywcount=0) and (lazywgend=0)) then
+          exit;
+        n:=0;
+        add(longint(lazy_index_magic));
+        add(lazywcount);
+        add(0);
+        for i:=0 to lazywcount-1 do
+          with lazyw[i] do
+            begin
+              add(owner);
+              add(startpos);
+              add(endpos);
+              add(parent);
+              add(ndefs);
+              for j:=0 to ndefs-1 do
+                add(defs[j]);
+              add(nsyms);
+              for j:=0 to nsyms-1 do
+                add(syms[j]);
+            end;
+        if lazywgend>0 then
+          begin
+            add(longint(lazy_entries_magic));
+            add(lazywgend);
+            add(lazywgdefn div 2);
+            for j:=0 to lazywgdefn-1 do
+              add(lazywgdef[j]);
+            add(lazywgsymn div 3);
+            for j:=0 to lazywgsymn-1 do
+              add(lazywgsym[j]);
+          end;
+        setlength(data,n);
+        { the length, in longints: a stream inside a package does not tell its size exactly }
+        data[2]:=n;
+        lazy_writeraw(data);
+      end;
+
+
+    procedure tcompilerppufile.lazy_writeraw(const data:tlongintarray);
+      begin
+        { writeheader left the stream at its end }
+        if crc_only or not assigned(f) or (length(data)=0) then
+          exit;
+        f.Write(data[0],length(data)*sizeof(longint));
+      end;
+
+
+    function tcompilerppufile.lazy_readindex(out idx:tlongintarray):boolean;
+      var
+        start,opos,n : longint;
+      begin
+        result:=false;
+        idx:=nil;
+        if not assigned(f) then
+          exit;
+        start:=getheadersize+header.common.size;
+        if f.Size<start+3*sizeof(longint)-1 then
+          exit;
+        opos:=f.Position;
+        f.Position:=start;
+        setlength(idx,3);
+        if (f.Read(idx[0],3*sizeof(longint))=3*sizeof(longint)) and
+           (idx[0]=longint(lazy_index_magic)) and (idx[1]>=0) and (idx[2]>3) then
+          begin
+            n:=idx[2];
+            setlength(idx,n);
+            result:=f.Read(idx[3],(n-3)*sizeof(longint))=(n-3)*sizeof(longint);
+          end;
+        f.Position:=opos;
+        if not result then
+          idx:=nil;
+      end;
+
 
     procedure tcompilerppufile.checkerror;
       begin
