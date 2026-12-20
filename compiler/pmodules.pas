@@ -1942,8 +1942,16 @@ type
          setupglobalswitches;
 
          { generate now the global symboltable,
-           define first as local to overcome dependency conflicts }
-         curr.localsymtable:=tglobalsymtable.create(curr.modulename^,curr.moduleid);
+           define first as local to overcome dependency conflicts.
+           Under the name as written, as a unit loaded from its ppu has it
+           (fppu): the pretty name of a specialization holds the unit of its
+           type arguments ("TArray<IdeTypes.TFoo>"), and with the upper-case
+           name here that string - and with it the interface checksum of
+           every unit that stores it - depended on whether the argument's
+           unit was compiled in this run or loaded.  The first builds after a
+           full one then recompiled every unit around the one that changed
+           (lumiStudio: 34 units for a touched IdeShell, instead of 3). }
+         curr.localsymtable:=tglobalsymtable.create(curr.realmodulename^,curr.moduleid);
 
          { insert unitsym of this unit to prevent other units having
            the same name }
