@@ -1461,7 +1461,21 @@ implementation
              end;
 
            if cs_opt_forloop in current_settings.optimizerswitches then
-             RedoDFA:=OptimizeForLoop(code);
+             begin
+               { Counter reversal reads the observer flags of every loop, and
+                 they are only true for the tree they were solved on.  A
+                 transformation since the routine-wide solve leaves loops
+                 behind that were solved on their own subtree: strength
+                 reduction builds a new for node and first-passes it alone,
+                 so the read of the counter after a Break, which is outside
+                 that subtree, was not seen and the reversed counter reached
+                 it (for J:=0 to 10 do if ... then Break; use(J) with the
+                 array access in the body reduced).  Solve the whole routine
+                 again before the flags are read. }
+               has_pending_loop_observer_analysis:=true;
+               finish_loop_unrolling(code);
+               RedoDFA:=OptimizeForLoop(code);
+             end;
 
            RedoDFA:=ConvertForLoops(code) or RedoDFA;
 
