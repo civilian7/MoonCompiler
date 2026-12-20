@@ -359,7 +359,9 @@ begin
     Memory.Free;
   end;
 
-  StringStream := TStringStream.Create('stream-text-©');
+  { the encoding named: without one the stream takes the system code page,
+    and (c) is no character of a double-byte one (949) }
+  StringStream := TStringStream.Create('stream-text-©', TEncoding.UTF8);
   try
     Check(StringStream.DataString = 'stream-text-©', 'TStringStream data');
     StringStream.Position := 0;
