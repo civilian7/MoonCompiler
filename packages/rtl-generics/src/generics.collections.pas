@@ -179,6 +179,18 @@ type
 
   { the Classes type, as in Delphi }
   TCollectionNotification = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.TCollectionNotification;
+
+const
+  { its values too: an alias of another unit's enumeration brings the type
+    without them, and a unit that uses this one alone writes cnAdded }
+  cnAdding = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnAdding;
+  cnAdded = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnAdded;
+  cnExtracting = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnExtracting;
+  cnExtracted = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnExtracted;
+  cnDeleting = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnDeleting;
+  cnRemoved = {$ifdef FPC_DOTTEDUNITS}System.Classes{$else}Classes{$endif}.cnRemoved;
+
+type
   TCollectionNotifyEvent<T> = procedure(ASender: TObject; const AItem: T; AAction: TCollectionNotification)
     of object;
 
