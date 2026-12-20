@@ -158,6 +158,7 @@ interface
           procedure adoptliteralbytes(const b:TAnsiCharDynArray);
           procedure getliteralbytes(out bytes:TAnsiCharDynArray);
           function fullcompare(p: tstringconstnode): longint;
+          function header_encoding: tstringencoding;
           function emit_data(tcb:ttai_typedconstbuilder):sizeint; override;
           function asrawbytestring: rawbytestring;
           function asconstpchar : pansichar; inline;
@@ -268,7 +269,7 @@ implementation
 
     uses
       cutils,
-      verbose,systems,sysutils,ppu,
+      verbose,systems,sysutils,ppu,fmodule,
       defcmp,defutil,procinfo,
       aasmdata,aasmtai,
       cgbase,
@@ -1375,6 +1376,31 @@ implementation
       end;
 
 
+    { The code page a constant AnsiString carries at run time.  A literal
+      takes the type of the unit's own AnsiString, which names the source code
+      page, and so did its data: 'a' assigned to an AnsiString said UTF-8.
+      Appending a byte of the system code page then converted both, and where
+      that byte alone is no character (the lead byte of a double-byte code
+      page: Korean, Japanese, Chinese Windows) it became '?'.  Delphi stores
+      the literal in the system code page and appends the byte as it is.
+      Text of 7-bit characters is the same in the source code page and in
+      every system code page, so it says CP_ACP, as a typed constant does. }
+    function tstringconstnode.header_encoding: tstringencoding;
+      var
+        i: longint;
+      begin
+        result:=tstringdef(resultdef).encoding;
+        if (cst_type<>cst_ansistring) or
+           not assigned(current_module) or
+           (resultdef<>tdef(current_module.ansistrdef)) then
+          exit;
+        for i:=0 to len-1 do
+          if ord(valueas[i])>=128 then
+            exit;
+        result:=0;
+      end;
+
+
     procedure tstringconstnode.changestringtype(def:tdef);
       const
         st2cst : array[tstringtype] of tconststringtype = (
@@ -1564,7 +1590,7 @@ implementation
             internalerror(2019070801);
           st_ansistring:
             begin
-              labofs:=tcb.emit_ansistring_const(current_asmdata.asmlists[al_typedconsts],asconstpchar,len,tstringdef(resultdef).encoding);
+              labofs:=tcb.emit_ansistring_const(current_asmdata.asmlists[al_typedconsts],asconstpchar,len,header_encoding);
               tcb.emit_string_offset(labofs,len,tstringdef(resultdef).stringtype,false,charpointertype);
               result:=voidpointertype.size;
             end;
