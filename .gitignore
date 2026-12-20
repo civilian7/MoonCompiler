@@ -140,3 +140,5 @@ ide-profile.new.*/
 /.qualification/
 /qualification/suite/tests/devil/run.txt
 /qualification/performance/*/build-*/
+# build output and scratch work (out\scratch\<topic>)
+/out/
