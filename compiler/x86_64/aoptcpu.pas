@@ -378,15 +378,13 @@ uses
       var
         FirstSetup,
         FirstExtend,
-        FirstCopy,
+        Between,
         SecondSetup,
         SecondExtend,
-        SecondDiv,
-        SecondCopy: tai;
+        SecondDiv: tai;
         NumeratorReg,
-        DivisorReg,
-        FirstResultReg,
-        OtherResultReg: TRegister;
+        DivisorReg: TRegister;
+        BetweenCount: Integer;
 
       function MatchExtend(const First, Second: tai): Boolean;
         begin
@@ -430,11 +428,15 @@ uses
         Result:=False;
 
         { A hardware DIV/IDIV produces quotient and remainder together.  The
-          generic lowering historically discarded one projection and repeated
-          the same division for an immediately following complementary use.
-          Reuse is deliberately recognized after register allocation: only an
-          exact uninterrupted register-input sequence is accepted, so no load,
-          aliasing store, call or second operand evaluation is removed. }
+          generic lowering discards one projection and repeats the same
+          division for a following complementary use (I div D ... I mod D).
+          Reuse is recognized after register allocation, on register inputs
+          only: between the two divisions at most a few (or no) plain instructions
+          that write neither RAX, RDX, the numerator nor the divisor (they
+          may read the first result, e.g. save or add the quotient). Then
+          RAX and RDX still hold exactly what the second division would
+          compute, so its setup, extension and division go. No load,
+          aliasing store, call or branch lies between. }
         if not MatchInstruction(p,A_DIV,A_IDIV,[S_L,S_Q]) or
            (taicpu(p).ops<>1) or
            (taicpu(p).oper[0]^.typ<>top_reg) or
@@ -447,47 +449,43 @@ uses
            (taicpu(FirstSetup).oper[0]^.typ<>top_reg) or
            (taicpu(FirstSetup).oper[1]^.typ<>top_reg) or
            (getsupreg(taicpu(FirstSetup).oper[0]^.reg) in [RS_EAX,RS_EDX]) or
-           (getsupreg(taicpu(FirstSetup).oper[1]^.reg)<>RS_EAX) or
-           not GetNextInstruction(p,FirstCopy) or
-           not MatchInstruction(FirstCopy,A_MOV,[taicpu(p).opsize]) or
-           (taicpu(FirstCopy).ops<>2) or
-           (taicpu(FirstCopy).oper[0]^.typ<>top_reg) or
-           not GetNextInstruction(FirstCopy,SecondSetup) or
-           not MatchInstruction(SecondSetup,A_MOV,[taicpu(p).opsize]) or
-           (taicpu(SecondSetup).ops<>2) or
-           not MatchOperand(taicpu(FirstSetup).oper[0]^,
-             taicpu(SecondSetup).oper[0]^) or
-           not MatchOperand(taicpu(FirstSetup).oper[1]^,
-             taicpu(SecondSetup).oper[1]^) or
-           not GetNextInstruction(SecondSetup,SecondExtend) or
+           (getsupreg(taicpu(FirstSetup).oper[1]^.reg)<>RS_EAX) then
+          exit;
+
+        NumeratorReg:=taicpu(FirstSetup).oper[0]^.reg;
+        DivisorReg:=taicpu(p).oper[0]^.reg;
+
+        { the instructions between the divisions, up to the second setup }
+        Between:=p;
+        BetweenCount:=0;
+        repeat
+          if not GetNextInstruction(Between,Between) or
+             (Between.typ<>ait_instruction) then
+            exit;
+          if MatchInstruction(Between,A_MOV,[taicpu(p).opsize]) and
+             (taicpu(Between).ops=2) and
+             MatchOperand(taicpu(FirstSetup).oper[0]^,taicpu(Between).oper[0]^) and
+             MatchOperand(taicpu(FirstSetup).oper[1]^,taicpu(Between).oper[1]^) then
+            break;
+          Inc(BetweenCount);
+          if (BetweenCount>4) or
+             is_calljmp(taicpu(Between).opcode) or
+             RegModifiedByInstruction(NR_RAX,Between) or
+             RegModifiedByInstruction(NR_RDX,Between) or
+             RegModifiedByInstruction(NumeratorReg,Between) or
+             RegModifiedByInstruction(DivisorReg,Between) then
+            exit;
+        until false;
+        SecondSetup:=Between;
+
+        if not GetNextInstruction(SecondSetup,SecondExtend) or
            not MatchExtend(FirstExtend,SecondExtend) or
            not GetNextInstruction(SecondExtend,SecondDiv) or
            not MatchInstruction(SecondDiv,taicpu(p).opcode,
              [taicpu(p).opsize]) or
            (taicpu(SecondDiv).ops<>1) or
            not MatchOperand(taicpu(p).oper[0]^,
-             taicpu(SecondDiv).oper[0]^) or
-           not GetNextInstruction(SecondDiv,SecondCopy) or
-           not MatchInstruction(SecondCopy,A_MOV,[taicpu(p).opsize]) or
-           (taicpu(SecondCopy).ops<>2) or
-           (taicpu(SecondCopy).oper[0]^.typ<>top_reg) then
-          exit;
-
-        NumeratorReg:=taicpu(FirstSetup).oper[0]^.reg;
-        DivisorReg:=taicpu(p).oper[0]^.reg;
-        FirstResultReg:=taicpu(FirstCopy).oper[0]^.reg;
-        if getsupreg(FirstResultReg)=RS_EAX then
-          OtherResultReg:=NR_RDX
-        else if getsupreg(FirstResultReg)=RS_EDX then
-          OtherResultReg:=NR_RAX
-        else
-          exit;
-        setsubreg(OtherResultReg,getsubreg(FirstResultReg));
-
-        if not MatchOperand(taicpu(SecondCopy).oper[0]^,OtherResultReg) or
-           RegModifiedByInstruction(NumeratorReg,FirstCopy) or
-           RegModifiedByInstruction(DivisorReg,FirstCopy) or
-           RegModifiedByInstruction(OtherResultReg,FirstCopy) then
+             taicpu(SecondDiv).oper[0]^) then
           exit;
 
         DebugMsg('DivMod pair reuses quotient/remainder',SecondDiv);
