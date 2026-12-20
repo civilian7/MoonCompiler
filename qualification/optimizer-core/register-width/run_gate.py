@@ -54,14 +54,21 @@ def generate():
             "  Result := Acc + C;",
             "end;",
         ))
-    source.extend(("var Zero: SmallInt;", "begin"))
+    # One routine per input: every Writeln takes its virtual registers from the
+    # routine it stands in, and where System's variables are reached through an
+    # import slot (a toolchain with packages) all 2880 in one body need more
+    # than a routine has.
+    source.append("var Zero: SmallInt;")
     rows = []
-    for data in INPUTS:
+    for number, data in enumerate(INPUTS):
         x, a1, a2 = data
-        source.append(f"  Zero := {x};")
+        source.extend((f"procedure Run{number};", "begin", f"  Zero := {x};"))
         for index, case in enumerate(CASES):
             source.append(f"  Writeln(F{index:03d}(@Zero, {a1}, {a2}));")
             rows.append((index, data, expected(case, data)))
+        source.append("end;")
+    source.append("begin")
+    source.extend(f"  Run{number};" for number in range(len(INPUTS)))
     source.append("end.")
     return "\n".join(source) + "\n", rows
 
