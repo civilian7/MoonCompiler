@@ -3314,11 +3314,22 @@ unit aoptx86;
                     ((taicpu(hp1).opcode=A_ADDSD) or (taicpu(hp1).opcode=A_SUBSD) or
                      (taicpu(hp1).opcode=A_MULSD) or (taicpu(hp1).opcode=A_DIVSD)))
                   ) and
+                  { the operation must work on the copy (write reg2): else, its reg1 = reg2 squaring made
+                    'mulsd reg2,reg1' by the step above, the next 'movapd reg2,reg1' of another value went }
+                  (taicpu(hp1).ops=2) and
+                  MatchOperand(taicpu(hp1).oper[1]^,taicpu(p).oper[1]^.reg) and
                   GetNextInstructionUsingReg(hp1, hp2, taicpu(hp1).oper[1]^.reg) and
                   MatchInstruction(hp2,taicpu(p).opcode,[]) and
                   OpsEqual(taicpu(hp2).oper[1]^, taicpu(p).oper[0]^) and
                   MatchOpType(taicpu(hp2),top_reg,top_reg) and
-                  MatchOperand(taicpu(hp2).oper[0]^,taicpu(p).oper[1]^) then
+                  MatchOperand(taicpu(hp2).oper[0]^,taicpu(p).oper[1]^) and
+                  { on -O3 other instructions may stand between the three: reg must still hold the copied value
+                    where the operation reads reg2 (not written between the copy and the operation), and nothing
+                    between the operation and the copy back may see reg, which now takes the result earlier.
+                    Else 'movapd reg,reg2; subsd x,reg; subsd reg,reg2; movapd reg2,reg' became 'subsd x,reg;
+                    subsd reg,reg': t-(t-b) was 0 }
+                  not RegModifiedBetween(taicpu(p).oper[0]^.reg, p, hp1) and
+                  not RegUsedBetween(taicpu(p).oper[0]^.reg, hp1, hp2) then
                   { change
                              movapX    reg,reg2
                              addsX/subsX/... reg3, reg2
