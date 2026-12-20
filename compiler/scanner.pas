@@ -6398,6 +6398,29 @@ type
       d : cardinal;
       w : word;
 
+    { the 8-bit pattern so far becomes the wide pattern. In a UTF-8 source it holds only ASCII and
+      #-escapes below 256 (a quoted character from $80 switches to wide at once), so each byte is one
+      character, converted as a #-escape is once wide (asciichar2unicode); decoding it as UTF-8 turned
+      #$E9 into U+FFFD when a wide character followed ('u'#$E9#$100), while 'u'#$E9 alone gave U+00E9.
+      Another source code page: its bytes, translated by that code page }
+    procedure switchtowidestring;
+      var
+        i : integer;
+      begin
+        if current_settings.sourcecodepage=CP_UTF8 then
+          begin
+            ascii2unicode(nil,0,current_settings.sourcecodepage,patternw);
+            for i:=1 to len do
+              concatwidestringchar(patternw,asciichar2unicode(cstringpattern[i]));
+          end
+        else if len>0 then
+          ascii2unicode(@cstringpattern[1],len,current_settings.sourcecodepage,patternw)
+        else
+          ascii2unicode(nil,len,current_settings.sourcecodepage,patternw);
+        iswidestring:=true;
+        len:=0;
+      end;
+
     label
       quote_label;
     begin
@@ -6508,14 +6531,7 @@ type
                    if (m>=0) and (m<=$10FFFF) then
                      begin
                        if not iswidestring then
-                        begin
-                          if len>0 then
-                            ascii2unicode(@cstringpattern[1],len,current_settings.sourcecodepage,patternw)
-                          else
-                            ascii2unicode(nil,len,current_settings.sourcecodepage,patternw);
-                          iswidestring:=true;
-                          len:=0;
-                        end;
+                         switchtowidestring;
                        if m<=$FFFF then
                          concatwidestringchar(patternw,tcompilerwidechar(m))
                        else
@@ -6657,14 +6673,7 @@ type
                     widecharquoted:=true;
                     { convert existing string to an utf-8 string }
                     if not iswidestring then
-                      begin
-                        if len>0 then
-                          ascii2unicode(@cstringpattern[1],len,current_settings.sourcecodepage,patternw)
-                        else
-                          ascii2unicode(nil,len,current_settings.sourcecodepage,patternw);
-                        iswidestring:=true;
-                        len:=0;
-                      end;
+                      switchtowidestring;
                     { four chars }
                     if (ord(c) and $f0)=$f0 then
                       begin
