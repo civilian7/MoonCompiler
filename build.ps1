@@ -47,7 +47,51 @@ function Find-Bootstrap {
   If ($found) {
     return $found.Source
   }
+  # No FPC anywhere: the toolchain an earlier build left here can build the
+  # next one, as long as that build kept the host tools (see Find-HostTools).
+  $previous = Join-Path $Root 'toolchain\ide\bin\x86_64-win64\fpc.exe'
+  If ((Test-Path -LiteralPath $previous) -and (Find-HostTools $previous)) {
+    return $previous
+  }
   throw 'FPC 3.2.2 is required once. Pass -Bootstrap or set MOONBOT_BOOTSTRAP_FPC.'
+}
+
+# The GNU make and file utilities a build needs come from the FPC 3.2.2
+# distribution.  Each build stores them in toolchain\hosttools, so that a
+# toolchain can build its successor on a machine that has no FPC.
+$HostToolNames = @('make.exe', 'cp.exe', 'rm.exe', 'mv.exe', 'gecho.exe',
+  'gdate.exe', 'gmkdir.exe', 'ginstall.exe', 'ginstall.exe.manifest',
+  'pwd.exe', 'cmp.exe', 'diff.exe')
+$HostBinutils = @('ar', 'as', 'ld', 'nm', 'objcopy', 'objdump', 'strip', 'windres')
+
+function Find-HostTools([string]$CompilerPath) {
+  $dir = Split-Path -Parent $CompilerPath
+  foreach ($level in 1..3) {
+    $dir = Split-Path -Parent $dir
+    If (-not $dir) {
+      break
+    }
+    $candidate = Join-Path $dir 'hosttools'
+    If (Test-Path -LiteralPath (Join-Path $candidate 'make.exe')) {
+      return $candidate
+    }
+  }
+  return $null
+}
+
+# A folder that looks like the FPC distribution's bin folder, made from a
+# MoonCompiler toolchain: its compiler and binutils (also under the
+# x86_64-win64- names the build asks for) plus the stored host tools.
+function New-SelfHostFolder([string]$CompilerPath, [string]$HostTools, [string]$Target) {
+  $source = Split-Path -Parent $CompilerPath
+  New-Item -ItemType Directory -Force -Path $Target | Out-Null
+  Copy-Item -Path (Join-Path $source '*') -Destination $Target -Force
+  Copy-Item -Path (Join-Path $HostTools '*') -Destination $Target -Force
+  foreach ($tool in $HostBinutils) {
+    Copy-Item -LiteralPath (Join-Path $Target "$tool.exe") `
+      -Destination (Join-Path $Target "x86_64-win64-$tool.exe") -Force
+  }
+  return (Join-Path $Target 'fpc.exe')
 }
 
 function Read-RtlProfile {
@@ -71,6 +115,10 @@ function Find-Make([string]$BootstrapPath) {
   $nextToBootstrap = Join-Path (Split-Path -Parent $BootstrapPath) 'make.exe'
   If (Test-Path -LiteralPath $nextToBootstrap) {
     return $nextToBootstrap
+  }
+  $hostTools = Find-HostTools $BootstrapPath
+  If ($hostTools) {
+    return (Join-Path $hostTools 'make.exe')
   }
   throw 'GNU make.exe was not found. Pass -Make or set MOONBOT_MAKE.'
 }
@@ -131,8 +179,19 @@ function Write-IdeConfig {
 
 function Build-Compiler {
   $bootstrapPath = Find-Bootstrap
+  $selfHost = $null
+  $versionCheck = @()
   If ((& $bootstrapPath -iV).Trim() -ne '3.2.2') {
-    throw 'the bootstrap compiler must be FPC 3.2.2'
+    # Not FPC: accept a MoonCompiler toolchain that kept its host tools.  The
+    # Makefile insists on 3.2.2 as the starting compiler unless told otherwise.
+    $hostTools = Find-HostTools $bootstrapPath
+    If (-not $hostTools) {
+      throw 'the bootstrap compiler must be FPC 3.2.2 or a MoonCompiler toolchain with hosttools'
+    }
+    $selfHost = Join-Path $Root "selfhost.$PID"
+    Remove-Item -LiteralPath $selfHost -Recurse -Force -ErrorAction SilentlyContinue
+    $bootstrapPath = New-SelfHostFolder $bootstrapPath $hostTools $selfHost
+    $versionCheck = @('OVERRIDEVERSIONCHECK=1')
   }
   $makePath = Find-Make $bootstrapPath
   $bootstrapDir = Split-Path -Parent $bootstrapPath
@@ -171,12 +230,12 @@ function Build-Compiler {
     Invoke-Checked $makePath @(
       '-C', $Root, '-j1', 'all', "FPC=$bootstrapPath",
       'OPT=-n -O2 -dMOONCOMPILER_PRODUCT_RUNTIME -dMOONCOMPILER_VANILLA_RUNTIME',
-      'CPU_TARGET=x86_64', 'OS_TARGET=win64')
+      'CPU_TARGET=x86_64', 'OS_TARGET=win64' + $versionCheck)
     Invoke-Checked $makePath @(
       '-C', $Root, 'install', "FPC=$bootstrapPath",
       'OPT=-n -O2 -dMOONCOMPILER_PRODUCT_RUNTIME -dMOONCOMPILER_VANILLA_RUNTIME',
       'CPU_TARGET=x86_64', 'OS_TARGET=win64',
-      "INSTALL_PREFIX=$newToolchain", $makeInstall)
+      "INSTALL_PREFIX=$newToolchain", $makeInstall + $versionCheck)
 
     $fpc = Join-Path $newToolchain 'bin\x86_64-win64\fpc.exe'
     $targetCompiler = Join-Path $newToolchain 'bin\x86_64-win64\ppcx64.exe'
@@ -465,6 +524,15 @@ function Build-Compiler {
       Copy-Item -LiteralPath $source `
         -Destination (Join-Path $ideProfile "bin\x86_64-win64\$tool.exe")
     }
+    $keptHostTools = Join-Path $newToolchain 'hosttools'
+    New-Item -ItemType Directory -Force -Path $keptHostTools | Out-Null
+    foreach ($name in $HostToolNames) {
+      $source = Join-Path $bootstrapDir $name
+      If (-not (Test-Path -LiteralPath $source)) {
+        throw "host tool is missing from bootstrap toolchain: $source"
+      }
+      Copy-Item -LiteralPath $source -Destination (Join-Path $keptHostTools $name)
+    }
     Copy-Item -LiteralPath $fpcmkcfg `
       -Destination (Join-Path $newToolchain 'bin\x86_64-win64\fpcmkcfg.exe')
     Copy-Item -LiteralPath $fpcmkcfg `
@@ -485,6 +553,9 @@ function Build-Compiler {
       -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $ideProfile -Recurse -Force `
       -ErrorAction SilentlyContinue
+    If ($selfHost) {
+      Remove-Item -LiteralPath $selfHost -Recurse -Force -ErrorAction SilentlyContinue
+    }
     If (Test-Path -LiteralPath $Toolchain) {
       Remove-Item -LiteralPath $oldToolchain -Recurse -Force `
         -ErrorAction SilentlyContinue
