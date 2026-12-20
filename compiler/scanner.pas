@@ -7178,8 +7178,11 @@ type
               and (pattern='TSTATIC') then
              idtoken:=_THREADSTATIC;
          { Delphi accepts reserved words as qualified member names, e.g.
-           TParallel.For. Keep idtoken for parser-specific soft keywords. }
-           if (lasttoken=_POINT) and (m_delphi in current_settings.modeswitches) and
+           TParallel.For. Keep idtoken for parser-specific soft keywords.
+           Unleashed too: its own keywords (match, lock, autofree...) are
+           ordinary names in Delphi code, so TRegEx.Match must call }
+           if (lasttoken=_POINT) and
+              (([m_delphi,m_unleashed]*current_settings.modeswitches)<>[]) and
               (token<>_ID) then
              token:=_ID;
          { Fold word-style compound assignments into dedicated tokens. These
