@@ -6124,6 +6124,19 @@ implementation
            calln to a loadn (PFV) }
          if assigned(methodpointer) then
            maybe_load_in_temp(methodpointer);
+         { A virtual call reads self twice: once as the self parameter, once (a copy, gen_vmt_entry_load)
+           for its VMT. A class instance or class reference that is more than a variable (Shapes[I],
+           Owner.Items[I], P^.Obj) would be computed twice: computed once into a temp instead. Only
+           classes: an object's self is its address, and the temp would hold a copy }
+         if assigned(methodpointer) and
+            not assigned(right) and
+            not assigned(overrideprocnamedef) and
+            (po_virtualmethod in procdefinition.procoptions) and
+            not is_objectpascal_helper(tprocdef(procdefinition).struct) and
+            (methodpointer.nodetype<>typen) and
+            (is_class(methodpointer.resultdef) or (methodpointer.resultdef.typ=classrefdef)) and
+            not is_simple_para_load(methodpointer,true) then
+           load_in_temp(methodpointer);
          if assigned(right) and (right.resultdef.typ=procvardef) and
             not tabstractprocdef(right.resultdef).is_addressonly then
            maybe_load_in_temp(right);
