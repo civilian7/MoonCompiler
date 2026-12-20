@@ -85,6 +85,9 @@ interface
         HashSetItem: THashSetItem;
         lab, ref_lab: tasmsymbol;
         struct_lab: tasmsymbol;
+        { named by the unit's own symbols, routines or types, or an ancestor
+          of such a class: see struct_writes_methods }
+        direct: boolean;
       end;
       PDwarfHashSetItem = ^TDwarfHashSetItem;
 
@@ -127,6 +130,8 @@ interface
         function FinishAbbrevSearch: longint;
 
         function def_dwarf_lab(def:tdef) : tasmsymbol;
+        function struct_writes_methods(def: tabstractrecorddef): boolean;
+        procedure mark_ancestors_direct;
         function def_dwarf_ref_lab(def:tdef) : tasmsymbol;
         function def_dwarf_class_struct_lab(def:tobjectdef) : tasmsymbol;
         function get_file_index(afile: tinputfile): Integer;
@@ -141,6 +146,9 @@ interface
         // set if we generated any lineinfo at all. If not, we have to terminate
         // when insertmoduleinfo is called.
         generated_lineinfo: boolean;
+        { the references made now come from the unit's own symbols, routines
+          and types, not from the description of another unit's type }
+        own_context: boolean;
 
         vardatadef: trecorddef;
 
@@ -681,6 +689,7 @@ implementation
           begin
             { Mark as initialised }
             result^.HashSetItem.Data:=self;
+            result^.direct:=false;
             needstructdeflab:=is_implicit_pointer_object_type(def);
             if not(tf_dwarf_only_local_labels in target_info.flags) then
               begin
@@ -733,6 +742,8 @@ implementation
               deftowritelist.Add(def);
             defnumberlist.Add(def);
           end;
+        if own_context then
+          result^.direct:=true;
       end;
 
     function TDebugInfoDwarf.is_fbreg(reg: tregister): boolean;
@@ -769,6 +780,7 @@ implementation
         use_64bit_headers := false;
         { we haven't generated any lineinfo yet }
         generated_lineinfo := false;
+        own_context := true;
 
         dirlist := TFPHashObjectList.Create;
         { add current dir as first item (index=0) }
@@ -1757,6 +1769,81 @@ implementation
       end;
 
 
+    { Where only labels local to the unit are possible (Win64), a unit
+      describes every type it uses itself, and with each class the types of
+      its fields and of the parameters of its methods, and theirs: every unit
+      wrote the method declarations of most classes of the program again, a
+      fifth of the compile time of a unit-rich program and most of its debug
+      information.
+
+      A unit writes the methods of the structured types it declares, and of
+      those of other units which its own symbols, routines and types name
+      (a variable, a field, a parameter of that type) and the ancestors of
+      those classes.  A type it reaches only through the description of
+      another unit's type gets its fields, not its methods.  Nor does a type
+      whose declaring unit wrote the methods and is linked into the same
+      image (the state is stored in the ppu; a unit of a package is not).
+      A consumer that misses the methods in one entry of a type finds them in
+      another entry of the same name. }
+    function struct_declared_in_current_unit(def: tabstractrecorddef): boolean;
+      var
+        st: tsymtable;
+      begin
+        st:=findunitsymtable(def.owner);
+        result:=not assigned(st) or st.iscurrentunit;
+      end;
+
+
+    function struct_methods_written_by_declaring_unit(def: tabstractrecorddef): boolean;
+      var
+        st: tsymtable;
+        hp: tmodule;
+      begin
+        result:=false;
+        if not(ds_dwarf_dbg_info_written in def.defstates) then
+          exit;
+        st:=findunitsymtable(def.owner);
+        if not assigned(st) or st.iscurrentunit then
+          exit;
+        hp:=find_module_from_symtable(st);
+        result:=assigned(hp) and not assigned(hp.package);
+      end;
+
+
+    function TDebugInfoDwarf.struct_writes_methods(def: tabstractrecorddef): boolean;
+      begin
+        result:=true;
+        if not(tf_dwarf_only_local_labels in target_info.flags) then
+          exit;
+        if struct_declared_in_current_unit(def) then
+          begin
+            include(def.defstates,ds_dwarf_dbg_info_written);
+            exit;
+          end;
+        result:=get_def_dwarf_labs(def)^.direct and
+          not struct_methods_written_by_declaring_unit(def);
+      end;
+
+
+    procedure TDebugInfoDwarf.mark_ancestors_direct;
+      var
+        i: longint;
+        def: tdef;
+      begin
+        { the list grows by the ancestors named here }
+        i:=0;
+        while i<defnumberlist.count do
+          begin
+            def:=tdef(defnumberlist[i]);
+            if assigned(def) and (def.typ=objectdef) and
+               assigned(tobjectdef(def).childof) and
+               get_def_dwarf_labs(def)^.direct then
+              get_def_dwarf_labs(tobjectdef(def).childof);
+            inc(i);
+          end;
+      end;
+
+
     procedure TDebugInfoDwarf.appenddef_record_named(list:TAsmList;def:trecorddef;const name: shortstring);
       begin
         if (name<>'') then
@@ -1773,7 +1860,8 @@ implementation
         { don't know whether external record declaration is allow but if it so then
           do the same as we do for other object types - skip procdef info generation
           for external defs (Paul Ishenin) }
-        if not(oo_is_external in def.objectoptions) then
+        if not(oo_is_external in def.objectoptions) and
+           struct_writes_methods(def) then
           write_symtable_procdefs(current_asmdata.asmlists[al_dwarf_info],def.symtable);
         finish_children;
       end;
@@ -3816,6 +3904,19 @@ implementation
             { reset unit type info flag }
             reset_unit_type_info;
 
+            if tf_dwarf_only_local_labels in target_info.flags then
+              begin
+                { the unit's own types first: what they name is named by
+                  the unit, and all of that is known before the first type
+                  of another unit is written (struct_writes_methods) }
+                if assigned(current_module.globalsymtable) then
+                  write_symtable_defs(current_asmdata.asmlists[al_dwarf_info],current_module.globalsymtable);
+                if assigned(current_module.localsymtable) then
+                  write_symtable_defs(current_asmdata.asmlists[al_dwarf_info],current_module.localsymtable);
+                mark_ancestors_direct;
+                own_context:=false;
+              end;
+
             { write used types from the used units }
             write_used_unit_type_info(current_asmdata.asmlists[al_dwarf_info],current_module);
 
@@ -3827,6 +3928,7 @@ implementation
 
             { write defs not written yet }
             write_remaining_defs_to_write(current_asmdata.asmlists[al_dwarf_info]);
+            own_context:=true;
 
           end;
 
@@ -4320,7 +4422,8 @@ implementation
           finish_children;
         { don't write procdefs of externally defined classes, gcc doesn't
           either (info is probably gotten from ObjC runtime)  }
-        if not(oo_is_external in def.objectoptions) then
+        if not(oo_is_external in def.objectoptions) and
+           struct_writes_methods(def) then
           write_symtable_procdefs(current_asmdata.asmlists[al_dwarf_info],def.symtable);
         if not is_objc_class_or_protocol(def) then
           finish_children;
