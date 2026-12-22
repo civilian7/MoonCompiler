@@ -3265,8 +3265,11 @@ implementation
                 addstatement(statements,current_addr);
                 right:=caddrnode.create(cloadnode.create(current_addr.labsym,current_addr.labsym.owner));
 
-                { raise address off by one so we are for sure inside the action area for the raise }
-                if tf_use_psabieh in target_info.flags then
+                { raise address off by one so we are for sure inside the action area for the raise;
+                  on Win64 for the line lookup: it takes a return address, whose line is the row
+                  before it, so the label itself gave the line before the raise }
+                if (tf_use_psabieh in target_info.flags) or
+                   (target_info.system=system_x86_64_win64) then
                   right:=caddnode.create_internal(addn,right,cordconstnode.create(1,sizesinttype,false));
               end;
 
