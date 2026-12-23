@@ -1,0 +1,11 @@
+package PoolPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  PoolUnit;
+
+end.

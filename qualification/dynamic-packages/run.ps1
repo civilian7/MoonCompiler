@@ -302,6 +302,18 @@ try {
   Build-Ok $Stage 'FormPkg.dpk' @('-WB150000000', '-FaFormReg', 'FormPkg.dpk')
   Build-Ok $Stage 'host19.pas' @('-FPrtlpkg', 'host19.pas')
   Test-Host $Stage 'host19.exe' 0 @('host19 ok') | Out-Null
+
+  # Stage 10: an inline property getter whose body automatic inlining took through routines of the
+  # implementation: what the innermost calls is exported, so another package reads the property. And a
+  # thread variable of a package with debug information ({$D+}): its location goes through the import table.
+  $Stage = New-Stage 'stage10'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('PoolPkg', '130000000', 'PoolUnit'),
+    @('ReadPkg', '140000000', 'ReadUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host20.pas' $Packages
+  Test-Host $Stage 'host20.exe' 0 @('40 1', 'host20 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }

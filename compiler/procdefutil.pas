@@ -1449,6 +1449,11 @@ implementation
       include(invokedef.procoptions,po_virtualmethod);
       exclude(invokedef.procoptions,po_staticmethod);
       exclude(invokedef.procoptions,po_classmethod);
+      { what the method is in its own class says nothing about Invoke, a new
+        method of the interface: it has no ancestor's method to override
+        (parser_e_nothing_to_be_overridden) }
+      invokedef.procoptions:=invokedef.procoptions-[po_overridingmethod,
+        po_abstractmethod,po_finalmethod,po_reintroduce,po_msgint,po_msgstr];
       invokedef.forwarddef:=false;
 
       symtablestack:=oldsymtablestack;

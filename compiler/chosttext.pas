@@ -67,6 +67,10 @@ begin
       CodePage:=CP_UTF8;
     end;
   SetCodePage(Bytes,CodePage,false);
+  { UTF-8, as the compiler keeps file names: a name put into the line for a
+    macro ($FPCBINDIR, the environment) is joined byte by byte, and a line left
+    in the host's code page made a wrong name of a folder outside ASCII. }
+  SetCodePage(Bytes,CP_UTF8,true);
   Line:=Bytes;
 {$else}
   ReadLn(F,Line);

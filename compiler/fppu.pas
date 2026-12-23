@@ -502,7 +502,8 @@ var
         search_unit_files:=found;
       end;
 
-    { a pinned unit's source as it is: its full name, size and CRC-32. Kept beside the unit's ppu (.pin), with the
+    { a pinned unit's source as it is: its name, size and CRC-32 (not its folder: a toolchain and the units
+      compiled with it stay valid when they are installed somewhere else). Kept beside the unit's ppu (.pin), with the
       ppu's checksum, when it is compiled; the ppu is used again only while the pinned file is still this one and
       the ppu the one made from it - a ppu of the name made from another source (the same name, size and time are
       possible) is not }
@@ -536,7 +537,7 @@ var
             end;
         until got<=0;
         close(f);
-        result:=ExpandFileName(fn)+'|'+tostr(size)+'|'+hexstr(crc,8);
+        result:=ExtractFileName(fn)+'|'+tostr(size)+'|'+hexstr(crc,8);
       end;
 
 

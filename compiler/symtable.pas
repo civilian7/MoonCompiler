@@ -3977,8 +3977,15 @@ implementation
                modules as well: the system unit's InlinedInitialize, inlined
                into the compilerproc fpc_Initialize, put InitializeRecord and
                the RTTIFlattenInitialize table into every consumer, and a
-               package did not export them. }
-             if (procowner.symtabletype=globalsymtable) or
+               package did not export them. The same holds for a routine of
+               the implementation without the directive: whether it is inlined
+               automatically is decided after its body is parsed, so its
+               references are collected as well. They count only when the
+               routine gets inline information (CreateInlineInfo). Without
+               this Rtti's TRttiPool.GetType(PTypeInfo), inlined into an
+               inline property getter, left every package that reads the
+               property importing the overload it calls, not exported. }
+             if (procowner.symtabletype in [globalsymtable,staticsymtable]) or
                 (po_inline in current_procinfo.procdef.procoptions) then
                begin
                  if sym.typ=procsym then

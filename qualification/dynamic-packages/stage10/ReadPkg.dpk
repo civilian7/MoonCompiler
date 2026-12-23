@@ -1,0 +1,12 @@
+package ReadPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg,
+  PoolPkg;
+
+contains
+  ReadUnit;
+
+end.

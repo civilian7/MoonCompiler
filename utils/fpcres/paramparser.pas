@@ -158,6 +158,37 @@ begin
   dec(i);
 end;
 
+{$ifdef windows}
+var
+  AnsiCodePage : TSystemCodePage;
+
+function IsUtf8(const s : ansistring) : boolean;
+var
+  i,len : SizeInt;
+begin
+  i:=1;
+  while i<=length(s) do
+    begin
+      len:=Utf8CodePointLen(@s[i],length(s)-i+1,false);
+      if len<=0 then
+        exit(false);
+      inc(i,len);
+    end;
+  result:=true;
+end;
+
+function InCodePage(const s : ansistring; cp : TSystemCodePage) : ansistring;
+var
+  bytes : rawbytestring;
+begin
+  bytes:=s;
+  UniqueString(bytes);
+  SetCodePage(bytes,cp,false);
+  SetCodePage(bytes,CP_UTF8,true);
+  result:=bytes;
+end;
+{$endif windows}
+
 constructor TConfFileParser.Create(aFileName: string; aParList: TStringList; aInsPos : integer);
 begin
   fInsPos:=aInsPos+1;
@@ -165,6 +196,12 @@ begin
   fParList:=aParList;
   try
     fConfFile.LoadFromFile(aFileName);
+{$ifdef windows}
+    { a response file is UTF-8 (the compiler's list of resource files); one
+      written by hand in the machine's code page is still read as that }
+    if not IsUtf8(fConfFile.Text) then
+      fConfFile.Text:=InCodePage(fConfFile.Text,AnsiCodePage);
+{$endif windows}
   except
     raise ECannotReadConfFile.Create(aFileName);
   end;
@@ -455,4 +492,14 @@ begin
   inherited;
 end;
 
+{$ifdef windows}
+initialization
+  { File names are kept in UTF-8, as the compiler keeps them: in the machine's
+    code page a folder named in another script cannot be reached at all. The
+    default of an RC file without a code_page pragma (DefaultFileSystemCodePage)
+    stays the machine's. }
+  AnsiCodePage:=DefaultSystemCodePage;
+  SetMultiByteConversionCodePage(CP_UTF8);
+  SetMultiByteRTLFileSystemCodePage(CP_UTF8);
+{$endif windows}
 end.

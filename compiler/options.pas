@@ -1877,6 +1877,18 @@ procedure TOption.Interpret_file(const filename: TPathStr);
     Delete(fn,1,i);
   end;
 
+var
+  ConfigFile: TPathStr;
+
+  { $THISCFGDIR: the folder of the file being read, without a separator at its
+    end. A configuration that names what lies beside it stays right when the
+    whole folder is moved or installed somewhere else. }
+  procedure ReplaceThisCfgDir(var opt:TCmdStr);
+  begin
+    if pos('$THISCFGDIR',upper(opt))>0 then
+      Replace(opt,'$THISCFGDIR',ExcludeTrailingPathDelimiter(ExtractFilePath(ExpandFileName(ConfigFile))));
+  end;
+
 const
   maxlevel = 15;
 var
@@ -1888,7 +1900,6 @@ var
   level : longint;
   option_read : boolean;
   oldfilemode : byte;
-  ConfigFile: TPathStr;
   ConfigCodePage: TSystemCodePage;
 begin
 { avoid infinite loop }
@@ -2028,6 +2039,7 @@ begin
                if (s='INCLUDE') then
                 begin
                   Delete(opts,1,1);
+                  ReplaceThisCfgDir(opts);
                   DefaultReplacements(opts);
                   Interpret_file(opts);
                   Option_read:=true;
@@ -2047,7 +2059,10 @@ begin
            if (opts[1]='-') or (opts[1]='@') then
             begin
               if (not skip[level]) then
-                interpret_option(opts,false);
+                begin
+                  ReplaceThisCfgDir(opts);
+                  interpret_option(opts,false);
+                end;
               Option_read:=true;
             end
            else

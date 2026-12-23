@@ -196,6 +196,24 @@ def main():
     case('inline-data', 'TEST RCDATA BEGIN "a\\\\b\\nc\\td", 123 END', {},
          {(10, 'TEST', 0): text.encode('ascii') + struct.pack('<H', 123)})
 
+    # A response file in UTF-8 (the compiler's list of resource files), in and naming a folder whose
+    # letters no single code page has together: the names are kept as UTF-8 throughout.
+    if os.name == 'nt':
+        work = root / 'response файл 한글'
+        work.mkdir()
+        (work / 'payload.bin').write_bytes(payload)
+        (work / 'input.rc').write_text('#pragma code_page(65001)\nLANGUAGE 0, 0\nTEST RCDATA "payload.bin"\n',
+                                       encoding='utf-8')
+        (work / 'files.reslst').write_text(f'"{work / "input.rc"}"\n', encoding='utf-8')
+        try:
+            code, text = run([fpcres, '-of', 'res', '-o', work / 'output.res', '@' + str(work / 'files.reslst')], root,
+                             work / 'compile.log')
+            assert code == 0, (code, text)
+            assert read_res(work / 'output.res') == expected, 'resource content differs'
+            rows.append(dict(case='response-file-unicode', passed=True))
+        except (AssertionError, OSError, ValueError, struct.error, subprocess.TimeoutExpired) as exc:
+            rows.append(dict(case='response-file-unicode', passed=False, error=str(exc)))
+
     compiler = [args.compiler.resolve()]
     if args.config:
         compiler += ['-n', '@' + str(args.config.resolve())]

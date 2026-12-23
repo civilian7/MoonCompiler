@@ -2593,7 +2593,7 @@ implementation
                 sym:=tabstractvarsym(symlist^.sym);
                 currdef:=tabstractvarsym(sym).vardef;
                 if ((sym.typ=paravarsym) and
-                    paramanager.push_addr_param(tparavarsym(sym).varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption)) then
+                    paramanager.push_addr_param_for_proc(tparavarsym(sym).varspez,sym.vardef,tprocdef(sym.owner.defowner))) then
                   indirection:=true;
               end;
             sl_subscript:
@@ -2694,6 +2694,7 @@ implementation
         tvlist : TAsmList;
         blocksize,size_of_int : longint;
         tlsbasereg,tlsslotoff,mtlen,tvsize : longint;
+        tlsindirect : boolean;
         tag : tdwarf_tag;
         has_high_reg : boolean;
         dreg,dreghigh : shortint;
@@ -2739,7 +2740,7 @@ implementation
                 has_high_reg:=false;
               if (sym.localloc.loc in [LOC_REGISTER,LOC_CREGISTER]) and
                  (sym.typ=paravarsym) and
-                  paramanager.push_addr_param(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption) and
+                  paramanager.push_addr_param_for_proc(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner)) and
                   not(vo_has_local_copy in sym.varoptions) and
                   not is_open_string(sym.vardef) and (dreg>=0) then
                 begin
@@ -2847,13 +2848,33 @@ implementation
                                 tlsbasereg:=58;
                                 tlsslotoff:=$0e10;
                               end;
+                            { both symbols belong to the system unit. Refer to them as
+                              the code does (ncgld, nx86ld): when that unit is in a
+                              package only the import entry can be linked, which holds
+                              the address and takes one more DW_OP_deref. A direct
+                              reference failed with "Undefined symbol" for every
+                              package with a threadvar and debug information }
+                            tlsindirect:=(tf_supports_packages in target_info.flags) and
+                                         (target_info.system in systems_indirect_var_imports) and
+                                         (cs_imported_data in current_settings.localswitches) and
+                                         (current_module.globalsymtable<>systemunit) and
+                                         (current_module.localsymtable<>systemunit);
+                            if tlsindirect then
+                              begin
+                                { a unit may declare a threadvar without using one }
+                                current_module.add_extern_asmsym('FPC_THREADVAR_RELOCATE',AB_EXTERNAL,AT_DATA);
+                                current_module.add_extern_asmsym('_FPC_TlsKey',AB_EXTERNAL,AT_DATA);
+                              end;
                             mtlen:=1+Lengthuleb128(tlsbasereg)+LengthSleb128(tlsslotoff)+
-                                   2*(1+sizeof(puint))+11;
+                                   2*(1+sizeof(puint))+11+ord(tlsindirect);
                             if offset<>0 then
                               inc(mtlen,1+Lengthuleb128(offset));
                             tvlist:=TAsmList.create;
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_addr)));
-                            tvlist.concat(tai_const.Create_type_name(aitconst_ptr_unaligned,'FPC_THREADVAR_RELOCATE',0));
+                            tvlist.concat(tai_const.Create_type_sym(aitconst_ptr_unaligned,
+                              current_asmdata.RefAsmSymbol('FPC_THREADVAR_RELOCATE',AT_DATA,tlsindirect)));
+                            if tlsindirect then
+                              tvlist.concat(tai_const.create_8bit(ord(DW_OP_deref)));
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_deref)));
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_bra)));
                             tvlist.concat(tai_const.create_16bit(sizeof(puint)+4));
@@ -2866,7 +2887,10 @@ implementation
                             tvlist.concat(tai_const.create_uleb128bit(tlsbasereg));
                             tvlist.concat(tai_const.create_sleb128bit(tlsslotoff));
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_addr)));
-                            tvlist.concat(tai_const.Create_type_name(aitconst_ptr_unaligned,'_FPC_TlsKey',0));
+                            tvlist.concat(tai_const.Create_type_sym(aitconst_ptr_unaligned,
+                              current_asmdata.RefAsmSymbol('_FPC_TlsKey',AT_DATA,tlsindirect)));
+                            if tlsindirect then
+                              tvlist.concat(tai_const.create_8bit(ord(DW_OP_deref)));
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_deref)));
                             tvlist.concat(tai_const.create_8bit(ord(DW_OP_deref_size)));
                             tvlist.concat(tai_const.create_8bit(4));
@@ -2885,7 +2909,7 @@ implementation
                                 tvlist.concat(tai_const.create_8bit(ord(DW_OP_plus_uconst)));
                                 tvlist.concat(tai_const.create_uleb128bit(offset));
                               end;
-                            tvsize:=2*(1+sizeof(puint))+7+mtlen;
+                            tvsize:=2*(1+sizeof(puint))+7+ord(tlsindirect)+mtlen;
                           end
                         else
                           begin
@@ -2960,7 +2984,7 @@ implementation
                           in the DW_AT_location block.
                         }
                         if (sym.typ=paravarsym) and
-                            paramanager.push_addr_param(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption) and
+                            paramanager.push_addr_param_for_proc(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner)) and
                             not(vo_has_local_copy in sym.varoptions) and
                             not is_open_string(sym.vardef) then
                           begin
@@ -3021,7 +3045,7 @@ implementation
             ])
 {$ifdef gdb_supports_DW_AT_variable_parameter}
         else if (sym.typ=paravarsym) and
-            paramanager.push_addr_param(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption) and
+            paramanager.push_addr_param_for_proc(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner)) and
             not(vo_has_local_copy in sym.varoptions) and
             not is_open_string(sym.vardef) then
           append_entry(tag,false,[

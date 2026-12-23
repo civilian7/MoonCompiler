@@ -1518,7 +1518,7 @@ implementation
           begin
             st:=def_stab_number(sym.vardef);
 
-            if paramanager.push_addr_param(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner).proccalloption) and
+            if paramanager.push_addr_param_for_proc(sym.varspez,sym.vardef,tprocdef(sym.owner.defowner)) and
                not(vo_has_local_copy in sym.varoptions) and
                not is_open_string(sym.vardef) then
               c:='v' { should be 'i' but 'i' doesn't work }

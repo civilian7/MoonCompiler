@@ -1222,6 +1222,19 @@ end;
 
 procedure internal_initializeunits; external name 'FPC_INITIALIZEUNITS';
 
+
+{ the table of the units the program (or library) itself initializes. A package
+  loader compares it with a package's own table: a package the program links is
+  initialized by the program, but only the units the program uses }
+function fpc_ProgramInitFinalTable: Pointer;[public,alias:'FPC_PROGRAMINITFINALTABLE'];
+begin
+{$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+  result:=EntryInformation.InitFinalTable;
+{$else FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+  result:=@InitFinalTable;
+{$endif FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+end;
+
 procedure fpc_LibInitializeUnits;[public,alias:'FPC_LIBINITIALIZEUNITS'];compilerproc;
 begin
 {$ifdef FPC_HAS_FEATURE_DYNLIBS}
