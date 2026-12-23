@@ -2317,6 +2317,8 @@ implementation
           { set procinfo and current_procinfo.procdef }
           pi:=tcgprocinfo(cprocinfo.create(nil));
           pi.procdef:=pd;
+          pi.entryswitches:=current_settings.localswitches;
+          pi.exitswitches:=current_settings.localswitches;
           { we always do a call, namely to the constructor }
           include(pi.flags,pi_do_call);
           insert_funcret_local(pd);

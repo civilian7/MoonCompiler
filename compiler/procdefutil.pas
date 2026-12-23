@@ -284,6 +284,8 @@ implementation
         current_module.async_thunks:=tfpobjectlist.create(true);
       mpi:=tcgprocinfo(cprocinfo.create(nil));
       mpi.procdef:=pd;
+      mpi.entryswitches:=current_settings.localswitches;
+      mpi.exitswitches:=current_settings.localswitches;
       mpi.code:=body;
       current_module.async_thunks.add(mpi);
     end;
@@ -2176,6 +2178,19 @@ implementation
       { set procinfo and current_procinfo.procdef }
       pi:=tcgprocinfo(cprocinfo.create(nil));
       pi.procdef:=pd;
+      { the Invoke's initialization and finalization are generated with these:
+        without cs_imported_data the init table of a result record of another
+        package is not reached through its import }
+      if assigned(pinested) then
+        begin
+          pi.entryswitches:=pinested.entryswitches;
+          pi.exitswitches:=pinested.exitswitches;
+        end
+      else
+        begin
+          pi.entryswitches:=current_settings.localswitches;
+          pi.exitswitches:=current_settings.localswitches;
+        end;
       if not assigned(pinested) then
         begin
           insert_funcret_para(pd);

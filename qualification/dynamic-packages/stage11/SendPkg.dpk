@@ -1,0 +1,12 @@
+package SendPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg,
+  AnswerPkg;
+
+contains
+  SendUnit;
+
+end.

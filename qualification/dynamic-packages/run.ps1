@@ -314,6 +314,17 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host20.pas' $Packages
   Test-Host $Stage 'host20.exe' 0 @('40 1', 'host20 ok') | Out-Null
+
+  # Stage 11: a method given as a method reference, whose result is a managed record of another package: the
+  # Invoke made for it reaches the record's init table through the import.
+  $Stage = New-Stage 'stage11'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('AnswerPkg', '130000000', 'AnswerUnit'),
+    @('SendPkg', '140000000', 'SendUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host21.pas' $Packages
+  Test-Host $Stage 'host21.exe' 0 @('sent 7', 'host21 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }
