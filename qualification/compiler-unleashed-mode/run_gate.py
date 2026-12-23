@@ -11,7 +11,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 
 # id, program source, extra compiler options, expected output lines[,
-# texts the compile log must contain (warnings, hints)]
+# texts the compile log must contain (warnings, hints)]; expected None: the
+# compiler must refuse it with those texts
 CASES = [
     # A unit with its own $MODE must not change the mode markers of the
     # modules compiled after it.
@@ -118,6 +119,13 @@ CASES = [
     # Delphi's [..] typed dynamic-array constant (FPC's (..) still works).
     ('dynarray-const-brackets', 'dynarray_const_brackets.pas', [],
      ['3 WHERE 2 0']),
+    # An inline constant of a managed type with a run-time value: its implicit
+    # initialization and finalization are no assignments to it (4032).
+    ('inline-const-managed', 'inline_const_managed.pas', [],
+     ['aa aa 2 5 0 bbbb cc TRUE', 'aa aa 2 7 0 bbbb cc TRUE', 'dd 2']),
+    # ... and an assignment to one is still refused.
+    ('inline-const-managed-assign', 'inline_const_managed.pas', ['-dASSIGN'],
+     None, ["Can't assign values to const variable"]),
     # Delphi's enum and set packing (and System.UITypes' one-byte TFontStyles).
     ('delphi-packing', 'delphi_packing.pas', [],
      ['1 1 1 3 2']),
@@ -187,6 +195,13 @@ def main():
                                   creationflags=flags)
         log = (compiled.stdout + compiled.stderr).decode(errors='replace')
         (work / 'compile.log').write_text(log, encoding='utf-8')
+        if expected is None:
+            missing = [text for text in must_log if text not in log]
+            if compiled.returncode == 0 or missing:
+                failures.append(f'{case_id}: compiled, or its log lacks {missing} (see {work / "compile.log"})')
+            else:
+                print(f'PASS {case_id}')
+            continue
         if compiled.returncode != 0:
             failures.append(f'{case_id}: does not compile (see {work / "compile.log"})')
             continue

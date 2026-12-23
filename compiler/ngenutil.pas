@@ -498,6 +498,9 @@ implementation
          ) then
         begin
           hp:=cloadnode.create(tsym(p),tsym(p).owner);
+          { an inline constant with a run-time value }
+          if vo_is_const in tabstractvarsym(p).varoptions then
+            include(tloadnode(hp).loadnodeflags,loadnf_isinternal_ignoreconst);
           { ensure that a function reference is not converted to a call }
           include(hp.flags,nf_load_procvar);
           addstatement(tstatementnode(arg^),shared_lifetime_guard(shared_static_owner(tsym(p)),initialize_data_node(hp,false)));
@@ -577,7 +580,9 @@ implementation
     begin
       include(current_procinfo.flags,pi_needs_implicit_finally);
       hp:=cloadnode.create(sym,sym.owner);
-      if (sym.typ=staticvarsym) and (vo_force_finalize in tstaticvarsym(sym).varoptions) then
+      if ((sym.typ=staticvarsym) and (vo_force_finalize in tstaticvarsym(sym).varoptions)) or
+         { an inline constant with a run-time value }
+         (vo_is_const in tabstractvarsym(sym).varoptions) then
         include(tloadnode(hp).loadnodeflags,loadnf_isinternal_ignoreconst);
       { ensure that a function reference interface is not converted to a call }
       include(hp.flags,nf_load_procvar);
