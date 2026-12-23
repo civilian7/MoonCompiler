@@ -1942,6 +1942,67 @@ implementation
     end;
 
 
+  { whether a symbol is declared in pd or in a routine nested in it }
+  function declared_inside(sym:tsym;pd:tprocdef):boolean;
+    var
+      def : tdefentry;
+    begin
+      result:=false;
+      def:=sym.owner.defowner;
+      while assigned(def) and (def.typ=procdef) do
+        begin
+          if def=pd then
+            exit(true);
+          if tprocdef(def).owner.symtabletype<>localsymtable then
+            exit;
+          def:=tprocdef(def).owner.defowner;
+        end;
+    end;
+
+
+  { The routines nested in an anonymous function reach what is outside of it
+    through its capturer as well: the anonymous function captures what they
+    use. outerself is the Self of the surrounding method; the dummy Self of
+    the anonymous function that they refer to denotes it. }
+  procedure capture_syms_of_nested(pi:tprocinfo;pd:tprocdef;outerself:tsym);
+    var
+      nested : tprocinfo;
+      info : pcapturedsyminfo;
+      mapping : tsym_mapping;
+      i : longint;
+    begin
+      nested:=pi.get_first_nestedproc;
+      while assigned(nested) do
+        begin
+          { what a converted anonymous function captures was added to its owner }
+          if not nested.procdef.was_anonymous then
+            begin
+              if assigned(nested.procdef.capturedsyms) then
+                for i:=0 to nested.procdef.capturedsyms.count-1 do
+                  begin
+                    info:=pcapturedsyminfo(nested.procdef.capturedsyms[i]);
+                    if (info^.sym.typ=paravarsym) and
+                        (vo_is_self in tparavarsym(info^.sym).varoptions) and
+                        assigned(outerself) and
+                        (info^.sym<>outerself) then
+                      begin
+                        mapping.oldsym:=info^.sym;
+                        mapping.newsym:=outerself;
+                        if assigned(tcgprocinfo(nested).code) then
+                          foreachnodestatic(pm_preprocess,tcgprocinfo(nested).code,@replace_self_sym,@mapping);
+                        info^.sym:=outerself;
+                        info^.def:=tabstractvarsym(outerself).vardef;
+                      end;
+                    if not declared_inside(info^.sym,pd) then
+                      pd.add_captured_sym(info^.sym,info^.def,info^.fileinfo);
+                  end;
+              capture_syms_of_nested(nested,pd,outerself);
+            end;
+          nested:=tprocinfo(nested.next);
+        end;
+    end;
+
+
   function find_outermost_loaded_sym(var n:tnode;arg:pointer):foreachnoderesult;
     var
       sym : ^tsym absolute arg;
@@ -1969,6 +2030,40 @@ implementation
         exit;
       pd^:=tprocdef(n.resultdef);
       result:=fen_norecurse_true;
+    end;
+
+
+  type
+    tprocdef_mapping = record
+      oldpd,
+      newpd : tprocdef;
+    end;
+    pprocdef_mapping = ^tprocdef_mapping;
+
+  function replace_parentfp(var n:tnode;arg:pointer):foreachnoderesult;
+    var
+      mapping : pprocdef_mapping absolute arg;
+    begin
+      result:=fen_false;
+      if (n.nodetype=loadparentfpn) and (tloadparentfpnode(n).parentpd=mapping^.oldpd) then
+        tloadparentfpnode(n).parentpd:=mapping^.newpd;
+    end;
+
+
+  { code moved to another routine, and what is nested in it: the frame of the
+    old one is that of the new one }
+  procedure move_parentfp(pi:tprocinfo;mapping:pprocdef_mapping);
+    var
+      nested : tprocinfo;
+    begin
+      if assigned(tcgprocinfo(pi).code) then
+        foreachnodestatic(pm_postprocess,tcgprocinfo(pi).code,@replace_parentfp,mapping);
+      nested:=pi.get_first_nestedproc;
+      while assigned(nested) do
+        begin
+          move_parentfp(nested,mapping);
+          nested:=tprocinfo(nested.next);
+        end;
     end;
 
 
@@ -2060,6 +2155,7 @@ implementation
       suffix : string;
       snapshot : boolean;
       fieldsym : tfieldvarsym;
+      frames : tprocdef_mapping;
     begin
       if not (n.resultdef.typ in [procdef,procvardef]) then
         internalerror(2022022101);
@@ -2095,6 +2191,13 @@ implementation
               if not assigned(pd) then
                 internalerror(2022041802);
             end;
+          { what the routines nested in it use is captured for them as well }
+          if not (df_generic in owner.procdef.defoptions) then
+            begin
+              pinested:=find_nested_procinfo(pd);
+              if assigned(pinested) then
+                capture_syms_of_nested(pinested,pd,nil);
+            end;
           { check whether all captured symbols can indeed be captured }
           capturesyms:=pd.capturedsyms;
           if assigned(capturesyms) then
@@ -2106,7 +2209,6 @@ implementation
               end;
           if not (df_generic in owner.procdef.defoptions) then
             begin
-              pinested:=find_nested_procinfo(pd);
               if not assigned(pinested) then
                 internalerror(2022041803);
               oldpd:=pd;
@@ -2254,6 +2356,16 @@ implementation
             method (including the captured symbols) and have the original nested
             function simply call that function-turned-method }
           pi.code:=pinested.code;
+          pi.take_nestedprocs(pinested);
+          frames.oldpd:=pinested.procdef;
+          frames.newpd:=pd;
+          move_parentfp(pi,@frames);
+          { its capturer is a local, which went with the locals }
+          if pinested.procdef.has_capturer and (owner<>pinested) then
+            begin
+              pd.has_capturer:=true;
+              pinested.procdef.has_capturer:=false;
+            end;
           pinested.code:=internalstatements(stmt);
         end
       else
@@ -2451,6 +2563,11 @@ implementation
           if assigned(fpsym) then
             pd.parast.deletesym(fpsym);
           outerself:=nil;
+          pi:=owner.get_first_nestedproc;
+          while assigned(pi) and (pi.procdef<>pd) do
+            pi:=tprocinfo(pi.next);
+          if assigned(pi) then
+            capture_syms_of_nested(pi,pd,tsym(owner.get_normal_proc.procdef.parast.find('self')));
           { complain about all symbols that can't be captured and add the symbols
             to this procdefs capturedsyms if it isn't a top level function }
           if assigned(pd.capturedsyms) and (pd.capturedsyms.count>0) then
@@ -2845,6 +2962,46 @@ implementation
     end;
 
 
+  { The anonymous function around a nested routine, when the capturer belongs
+    to a routine outside of that function: the frames of those are gone when it
+    runs, they are reached through its Self. nil when the capturer is a local
+    of a routine whose frame the nested one can reach. }
+  function anonymous_proc_between(pd:tprocdef;capturer:tobjectdef):tprocdef;
+    begin
+      result:=pd;
+      repeat
+        if result.localst=capturer.typesym.owner then
+          exit(nil);
+        if result.was_anonymous then
+          exit;
+        if result.owner.symtabletype<>localsymtable then
+          exit(nil);
+        result:=tprocdef(result.owner.defowner);
+      until result.typ<>procdef;
+      result:=nil;
+    end;
+
+
+  { the method the nested routine procsym was made, if pd is nested in it }
+  function method_of_nested_proc(pd:tprocdef;procsym:tsym):tprocdef;
+    begin
+      result:=pd;
+      while result.typ=procdef do
+        begin
+          if result.was_anonymous then
+            begin
+              if assigned(result.copied_from) and (result.copied_from.procsym=procsym) then
+                exit;
+              break;
+            end;
+          if result.owner.symtabletype<>localsymtable then
+            break;
+          result:=tprocdef(result.owner.defowner);
+        end;
+      result:=nil;
+    end;
+
+
   procedure convert_captured_syms(pd:tprocdef;tree:tnode);
 
     function self_tree_for_sym(selfsym:tsym;fieldsym:tsym):tnode;
@@ -2867,6 +3024,7 @@ implementation
     var
       i, blk_i: longint;
       capturer : tobjectdef;
+      anonpd : tprocdef;
       tocapture,
       capturedsyms : tfplist;
       convertarg : tconvert_arg;
@@ -2940,8 +3098,26 @@ implementation
           for i:=0 to pd.capturedsyms.count-1 do
             begin
               sym:=tsym(pcapturedsyminfo(pd.capturedsyms[i])^.sym);
+              if (sym.typ=procsym) then
+                begin
+                  { a nested routine made a method of the capturer, called by
+                    a routine nested in it }
+                  anonpd:=method_of_nested_proc(pd,sym);
+                  if assigned(anonpd) then
+                    begin
+                      new(mapping);
+                      mapping^.oldsym:=sym;
+                      mapping^.newsym:=anonpd.procsym;
+                      mapping^.olddef:=pcapturedsyminfo(pd.capturedsyms[i])^.def;
+                      selfsym:=tsym(anonpd.parast.find('self'));
+                      if not assigned(selfsym) then
+                        internalerror(2026122402);
+                      mapping^.selfnode:=cloadnode.create(selfsym,selfsym.owner);
+                      convertarg.mappings.add(mapping);
+                    end;
+                  continue;
+                end;
               if not can_be_captured(sym,pd) or
-                  (sym.typ=procsym) or
                   not assigned(tabstractnormalvarsym(sym).capture_sym) then
                 continue;
               {$ifdef DEBUG_CAPTURER}writeln('Replacing symbol ',sym.Name);{$endif}
@@ -2954,7 +3130,11 @@ implementation
                 internalerror(2022012701);
               if not (capturer.typesym.owner.symtabletype in [localsymtable,staticsymtable]) then
                 internalerror(2022012702);
-              selfsym:=tsym(capturer.typesym.owner.find(capturer_sym_name_for_def(capturer)));
+              anonpd:=anonymous_proc_between(pd,capturer);
+              if assigned(anonpd) then
+                selfsym:=tsym(anonpd.parast.find('self'))
+              else
+                selfsym:=tsym(capturer.typesym.owner.find(capturer_sym_name_for_def(capturer)));
               if not assigned(selfsym) then
                 internalerror(2022012703);
               mapping^.selfnode:=self_tree_for_sym(selfsym,mapping^.newsym);

@@ -204,6 +204,8 @@ unit procinfo;
           function has_nestedprocs: boolean;
           function get_normal_proc: tprocinfo;
           procedure addnestedproc(child: tprocinfo);
+          { the routines nested in another one become nested in this one }
+          procedure take_nestedprocs(from: tprocinfo);
           function find_nestedproc_by_pd(pd:tprocdef):tprocinfo;
 
           procedure add_local_ref_sym(sym:tsym);
@@ -329,6 +331,25 @@ implementation
         if nestedprocs=nil then
           nestedprocs:=TLinkedList.Create;
         nestedprocs.insert(child);
+      end;
+
+    procedure tprocinfo.take_nestedprocs(from: tprocinfo);
+      var
+        child : tprocinfo;
+      begin
+        if not from.has_nestedprocs then
+          exit;
+        if has_nestedprocs then
+          internalerror(2026122401);
+        nestedprocs.free;
+        nestedprocs:=from.nestedprocs;
+        from.nestedprocs:=nil;
+        child:=get_first_nestedproc;
+        while assigned(child) do
+          begin
+            child.parent:=self;
+            child:=tprocinfo(child.next);
+          end;
       end;
 
     function tprocinfo.find_nestedproc_by_pd(pd:tprocdef):tprocinfo;

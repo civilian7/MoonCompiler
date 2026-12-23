@@ -126,6 +126,10 @@ CASES = [
     # ... and an assignment to one is still refused.
     ('inline-const-managed-assign', 'inline_const_managed.pas', ['-dASSIGN'],
      None, ["Can't assign values to const variable"]),
+    # Routines nested in an anonymous function reach what it captures (they read
+    # the frame of the routine around it, which is gone).
+    ('nested-in-anonymous', 'nested_in_anonymous.pas', [],
+     ['5 15 2', '2103 2 tx!', '3104 1 tx!', '28', '11201121', '63', '66', '102', '514', '7']),
     # Delphi's enum and set packing (and System.UITypes' one-byte TFontStyles).
     ('delphi-packing', 'delphi_packing.pas', [],
      ['1 1 1 3 2']),
