@@ -83,14 +83,15 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
 *****************************************************************************}
 
     type
-      { If IsLibrary, prepended to threadvar blocks allocated with HeapAlloc to forcefully free them in DLL_PROCESS_DETACH (SysFiniMultithreading). }
+      { Prepended to every threadvar block: to free them all in DLL_PROCESS_DETACH (SysFiniMultithreading), and to
+        commit more of each when units are registered while the program runs (RegisterUnitThreadvars). }
       PThreadvarNode=^TThreadvarNode;
       TThreadvarNode=record
         prev, next : PThreadvarNode;
       end;
 
     const
-      { Align threadvars on 2 * sizeof(pointer)... HeapAlloc has this alignment, so no point in more. }
+      { Align threadvars on 2 * sizeof(pointer). }
       AlignedThreadvarNodeSize=(sizeof(TThreadVarNode)+2*sizeof(pointer)-1) and -(2*sizeof(pointer));
 
     var
@@ -103,12 +104,19 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
       TLSKey : PDWord = @TLSKeyVar; public name '_FPC_TlsKey';
       {$endif FPC_HAS_INDIRECT_ENTRY_INFORMATION}
       DllProcessAttachPerformed : boolean;
+      { the address space every thread's block is given (0: no block made yet); as much of it is committed as
+        the threadvars need }
+      threadvarspace : SizeUInt;
 
-      { AllThreadvars* are used only when IsLibrary. (Careful!)
-        Could be used when not IsLibrary as a no-op to simplify the code,
-        but this would require publishing SysFiniMultithreading to be called from sysinit.pp:Exec_Tls_callback.DLL_PROCESS_DETACH. }
+      { Every thread's block.  A program's are not freed at its end (SysFiniMultithreading is a library's). }
       AllThreadvarsLock : TRTLCriticalSection;
       AllThreadvars : PThreadvarNode;
+
+    const
+      { The address space of a thread's block.  A block cannot move once its thread runs (the thread holds
+        addresses in it), so the threadvars of units registered while the program runs (RegisterUnitThreadvars)
+        need room behind those it started with: it is reserved here and committed when they come. }
+      ThreadvarReserve = {$ifdef CPU64} 16*1024*1024 {$else} 1024*1024 {$endif};
 
     procedure SysInitThreadvar(var offset : dword;size : dword);
       const
@@ -134,26 +142,91 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
           RunError(226);
         if TlsGetValue(tlskey^)=nil then
           begin
-            prepend:=ord(IsLibrary)*AlignedThreadvarNodeSize;
-            tn:=HeapAlloc(GetProcessHeap,HEAP_ZERO_MEMORY,prepend+threadvarblocksize);
-            if tn=nil then
-              RunError(226);
+            prepend:=AlignedThreadvarNodeSize;
+            { under the lock: the size read and the block listed as one, against a registration }
+            WinEnterCriticalSection(AllThreadvarsLock);
+            if threadvarspace=0 then
+              begin
+                threadvarspace:=ThreadvarReserve;
+                while threadvarspace<2*SizeUInt(prepend+threadvarblocksize) do
+                  threadvarspace:=threadvarspace*2;
+              end;
+            tn:=VirtualAlloc(nil,threadvarspace,MEM_RESERVE,PAGE_READWRITE);
+            if (tn=nil) or (VirtualAlloc(tn,prepend+threadvarblocksize,MEM_COMMIT,PAGE_READWRITE)=nil) then
+              begin
+                WinLeaveCriticalSection(AllThreadvarsLock);
+                RunError(226);
+              end;
+            { Add tn to AllThreadvars. }
+            nx:=AllThreadvars;
+            tn^.next:=nx; { “tn^.prev := nil” can be omitted: committed memory is zero. }
+            if Assigned(nx) then
+              nx^.prev:=tn;
+            AllThreadvars:=tn;
+            WinLeaveCriticalSection(AllThreadvarsLock);
             TlsSetValue(tlskey^,pointer(tn)+prepend);
-
-            if IsLibrary then
-            begin
-              { Add tn to AllThreadvars. }
-              WinEnterCriticalSection(AllThreadvarsLock);
-              nx:=AllThreadvars;
-              tn^.next:=nx; { “tn^.prev := nil” can be omitted thanks to HEAP_ZERO_MEMORY. }
-              if Assigned(nx) then
-                nx^.prev:=tn;
-              AllThreadvars:=tn;
-              WinLeaveCriticalSection(AllThreadvarsLock);
-            end;
           end;
         SetLastError(errorsave);
       end;
+
+    { The threadvars of a unit the program did not start with: a unit of a package loaded while it runs, or of
+      a package it is linked with whose unit it does not use.  The program's table (FPC_THREADVARTABLES) names
+      only the units it uses, so such a unit's variables were never given a place: every one of them read and
+      wrote the first threadvar of the program.  They take theirs in the room every thread's block has past the
+      program's own (ThreadvarReserve), committed here in the block of every thread there is; zero, as all of a
+      block is.  A place is not taken back: a package loaded again takes new ones.
+      Table: the unit's THREADVARLIST (a package exports it).  One the program started with is left as it is.
+      False: no room left, or no memory. }
+    function RegisterUnitThreadvars(Table : Pointer) : Boolean;
+      const
+        Alignment=2*sizeof(pointer);
+      var
+        entry : pltvInitEntry;
+        need : qword;
+        i : SizeInt;
+        tn : PThreadvarNode;
+      begin
+        Result:=true;
+        if Table=nil then
+          exit;
+{$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+        with PltvInitTablesTable(EntryInformation.ThreadvarTablesTable)^ do
+{$else FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+        with ThreadvarTablesTable do
+{$endif FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+          for i:=1 to count do
+            if pointer(tables[i]^)=Table then
+              exit;
+        need:=0;
+        entry:=Table;
+        while entry^.varaddr<>nil do
+          begin
+            inc(need,(dword(entry^.size)+(Alignment-1)) and dword(-Alignment));
+            inc(pansichar(entry),sizeof(entry^));
+          end;
+        { no block made yet: the size is still open, and there is no lock }
+        if threadvarspace=0 then
+          begin
+            init_unit_threadvars(Table);
+            exit;
+          end;
+        WinEnterCriticalSection(AllThreadvarsLock);
+        if AlignedThreadvarNodeSize+threadvarblocksize+need>threadvarspace then
+          Result:=false
+        else
+          begin
+            init_unit_threadvars(Table);
+            tn:=AllThreadvars;
+            while Assigned(tn) do
+              begin
+                if VirtualAlloc(tn,AlignedThreadvarNodeSize+threadvarblocksize,MEM_COMMIT,PAGE_READWRITE)=nil then
+                  Result:=false;
+                tn:=tn^.next;
+              end;
+          end;
+        WinLeaveCriticalSection(AllThreadvarsLock);
+      end;
+
 
     function SysRelocateThreadvar(offset : dword) : pointer; forward;
 
@@ -165,8 +238,7 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
         if TLSKey^=$ffffffff then
          begin
            { We're still running in single thread mode, setup the TLS }
-           if IsLibrary then
-             WinInitCriticalSection(AllThreadvarsLock);
+           WinInitCriticalSection(AllThreadvarsLock);
            TLSKey^:=TlsAlloc;
            InitThreadVars(@SysRelocateThreadvar);
          end;
@@ -191,7 +263,7 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
           while Assigned(tn) do
           begin
             nx:=tn^.next;
-            HeapFree(GetProcessHeap,0,tn);
+            VirtualFree(tn,0,MEM_RELEASE);
             tn:=nx;
           end;
           WinDoneCriticalSection(AllThreadvarsLock);
@@ -323,22 +395,19 @@ function WinTryEnterCriticalSection(var cs : TRTLCriticalSection):longint;
         if tn=nil then
           exit;
         TlsSetValue(TLSKey^,nil);
-        if IsLibrary then
-        begin
-          dec(pointer(tn),AlignedThreadvarNodeSize);
-          { Remove tn from AllThreadvars. }
-          WinEnterCriticalSection(AllThreadvarsLock);
-          prev:=tn^.prev;
-          next:=tn^.next;
-          if Assigned(next) then
-            next^.prev:=prev;
-          if Assigned(prev) then
-            prev^.next:=next
-          else
-            AllThreadvars:=next;
-          WinLeaveCriticalSection(AllThreadvarsLock);
-        end;
-        HeapFree(GetProcessHeap,0,tn);
+        dec(pointer(tn),AlignedThreadvarNodeSize);
+        { Remove tn from AllThreadvars. }
+        WinEnterCriticalSection(AllThreadvarsLock);
+        prev:=tn^.prev;
+        next:=tn^.next;
+        if Assigned(next) then
+          next^.prev:=prev;
+        if Assigned(prev) then
+          prev^.next:=next
+        else
+          AllThreadvars:=next;
+        WinLeaveCriticalSection(AllThreadvarsLock);
+        VirtualFree(tn,0,MEM_RELEASE);
       end;
 
 

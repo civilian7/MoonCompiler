@@ -65,6 +65,21 @@ aliases and component-palette entries the leaving image registered, so
 `GetClass` stays safe after a package that did not unregister its classes is
 unloaded.
 
+Thread variables of a package loaded at run time get their places when it is
+initialized. The program's table (`FPC_THREADVARTABLES`) names only the units
+the program uses; `InitializePackage` hands every `THREADVARLIST_$<unit>` the
+package exports to `System.RegisterUnitThreadvars`, which places them behind
+the program's own and commits that much more of every thread's block. A block
+cannot move once its thread runs, so each is address space reserved in
+advance (`ThreadvarReserve` in `rtl/win/systhrd.inc`, 16 MB on Win64) of
+which only what the thread variables need is committed. A place is not given
+back when the package is unloaded: a package loaded again takes new places,
+and `LoadPackage` raises `EPackageError` when the reserve is used up.
+
+Exit procedures a package added with `AddExitProc` run when it is unloaded
+(`System.RunExitProcsIn`, the last added first) and leave the list. A hook put
+into `ExitProc` by hand is not seen: a package's unit uses `AddExitProc`.
+
 The unload contract is Delphi's: nothing may keep a reference into an
 unloaded image. A class registered by the package, a string constant from its
 data section or a method pointer into its code that outlives `UnloadPackage`
@@ -92,7 +107,9 @@ stages: import from a required package, cross-package inheritance and
 `is`/`as`, unit initialization in a load-time package, `LoadPackage` /
 `GetClass` / `UnloadPackage` including the unload hooks, and package kinds,
 `PACKAGEFLAGS`, design-time registration and the two rejections; versioned
-library names (`LIBSUFFIX`/`LIBPREFIX`) at load time and at run time.
+library names (`LIBSUFFIX`/`LIBPREFIX`) at load time and at run time; and the
+thread variables and exit procedures of a package loaded at run time
+(stage 12).
 
 ## Limitations
 

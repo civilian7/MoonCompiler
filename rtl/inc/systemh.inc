@@ -1741,6 +1741,9 @@ Procedure RunError;{$ifdef SYSTEMINLINE}inline;{$endif}noreturn;
 Procedure Halt(errnum:TExitCode);noreturn;
 {$ifdef FPC_HAS_FEATURE_HEAP}
 Procedure AddExitProc(Proc:TProcedure);
+{ The exit procedures whose code lies from Low up to High (a module that is being unloaded) run now and are
+  taken off the list. }
+Procedure RunExitProcsIn(Low,High: Pointer);
 {$endif FPC_HAS_FEATURE_HEAP}
 Procedure Halt;{$ifdef SYSTEMINLINE}inline;{$endif}noreturn;
 

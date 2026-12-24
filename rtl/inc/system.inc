@@ -1768,11 +1768,60 @@ var
   Proc : TProcedure;
 Begin
   P:=ExitProcList;
+  { nothing left: RunExitProcsIn took the last one while a hook put over this one still led here }
+  if P=nil then
+    begin
+      ExitProc:=nil;
+      exit;
+    end;
   ExitProcList:=P^.Next;
   ExitProc:=P^.SaveExit;
   Proc:=P^.Proc;
   DisPose(P);
   Proc();
+End;
+
+
+{ The exit procedures whose code lies from Low up to High - those of a module that is being unloaded - run now,
+  the last added first, and are taken off the list.  Left on it, the program's end called into an image that was
+  gone. }
+Procedure RunExitProcsIn(Low,High: Pointer);
+var
+  P,Prev,Next : PExitProcInfo;
+  Proc : TProcedure;
+Begin
+  Prev:=nil;
+  P:=ExitProcList;
+  while P<>nil do
+    begin
+      Next:=P^.Next;
+      if (CodePointer(P^.Proc)>=CodePointer(Low)) and (CodePointer(P^.Proc)<CodePointer(High)) then
+        begin
+          { what P would have handed on to goes to the one that hands on to P }
+          if Prev<>nil then
+            begin
+              Prev^.Next:=Next;
+              Prev^.SaveExit:=P^.SaveExit;
+            end
+          else
+            begin
+              ExitProcList:=Next;
+              if ExitProc=CodePointer(@DoExitProc) then
+                ExitProc:=P^.SaveExit;
+            end;
+          Proc:=P^.Proc;
+          DisPose(P);
+          Proc();
+          { Proc may have changed the list: from its start again }
+          Prev:=nil;
+          P:=ExitProcList;
+        end
+      else
+        begin
+          Prev:=P;
+          P:=Next;
+        end;
+    end;
 End;
 
 

@@ -244,12 +244,77 @@ function GetPkgInitFinalTable(Module: HMODULE): PPkgInitFinalTable;
   end;
 
 
+{ The threadvars of Module's units get their place in the threads' blocks.  The program's own table names only
+  the units the program uses, so those of a package loaded while it runs had none: each of them was the
+  program's first threadvar.  Every unit that has some exports its list as THREADVARLIST_$<unit>; System gives
+  the places (RegisterUnitThreadvars), in the room it keeps in every block. }
+procedure RegisterModuleThreadvars(Module: HMODULE);
+  const
+    ListPrefix : PAnsiChar = 'THREADVARLIST_$';
+    ListPrefixLength = 15;
+  type
+    { System's ltvInitEntry: where the variable's offset is kept, and its size }
+    PThreadvarEntry = ^TThreadvarEntry;
+    TThreadvarEntry = record
+      Offset : PLongWord;
+      Size : LongInt;
+    end;
+  var
+    base,optional,directory : PByte;
+    exportRva,i : LongWord;
+    names : PLongWord;
+    name : PAnsiChar;
+    table : PThreadvarEntry;
+  begin
+    base:=PByte(Pointer(Module));
+    { past the DOS header's e_lfanew: signature (4), file header (20), the optional header; the data
+      directory's first entry, which starts at a different place in PE32+ and PE32 }
+    optional:=base+PLongInt(base+$3C)^+24;
+    if PWord(optional)^=$20B then
+      exportRva:=PLongWord(optional+112)^
+    else
+      exportRva:=PLongWord(optional+96)^;
+    if exportRva=0 then
+      Exit;
+    directory:=base+exportRva;
+    if PLongWord(directory+24)^=0 then
+      Exit;
+    names:=PLongWord(base+PLongWord(directory+32)^);
+    for i:=0 to PLongWord(directory+24)^-1 do
+      begin
+        name:=PAnsiChar(base+names[i]);
+        if (name^<>'T') or (StrLComp(name,ListPrefix,ListPrefixLength)<>0) then
+          Continue;
+        table:=PThreadvarEntry(GetProcAddress(Module,name));
+        { no variable in it; or placed already - a place given here is never the block's first, the program's }
+        if (table=nil) or (table^.Offset=nil) or (table^.Offset^<>0) then
+          Continue;
+        if not RegisterUnitThreadvars(table) then
+          raise EPackageError.CreateFmt('No room left for the thread variables of module %x (%s)',
+            [PtrUInt(Module),string(AnsiString(name+ListPrefixLength))]);
+      end;
+  end;
+
+
+{ The exit procedures a going module added (AddExitProc) run now, as its end, and leave the list: left there, the
+  program's end called into an image that was gone. }
+procedure RunModuleExitProcs(Module: HMODULE);
+  var
+    base : PByte;
+  begin
+    base:=PByte(Pointer(Module));
+    { the optional header's SizeOfImage }
+    RunExitProcsIn(base,base+PLongWord(base+PLongInt(base+$3C)^+24+56)^);
+  end;
+
+
 procedure InitializePackage(Module: HMODULE);
   var
     t : PPkgInitFinalTable;
     i : PtrUInt;
   begin
     t:=GetPkgInitFinalTable(Module);
+    RegisterModuleThreadvars(Module);
     { resume after InitCount so initializing twice is harmless }
     i:=t^.InitCount;
     try
@@ -292,6 +357,7 @@ function LoadPackage(const Name: string): HMODULE;
     try
       InitializePackage(Result);
     except
+      RunModuleExitProcs(Result);
       FreeLibrary(Result);
       raise;
     end;
@@ -302,7 +368,8 @@ procedure UnloadPackage(Module: HMODULE);
   var
     i : sizeint;
   begin
-    { run the contained units' finalization while the image is intact... }
+    { its exit procedures, then the contained units' finalization, while the image is intact... }
+    RunModuleExitProcs(Module);
     FinalizePackage(Module);
     { ...then let subscribers drop what still points into the image
       (Classes unregisters the departing image's classes here) }

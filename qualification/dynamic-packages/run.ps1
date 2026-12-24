@@ -325,6 +325,19 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host21.pas' $Packages
   Test-Host $Stage 'host21.exe' 0 @('sent 7', 'host21 ok') | Out-Null
+
+  # Stage 12: a package loaded while the program runs. The threadvars of its units get places of their own
+  # (System's RegisterUnitThreadvars, from LoadPackage) - in the loading thread, in one made after, in one that
+  # ran before - also those of a unit without initialization; what it added with AddExitProc runs when it is
+  # unloaded and not at the program's end.
+  $Stage = New-Stage 'stage12'
+  Build-Packages $Stage @(
+    @('rtlpkg', '110000000'),
+    @('LatePkg', '130000000', 'LateQuiet', 'LateUnit'))
+  Build-Ok $Stage 'host22.pas' @('-FPrtlpkg', 'host22.pas')
+  $Round = @('late 1 2 kept TRUE TRUE', 'quiet 1 2 1 2', 'thread 00 56 main 1 2', 'early thread 1 2',
+    'exit procedure', 'late gone kept', 'unloaded')
+  Test-Host $Stage 'host22.exe' 0 ($Round + $Round + @('host22 ok')) | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }

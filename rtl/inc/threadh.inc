@@ -130,6 +130,11 @@ Function SetThreadManager(Const NewTM : TThreadManager) : Boolean;
   heap
 }
 procedure InitThreadVars(RelocProc : TRelocateThreadVarHandler);
+{$ifdef windows}
+{ The threadvars of a unit the program did not start with (Table: its THREADVARLIST) get their place in every
+  thread's block.  False: no room left for them.  See rtl/win/systhrd.inc. }
+function RegisterUnitThreadvars(Table : Pointer) : Boolean;
+{$endif windows}
 procedure InitThread(stklen:SizeUInt);
 procedure DoneThread;
 
