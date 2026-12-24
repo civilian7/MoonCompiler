@@ -225,74 +225,133 @@ type
     nargs, nchars, nachars: SizeInt;
   end;
 
+{ The arguments as Windows programs agree to read them (CommandLineToArgvW, the C run time): blanks part them
+  outside double quotes; 2n backslashes before a quote are n backslashes and the quote opens or closes, 2n+1 are n
+  backslashes and the quote itself; other backslashes are themselves; "" inside quotes is one quote; "" alone is
+  an empty argument. A single quote is a letter like any other. The program's name, the first word, is passed over. }
 function ParseCommandLine(cmdLine: PWideChar; args: PPWideChar; chars: PWideChar): ParseCommandLineResult;
 var
   argsStartInCmdLine: PWideChar;
-  nCharsUpToPrevArg, nCharsPlusQuotes: SizeInt;
-  c, quote: WideChar;
-  skippingFirstArg: boolean;
+  nCharsPlusQuotes, backslashes: SizeInt;
+  c: WideChar;
+  inQuotes, inArg: boolean;
+  res: ParseCommandLineResult;
+
+  procedure BeginArg;
+  begin
+    if inArg then
+      exit;
+    if Assigned(args) then
+      args[res.nargs]:=chars+res.nchars;
+    inc(res.nargs);
+    inArg:=true;
+  end;
+
+  procedure Emit(ch: WideChar);
+  begin
+    BeginArg;
+    if Assigned(chars) then
+      chars[res.nchars]:=ch;
+    inc(res.nchars);
+  end;
+
 begin
-  argsStartInCmdLine:=cmdLine;
-  nCharsUpToPrevArg:=0;
-  FillChar(result,sizeof(result),0);
-  skippingFirstArg:=true;
-  quote:=' ';
+  FillChar(res,sizeof(res),0);
+  argsStartInCmdLine:=nil;
+  inQuotes:=false;
+  inArg:=false;
+
+  { the program's name: to the first blank outside quotes }
+  while (cmdLine^<>#0) and (inQuotes or (cmdLine^>' ')) do
+    begin
+      if cmdLine^='"' then
+        inQuotes:=not inQuotes;
+      inc(cmdLine);
+    end;
+  inQuotes:=false;
+
   repeat
     c:=cmdLine^;
-    inc(cmdLine);
-    case c of
-      #0..#32:
-        if (quote=' ') or (c=#0) then
-          begin
-            if (result.nchars>nCharsUpToPrevArg) then
-              begin
-                // End of an argument found
-                if Assigned(chars) then
-                  chars[result.nchars]:=#0;
-                inc(result.nchars); { Null terminator. }
-                nCharsUpToPrevArg:=result.nchars;
-              end;
-            skippingFirstArg:=false;
-            if c = #0 then
-              break;
-            continue; // Skip whitespace
-          end;
-      '"', '''':
-        if (c='"') and (quote<>'''') or (c='''') and (quote<>'"') then
-          if cmdLine^<>c then
-            begin
-              if quote=c then
-                 quote:=' '
-               else
-                 quote:=c;
-               continue;
-            end
-          else
-            inc(cmdLine);
-    end;
-    if skippingFirstArg then
-      continue;
-    if result.nchars=nCharsUpToPrevArg then
+    if (c=#0) or ((c<=' ') and not inQuotes) then
       begin
-        if Assigned(args) then
-          args[result.nargs]:=chars+result.nchars;
-        inc(result.nargs);
-        if result.nchars=0 then
-          argsStartInCmdLine:=cmdLine-1;
+        if inArg then
+          begin
+            if Assigned(chars) then
+              chars[res.nchars]:=#0;
+            inc(res.nchars); { Null terminator. }
+            inArg:=false;
+          end;
+        if c=#0 then
+          break;
+        inc(cmdLine);
+        continue;
       end;
-    if Assigned(chars) then
-      chars[result.nchars]:=c;
-    inc(result.nchars);
+
+    if argsStartInCmdLine=nil then
+      argsStartInCmdLine:=cmdLine;
+
+    if c='\' then
+      begin
+        backslashes:=0;
+        while cmdLine^='\' do
+          begin
+            inc(backslashes);
+            inc(cmdLine);
+          end;
+        if cmdLine^='"' then
+          begin
+            { a quote after them: each pair is one backslash, and an odd one makes the quote a letter }
+            while backslashes>=2 do
+              begin
+                Emit('\');
+                dec(backslashes,2);
+              end;
+            if backslashes=1 then
+              begin
+                Emit('"');
+                inc(cmdLine);
+              end;
+          end
+        else
+          while backslashes>0 do
+            begin
+              Emit('\');
+              dec(backslashes);
+            end;
+        continue;
+      end;
+
+    if c='"' then
+      begin
+        BeginArg; { "" alone is an empty argument }
+        if inQuotes and (cmdLine[1]='"') then
+          begin
+            Emit('"');
+            inc(cmdLine,2);
+          end
+        else
+          begin
+            inQuotes:=not inQuotes;
+            inc(cmdLine);
+          end;
+        continue;
+      end;
+
+    Emit(c);
+    inc(cmdLine);
   until false;
 
+  result:=res;
   if Assigned(chars) then
     exit;
-  { Number of widechars in command line starting from argsStartInCmdLine, including markdown: cmdLine - 1 - argsStartInCmdLine. Avoid implicit signed div. }
-  nCharsPlusQuotes:=SizeUint(pointer(cmdLine-1)-pointer(argsStartInCmdLine)) div sizeof(widechar);
+  if argsStartInCmdLine=nil then
+    argsStartInCmdLine:=cmdLine;
+  { Number of widechars in command line starting from argsStartInCmdLine, including markdown. }
+  nCharsPlusQuotes:=SizeUint(pointer(cmdLine)-pointer(argsStartInCmdLine)) div sizeof(widechar);
   result.nachars:=
     { Count of ANSI characters, including markdown. }
     WideCharToMultiByte(DefaultSystemCodePage, 0, argsStartInCmdLine, nCharsPlusQuotes, nil, 0, nil, nil)
-    { Assume each markdown character (quote, space) is ANSI. Subtract markdown, add null terminators; result.nchars already includes null terminators. }
+    { Assume each markdown character (quote, backslash, space) is ANSI. Subtract markdown, add null terminators; result.nchars already includes them. }
     -(nCharsPlusQuotes-result.nchars);
 end;
 

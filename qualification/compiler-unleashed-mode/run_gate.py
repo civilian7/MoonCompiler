@@ -88,6 +88,8 @@ CASES = [
     ('set-byte-cast', 'set_byte_cast.pas', [],
      ['5 TRUE FALSE TRUE']),
     # not (A > B) with a NaN is true: no turning it into A <= B.
+    ('cmdline-windows-rules', 'cmdline_windows_rules.pas', [],
+     ['arguments 0']),
     ('not-float-nan', 'not_float_nan.pas', [],
      ['TRUE TRUE TRUE TRUE TRUE FALSE TRUE FALSE TRUE']),
     ('not-float-nan-o3', 'not_float_nan.pas', ['-O3'],
