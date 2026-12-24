@@ -36,7 +36,7 @@ end;
 function TProbe.DoFunction(var Dest: TVarData; const V: TVarData;
   const Name: AnsiString; const Arguments: TVarDataArray): Boolean;
 begin
-  Result := (Name = 'Take') and (Length(Arguments) = 1);
+  Result := SameText(Name, 'Take') and (Length(Arguments) = 1);
   if Result then
     begin
       SeenType := Arguments[0].VType;

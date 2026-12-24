@@ -525,7 +525,9 @@ implementation
              constsethi:=pos;
             if pos<constsetlo then
              constsetlo:=pos;
-            if pos in constset^ then
+            { Delphi takes an element given twice, alone or within a range }
+            if (pos in constset^) and
+               (current_settings.modeswitches*[m_delphi,m_unleashed]=[]) then
               Message(parser_e_illegal_set_expr);
             include(constset^,pos);
           end;
