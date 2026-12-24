@@ -2267,7 +2267,8 @@ implementation
             operatorpd:=search_assignment_operator(def_from,def_to,
               fromtreetype,cdo_explicit in cdoptions);
             { Delphi applies the built-in Variant conversion operators to the
-              physical carriers of distinct ordinal and Variant types.  Keep
+              physical carriers of distinct ordinal, string and Variant
+              types (TCaption = type string).  Keep
               the first search on the nominal definitions so that a user
               operator still has priority, then normalize both sides as one
               pair: normalizing them in separate fallbacks is not
@@ -2278,10 +2279,10 @@ implementation
               begin
                 baseuniquefrom:=def_from;
                 baseuniqueto:=def_to;
-                if (def_from.typ in [orddef,variantdef]) and
+                if (def_from.typ in [orddef,stringdef,variantdef]) and
                    (df_unique in def_from.defoptions) then
                   baseuniquefrom:=get_unique_base_def(def_from);
-                if (def_to.typ in [orddef,variantdef]) and
+                if (def_to.typ in [orddef,stringdef,variantdef]) and
                    (df_unique in def_to.defoptions) then
                   baseuniqueto:=get_unique_base_def(def_to);
                 if (baseuniquefrom<>def_from) or

@@ -3339,8 +3339,8 @@ implementation
                   hp:=ccallnode.create(ccallparanode.create(left,nil),Tprocsym(aprocdef.procsym),nil,nil,[],nil);
                   { tell explicitly which def we must use !! (PM) }
                   tcallnode(hp).procdefinition:=aprocdef;
-                  if (m_delphi in current_settings.modeswitches) and
-                     (resultdef.typ in [orddef,variantdef]) and
+                  if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
+                     (resultdef.typ in [orddef,stringdef,variantdef]) and
                      (df_unique in resultdef.defoptions) then
                     begin
                       baseuniquedef:=get_unique_base_def(resultdef);

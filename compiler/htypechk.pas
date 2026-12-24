@@ -3718,6 +3718,13 @@ implementation
           bestchar : boolean;
         begin
           result:=0;
+          { a Variant fits a string and a distinct type of one alike: the
+            string itself goes first, whichever was declared first }
+          if (source.resultdef.typ=variantdef) and
+             (currtarget.typ=stringdef) and
+             (besttarget.typ=stringdef) then
+            exit(ord(df_unique in besttarget.defoptions)-
+              ord(df_unique in currtarget.defoptions));
           if not is_character(source.resultdef) then
             exit;
           currchar:=is_character(currtarget);
