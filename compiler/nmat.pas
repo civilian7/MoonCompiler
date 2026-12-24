@@ -1859,8 +1859,16 @@ implementation
            { Not of boolean expression. Turn around the operator and remove
              the not. This is not allowed for sets with the gten/lten,
              because there is no ltn/gtn support }
-           if (taddnode(left).left.resultdef.typ<>setdef) or
-              (left.nodetype in [equaln,unequaln]) then
+           { Nor for an ordering of floating point values: with a NaN both a>b and
+             a<=b are false, so "not (a>b)" is true where "a<=b" is not (a guard like
+             "if not (x > 0) then exit" let NaN through). Equality is safe: a<>b is
+             the negation of a=b for NaN as well. -Ofastmath gives the precision up. }
+           if ((taddnode(left).left.resultdef.typ<>setdef) or
+               (left.nodetype in [equaln,unequaln])) and
+              ((left.nodetype in [equaln,unequaln]) or
+               (cs_opt_fastmath in current_settings.optimizerswitches) or
+               not((taddnode(left).left.resultdef.typ=floatdef) or
+                   (taddnode(left).right.resultdef.typ=floatdef))) then
             begin
               result:=left;
               left.nodetype:=boolean_reverse[left.nodetype];

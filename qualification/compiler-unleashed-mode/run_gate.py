@@ -87,6 +87,11 @@ CASES = [
     # A set cast to an integer of another size and back (Byte(Font.Style)).
     ('set-byte-cast', 'set_byte_cast.pas', [],
      ['5 TRUE FALSE TRUE']),
+    # not (A > B) with a NaN is true: no turning it into A <= B.
+    ('not-float-nan', 'not_float_nan.pas', [],
+     ['TRUE TRUE TRUE TRUE TRUE FALSE TRUE FALSE TRUE']),
+    ('not-float-nan-o3', 'not_float_nan.pas', ['-O3'],
+     ['TRUE TRUE TRUE TRUE TRUE FALSE TRUE FALSE TRUE']),
     # Helpers: an earlier helper's default property; two helpers with one name;
     # an earlier helper Delphi would not see.
     ('helper-multi-default', 'helper_multi_default.pas', [],

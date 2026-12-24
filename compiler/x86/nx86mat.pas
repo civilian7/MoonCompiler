@@ -267,9 +267,22 @@ interface
            case left.location.loc of
              LOC_FLAGS :
                begin
-                 location_reset(location,LOC_FLAGS,OS_NO);
-                 location.resflags:=left.location.resflags;
-                 inverse_flags(location.resflags);
+                 if has_inverse_flags(left.location.resflags) then
+                   begin
+                     location_reset(location,LOC_FLAGS,OS_NO);
+                     location.resflags:=left.location.resflags;
+                     inverse_flags(location.resflags);
+                   end
+                 else
+                   begin
+                     { an ordered "below" of floating point values: its opposite (not below, or
+                       unordered) is no condition of the flags, so take the value and flip it }
+                     location_reset(location,LOC_REGISTER,opsize);
+                     location.register:=cg.getintregister(current_asmdata.CurrAsmList,opsize);
+                     cg.g_flags2reg(current_asmdata.CurrAsmList,opsize,left.location.resflags,location.register);
+                     cg.a_reg_dealloc(current_asmdata.CurrAsmList,NR_DEFAULTFLAGS);
+                     cg.a_op_const_reg(current_asmdata.CurrAsmList,OP_XOR,opsize,1,location.register);
+                   end;
                end;
              LOC_CREFERENCE,
              LOC_REFERENCE:

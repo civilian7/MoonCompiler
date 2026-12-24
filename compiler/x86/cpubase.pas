@@ -342,6 +342,8 @@ topsize2memsize: array[topsize] of integer =
     function reg_cgsize(const reg: tregister): tcgsize;
     function is_calljmp(o:tasmop):boolean;
     function is_calljmpuncondret(o:tasmop):boolean;
+    { false for the conditions whose opposite is no single condition (see inverse_flags) }
+    function has_inverse_flags(const f: TResFlags): boolean;
     procedure inverse_flags(var f: TResFlags);
     function flags_to_cond(const f: TResFlags) : TAsmCond;
     function is_segment_reg(r:tregister):boolean;
@@ -600,13 +602,23 @@ implementation
       end;
 
 
+    function has_inverse_flags(const f: TResFlags): boolean;
+      begin
+        result:=not(f in [F_FB,F_FBE]);
+      end;
+
+
     procedure inverse_flags(var f: TResFlags);
       const
         inv_flags: array[TResFlags] of TResFlags =
           (F_NE,F_E,F_LE,F_GE,F_L,F_G,F_NC,F_C,
            F_BE,F_B,F_AE,F_A,
            F_NS,F_S,F_NO,F_O,
-           F_FNE,F_FE,F_FBE,F_FB,F_FAE,F_FA);
+           { The floating point conditions are false for an unordered pair (a NaN), except F_FNE,
+             so the opposite is true for one. "Not above" and "not above or equal" are the plain
+             conditions (an unordered compare sets CF and ZF). "Not below" and "not below or equal"
+             are no single condition: has_inverse_flags says so, and the caller works the value out. }
+           F_FNE,F_FE,F_BE,F_B,F_FAE,F_FA);
       begin
         f:=inv_flags[f];
       end;
