@@ -88,6 +88,8 @@ CASES = [
     ('set-byte-cast', 'set_byte_cast.pas', [],
      ['5 TRUE FALSE TRUE']),
     # not (A > B) with a NaN is true: no turning it into A <= B.
+    ('delphi-local-resourcestring-unleashed', 'delphi_local_resstr.pas', ['-Munleashed'],
+     ['local a given']),
     ('cmdline-windows-rules', 'cmdline_windows_rules.pas', [],
      ['arguments 0']),
     ('not-float-nan', 'not_float_nan.pas', [],

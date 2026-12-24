@@ -1979,7 +1979,7 @@ implementation
          widekind:=constwresourcestring;
          if not(symtablestack.top.symtabletype in [staticsymtable,globalsymtable]) then
            begin
-             if m_delphi in current_settings.modeswitches then
+             if current_settings.modeswitches*[m_delphi,m_unleashed]<>[] then
                begin
                  ansikind:=conststring;
                  widekind:=constwstring;

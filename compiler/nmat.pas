@@ -1808,7 +1808,7 @@ implementation
             result:=left;
             left:=nil;
           end
-        else if (m_delphi in current_settings.modeswitches) and
+        else if (current_settings.modeswitches*[m_delphi,m_unleashed]<>[]) and
                 (left.resultdef.typ=variantdef) then
           begin
             { Delphi: +V is V ('a' + + V, where a line ends and the next begins with "+") }
