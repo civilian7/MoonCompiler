@@ -1966,13 +1966,27 @@ implementation
          first,
          isgeneric : boolean;
          pw : tcompilerwidestring;
+         ansikind,widekind : tconsttyp;
 
       begin
          if target_info.system in systems_managed_vm then
            message(parser_e_feature_unsupported_for_vm);
          consume(_RESOURCESTRING);
+         { Delphi takes a resourcestring in a routine too. The resource table of a unit is made of
+           its static and global constants, so a local one is an ordinary string constant here:
+           it reads the same, and is not in the table (LoadResString translation does not see it). }
+         ansikind:=constresourcestring;
+         widekind:=constwresourcestring;
          if not(symtablestack.top.symtabletype in [staticsymtable,globalsymtable]) then
-           message(parser_e_resourcestring_only_sg);
+           begin
+             if m_delphi in current_settings.modeswitches then
+               begin
+                 ansikind:=conststring;
+                 widekind:=constwstring;
+               end
+             else
+               message(parser_e_resourcestring_only_sg);
+           end;
          first:=true;
          had_generic:=false;
          old_block_type:=block_type;
@@ -2009,14 +2023,14 @@ implementation
                                   getmem(sp,2);
                                   sp[0]:=chr(tordconstnode(p).value.svalue);
                                   sp[1]:=#0;
-                                  sym:=cconstsym.create_string(orgname,constresourcestring,sp,1,nil);
+                                  sym:=cconstsym.create_string(orgname,ansikind,sp,1,nil);
                                   end
                                 else
                                   begin
                                   initwidestring(pw);
                                   setlengthwidestring(pw,1);
                                   pw.data[0]:=tordconstnode(p).value.svalue;
-                                  sym:=cconstsym.create_wstring(orgname,constwresourcestring,pw);
+                                  sym:=cconstsym.create_wstring(orgname,widekind,pw);
                                   end;
                              end
                            else
@@ -2033,7 +2047,7 @@ implementation
                                sp[len]:=#0;
                                if len>0 then
                                  move(valueas[0],sp^,len);
-                               sym:=cconstsym.create_string(orgname,constresourcestring,sp,len,nil);
+                               sym:=cconstsym.create_string(orgname,ansikind,sp,len,nil);
                                end
                              else
                                begin
@@ -2042,7 +2056,7 @@ implementation
                                  changestringtype(cunicodestringtype);
                                initwidestring(pw);
                                copywidestring(valuews,pw);
-                               sym:=cconstsym.create_wstring(orgname,constwresourcestring,pw);
+                               sym:=cconstsym.create_wstring(orgname,widekind,pw);
                                if hasliteralbytes then
                                  if length(literalbytes)>0 then
                                    tconstsym(sym).setliteralbytes(
