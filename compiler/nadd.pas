@@ -41,7 +41,11 @@ interface
          anf_delphi_unsigned_widening,
          { At least one source operand was statically RawByteString before
            explicit casts and constant folding were simplified. }
-         anf_rawbytestring_concat
+         anf_rawbytestring_concat,
+         { a Currency divided by a Currency as a real number: the operands
+           are the scaled Int64 values.  Converted to Currency it is the
+           exact quotient of fpc_div_currency instead of the rounded double }
+         anf_currency_quotient
        );
 
        TAddNodeFlags = set of TAddNodeFlag;
@@ -3000,7 +3004,9 @@ const
         rlow,rhigh  : tconstexprint;
         strtype     : tstringtype;
         res,
-        b           : boolean;
+        b,
+        intdivisor,
+        intdividend : boolean;
         lt,rt       : tnodetype;
         ot          : tnodetype;
 {$ifdef state_tracking}
@@ -3483,14 +3489,22 @@ const
             { an integer operand next to a Currency one joins the currency
               domain first (its scale factor folds for constants), so the
               exact integer division below serves mixed operands too }
+            intdivisor:=false;
+            intdividend:=false;
             if s64currencytype.typ<>floatdef then
               begin
                 if is_currency(left.resultdef) and
                    (right.resultdef.typ=orddef) and not is_currency(right.resultdef) then
-                  inserttypeconv(right,s64currencytype)
+                  begin
+                    inserttypeconv(right,s64currencytype);
+                    intdivisor:=true;
+                  end
                 else if is_currency(right.resultdef) and
                    (left.resultdef.typ=orddef) and not is_currency(left.resultdef) then
-                  inserttypeconv(left,s64currencytype);
+                  begin
+                    inserttypeconv(left,s64currencytype);
+                    intdividend:=true;
+                  end;
               end;
             if is_currency(left.resultdef) and
                is_currency(right.resultdef) then
@@ -3515,13 +3529,29 @@ const
                     numerator with the fpc_mul_currency rounding rule; the
                     internal conversion carries the already-scaled result
                     without another 10000 factor (deep-layer audit,
-                    journal 6) }
+                    journal 6).
+
+                    Delphi keeps the quotient unrounded until it is stored:
+                    Currency by integer is a Currency that real arithmetic
+                    takes unrounded, Currency by Currency is a real number.
+                    Stored in a Currency both are this exact quotient }
+                  if not(intdivisor or intdividend) and
+                     not((left.nodetype=ordconstn) and (right.nodetype=ordconstn)) then
+                    begin
+                      hp:=caddnode.create(slashn,
+                        currency_to_scaled_real(left),currency_to_scaled_real(right));
+                      include(taddnode(hp).addnodeflags,anf_currency_quotient);
+                      left:=nil;
+                      right:=nil;
+                      result:=hp;
+                      exit;
+                    end;
                   left.resultdef := s64inttype;
                   right.resultdef := s64inttype;
-                  right:=ccallparanode.create(right,ccallparanode.create(left,nil));
+                  result:=make_currency_quotient(left,right);
+                  if not intdivisor then
+                    exclude(ttypeconvnode(result).convnodeflags,tcnf_currency_quotient);
                   left:=nil;
-                  result:=ctypeconvnode.create_internal(
-                    ccallnode.createintern('fpc_div_currency',right),s64currencytype);
                   right:=nil;
                   exit;
                 end;

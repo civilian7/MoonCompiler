@@ -55,7 +55,13 @@ interface
             takes the scaled value before that rounding, as Delphi keeps the
             intermediate result of such an expression unrounded until it is
             stored in a Currency }
-          tcnf_unrounded_currency
+          tcnf_unrounded_currency,
+          { integer-backed Currency: the node is a Currency divided by an
+            integer, an internal conversion of the fpc_div_currency call
+            that gives the exact quotient rounded to four decimals.  It is
+            an unrounded Currency too: a consumer that works in real
+            arithmetic divides the operands as real numbers instead }
+          tcnf_currency_quotient
        );
        ttypeconvnodeflags = set of ttypeconvnodeflag;
 
@@ -323,7 +329,10 @@ interface
 
     { integer-backed Currency in real arithmetic, see tcnf_unrounded_currency }
     function is_unrounded_currency(n : tnode) : boolean;
+    function is_currency_quotient(n : tnode) : boolean;
     function make_unrounded_currency(scaled : tnode) : tnode;
+    function make_currency_quotient(dividend,divisor : tnode) : tnode;
+    function currency_quotient_negated(n : tnode) : tnode;
     function currency_to_scaled_real(n : tnode) : tnode;
     function real_const_is_exact_currency(n : tnode;out scaled : int64) : boolean;
 
@@ -435,15 +444,98 @@ implementation
       end;
 
 
-    function is_unrounded_currency(n : tnode) : boolean;
+    { the two operands of fpc_div_currency, the scaled Int64 values }
+    function currency_quotient_operands(n : tnode;out dividend,divisor : tnode) : boolean;
+      var
+        para,first,second : tcallparanode;
+      begin
+        result:=false;
+        dividend:=nil;
+        divisor:=nil;
+        if (n.nodetype<>typeconvn) or
+           (ttypeconvnode(n).left.nodetype<>calln) then
+          exit;
+        first:=tcallparanode(tcallnode(ttypeconvnode(n).left).left);
+        if not assigned(first) then
+          exit;
+        second:=tcallparanode(first.right);
+        if not assigned(second) or assigned(second.right) then
+          exit;
+        { the list holds the last parameter first, until the parameters
+          are bound and may be sorted }
+        if assigned(first.parasym) and assigned(second.parasym) and
+           (first.parasym.paranr<second.parasym.paranr) then
+          begin
+            para:=first;
+            first:=second;
+            second:=para;
+          end;
+        divisor:=first.left;
+        dividend:=second.left;
+        result:=assigned(dividend) and assigned(divisor);
+      end;
+
+
+    function is_currency_quotient(n : tnode) : boolean;
+      var
+        dividend,divisor : tnode;
       begin
         result:=(n.nodetype=typeconvn) and
+          (tcnf_currency_quotient in ttypeconvnode(n).convnodeflags) and
+          assigned(n.resultdef) and
+          is_currency(n.resultdef) and
+          currency_quotient_operands(n,dividend,divisor);
+      end;
+
+
+    function is_unrounded_currency(n : tnode) : boolean;
+      begin
+        result:=((n.nodetype=typeconvn) and
           (tcnf_unrounded_currency in ttypeconvnode(n).convnodeflags) and
           assigned(n.resultdef) and
           is_currency(n.resultdef) and
           (ttypeconvnode(n).left.nodetype=inlinen) and
           (tinlinenode(ttypeconvnode(n).left).inlinenumber=in_round_real) and
-          (tinlinenode(ttypeconvnode(n).left).left.nodetype<>callparan);
+          (tinlinenode(ttypeconvnode(n).left).left.nodetype<>callparan)) or
+          is_currency_quotient(n);
+      end;
+
+
+    function make_currency_quotient(dividend,divisor : tnode) : tnode;
+      begin
+        { the operands are the scaled Int64 values.  The RTL divides the
+          exact 128-bit re-scaled numerator and rounds to nearest, ties to
+          even; the internal conversion carries the already scaled result }
+        result:=ctypeconvnode.create_internal(
+          ccallnode.createintern('fpc_div_currency',
+            ccallparanode.create(divisor,ccallparanode.create(dividend,nil))),
+          s64currencytype);
+        include(ttypeconvnode(result).convnodeflags,tcnf_currency_quotient);
+      end;
+
+
+    function currency_quotient_negated(n : tnode) : tnode;
+      var
+        dividend,divisor : tnode;
+      begin
+        { -(C/I) is (-C)/I: the quotient stays exact and unrounded }
+        currency_quotient_operands(n,dividend,divisor);
+        result:=make_currency_quotient(
+          cunaryminusnode.create(dividend.getcopy),divisor.getcopy);
+        n.free;
+      end;
+
+
+    { a scaled Int64 operand of a quotient as a double }
+    function quotient_operand_real(n : tnode) : tnode;
+      begin
+        if n.nodetype=ordconstn then
+          result:=crealconstnode.create(tordconstnode(n).value.svalue,s64floattype)
+        else
+          begin
+            result:=n.getcopy;
+            inserttypeconv(result,s64floattype);
+          end;
       end;
 
 
@@ -460,7 +552,17 @@ implementation
         hp : tnode;
       begin
         { the Int64 behind the Currency, as a double: no division by 10000 }
-        if is_unrounded_currency(n) then
+        if is_currency_quotient(n) then
+          begin
+            { C/I: the divisor is I*10000, exactly I again as a double }
+            currency_quotient_operands(n,hp,result);
+            result:=caddnode.create(slashn,quotient_operand_real(hp),
+              caddnode.create(slashn,quotient_operand_real(result),
+                crealconstnode.create(10000.0,s64floattype)));
+            typecheckpass(result);
+            n.free;
+          end
+        else if is_unrounded_currency(n) then
           begin
             hp:=ttypeconvnode(n).left;
             result:=tinlinenode(hp).left;
@@ -1803,7 +1905,7 @@ implementation
     function ttypeconvnode.typecheck_int_to_real : tnode;
       var
         rv : bestreal;
-        hp : tnode;
+        hp,hp2 : tnode;
       begin
         result:=nil;
         if left.nodetype=ordconstn then
@@ -1847,6 +1949,24 @@ implementation
             begin
               { the unrounded scaled value becomes the real value directly;
                 the product of two scaled values is divided once }
+              if is_currency_quotient(left) and
+                 currency_quotient_operands(left,hp,hp2) and
+                 (hp2.nodetype=ordconstn) then
+                begin
+                  { a constant divisor divides as the Currency constant }
+                  hp:=caddnode.create(slashn,quotient_operand_real(hp),
+                    quotient_operand_real(hp2));
+                  left.free;
+                  left:=nil;
+                  result:=hp;
+                  include(result.flags,nf_is_currency);
+                  if resultdef<>s64floattype then
+                    begin
+                      typecheckpass(result);
+                      result:=ctypeconvnode.create_explicit(result,resultdef);
+                    end;
+                  exit;
+                end;
               hp:=currency_to_scaled_real(left);
               left:=nil;
               if (hp.nodetype=slashn) and
@@ -1878,10 +1998,46 @@ implementation
 
 
     function ttypeconvnode.typecheck_real_to_currency : tnode;
+
+      { the scaled Int64 under an operand of a Currency by Currency division }
+      function scaledoperand(n : tnode) : tnode;
+        begin
+          result:=nil;
+          if (n.nodetype=typeconvn) and
+             (ttypeconvnode(n).convtype=tc_int_2_real) and
+             (ttypeconvnode(n).left.resultdef=s64inttype) then
+            result:=ttypeconvnode(n).left.getcopy
+          else if (n.nodetype=realconstn) and
+             (trealconstnode(n).value_real>-9.0e18) and
+             (trealconstnode(n).value_real<9.0e18) and
+             (trealconstnode(n).value_real=round(trealconstnode(n).value_real)) then
+            result:=cordconstnode.create(round(trealconstnode(n).value_real),s64inttype,false);
+        end;
+
+      var
+        dividend,divisor : tnode;
       begin
         if not is_currency(resultdef) then
           internalerror(200304221);
         result:=nil;
+        { a Currency divided by a Currency is a real number, but stored in
+          a Currency it is the exact quotient, rounded once }
+        if not(nf_internal in flags) and
+           (left.nodetype=slashn) and
+           (anf_currency_quotient in taddnode(left).addnodeflags) then
+          begin
+            dividend:=scaledoperand(taddnode(left).left);
+            divisor:=scaledoperand(taddnode(left).right);
+            if assigned(dividend) and assigned(divisor) then
+              begin
+                result:=make_currency_quotient(dividend,divisor);
+                { stored: no longer an unrounded value }
+                exclude(ttypeconvnode(result).convnodeflags,tcnf_currency_quotient);
+                exit;
+              end;
+            dividend.free;
+            divisor.free;
+          end;
         if not(nf_internal in flags) then
           begin
             { a real literal carries its exact decimal value in

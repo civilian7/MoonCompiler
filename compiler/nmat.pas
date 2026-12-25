@@ -1534,6 +1534,12 @@ implementation
            exit;
 
          { the negated value of an unrounded Currency stays unrounded }
+         if is_currency_quotient(left) then
+           begin
+             result:=currency_quotient_negated(left);
+             left:=nil;
+             exit;
+           end;
          if is_unrounded_currency(left) then
            begin
              result:=make_unrounded_currency(

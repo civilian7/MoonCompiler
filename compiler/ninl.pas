@@ -361,6 +361,14 @@ implementation
             exit;
           end;
 
+        { an unrounded Currency is converted with all its digits, as a
+          real number }
+        if is_unrounded_currency(source.left) then
+          begin
+            inserttypeconv(source.left,s64floattype);
+            source.resultdef:=source.left.resultdef;
+          end;
+
         is_real:=(source.resultdef.typ = floatdef) or is_currency(source.resultdef);
         is_enum:=source.left.resultdef.typ=enumdef;
 
@@ -908,6 +916,10 @@ implementation
           if inlinenumber in [in_write_x,in_writeln_x] then
             { prefer strings to chararrays }
             maybe_convert_to_string(para.left);
+          { an unrounded Currency is written with all its digits, as a
+            real number: Delphi prints (C / 3):0:6 as 0.333333 }
+          if not(do_read) and is_unrounded_currency(para.left) then
+            inserttypeconv(para.left,s64floattype);
           if is_typeparam(para.left.resultdef) then
             error_para:=true
           else

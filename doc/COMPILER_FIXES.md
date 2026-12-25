@@ -1652,6 +1652,30 @@ Permanent regression test (the values are those of Delphi 13 Win64):
 
 - [qualification/compiler-unleashed-mode/currency_real_mix.pas](../qualification/compiler-unleashed-mode/currency_real_mix.pas)
 
+## Currency quotients stay unrounded until stored
+
+`Currency / Integer` and `Currency / Currency` were rounded to four decimals
+at once: `Double := C / 3` was 0.3333 and `(C / 3) * 3` was 0.9999 for 1.
+
+As in Delphi Win64, `Currency / Integer` is now a Currency that real
+arithmetic takes unrounded (`Int64(C) / I`), like the result of an operation
+between a Currency and a real operand: a further operation, a conversion to a
+real type, a comparison, `Round`, `Trunc` and unary minus continue with all
+the digits. `Currency / Currency` is a real number, `Int64(C) / Int64(C2)`.
+`Write` and `Str` take an unrounded Currency as a real number too:
+`Str((C / 3):0:6, S)` is 0.333333.
+Stored in a Currency, both are still the exact quotient of the 128-bit
+re-scaled numerator, rounded to nearest, ties to even; Delphi rounds its
+double quotient there, which loses the last digits of large values and turns
+the tie of `0.0003 / Currency(2)` into 0.0001.
+
+An integer divided by a Currency is unchanged (a rounded Currency; Delphi
+truncates it).
+
+Permanent regression test (the values are those of Delphi 13 Win64):
+
+- [qualification/compiler-unleashed-mode/currency_quotient.pas](../qualification/compiler-unleashed-mode/currency_quotient.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

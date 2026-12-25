@@ -192,6 +192,17 @@ CASES = [
      ['fails 0']),
     ('currency-real-mix-o3', 'currency_real_mix.pas', ['-O3'],
      ['fails 0']),
+    # Currency / integer stays unrounded until it is stored ((C / 3) * 3 is C, a Double takes all
+    # the digits), Currency / Currency is a real number; stored in a Currency both are the exact
+    # quotient. Delphi 13 Win64's values.
+    ('currency-quotient', 'currency_quotient.pas', [],
+     ['fails 0']),
+    ('currency-quotient-o1', 'currency_quotient.pas', ['-O1'],
+     ['fails 0']),
+    ('currency-quotient-o2', 'currency_quotient.pas', ['-O2'],
+     ['fails 0']),
+    ('currency-quotient-o3', 'currency_quotient.pas', ['-O3'],
+     ['fails 0']),
 ]
 
 
