@@ -564,6 +564,9 @@ begin
 {$ifndef FPUNONE}
         'E' : begin
               ArgType:=ReadArgType;
+              { Delphi ignores a precision above 18 }
+              if Prec>18 then
+                Prec:=-1;
               Case ArgType of
                 vtCurrency:
                   ToAdd:=TFormatString(FloatToStrF(Args[doarg].VCurrency^,ffexponent,Prec,3,FormatSettings));
@@ -575,6 +578,9 @@ begin
               end;
         'F' : begin
               ArgType:=ReadArgType;
+              { Delphi ignores a precision above 18 }
+              if Prec>18 then
+                Prec:=-1;
               Case ArgType of
                 vtCurrency:
                   ToAdd:=TFormatString(FloatToStrF(Args[doarg].VCurrency^,ffFixed,9999,Prec,FormatSettings));
@@ -586,6 +592,9 @@ begin
               end;
         'G' : begin
               ArgType:=ReadArgType;
+              { Delphi ignores a precision above 18 }
+              if Prec>18 then
+                Prec:=-1;
               Case ArgType of
                 vtCurrency:
                   ToAdd:=TFormatString(FloatToStrF(Args[doarg].VCurrency^,ffGeneral,Prec,3,FormatSettings));
@@ -597,6 +606,9 @@ begin
               end;
         'N' : begin
               ArgType:=ReadArgType;
+              { Delphi ignores a precision above 18 }
+              if Prec>18 then
+                Prec:=-1;
               Case ArgType of
                 vtCurrency:
                   ToAdd:=TFormatString(FloatToStrF(Args[doarg].VCurrency^,ffNumber,9999,Prec,FormatSettings));

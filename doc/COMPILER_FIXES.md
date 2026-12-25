@@ -1701,6 +1701,23 @@ Permanent regression test (the values are those of Delphi 13 Win64):
 
 - [RTL-test/semantic/variant_currency_real_semantic.dpr](../RTL-test/semantic/variant_currency_real_semantic.dpr)
 
+## Seventeen significant digits for a formatted Double
+
+`Format('%.17g', [1/3])` stopped at 15 digits where Extended is Double: the
+precision limit of the general and exponent formats was the default
+precision. A Double now takes up to 17 significant digits, as in Delphi
+(0.33333333333333331), in `%g`, `%e`, `FloatToStrF` and the decimals of `%f`
+and `%n`; a precision of 18 is 17, and `Format` ignores a precision above 18.
+The default without a precision stays 15, so `FloatToStr(0.1)` is 0.1.
+
+The digits are the correctly rounded ones, which read back as the same
+Double. Delphi's digits past the fifteenth are not always those: it prints
+0.1 with 17 digits as 0.1, and 2/3 as 0.66666666666666662.
+
+Permanent regression test (the text is that of Delphi 13 Win64):
+
+- [RTL-test/semantic/format_float_precision_semantic.dpr](../RTL-test/semantic/format_float_precision_semantic.dpr)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

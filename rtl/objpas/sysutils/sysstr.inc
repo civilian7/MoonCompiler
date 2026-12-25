@@ -2361,10 +2361,18 @@ End;
 
 
 const
-{$ifdef FPC_HAS_TYPE_EXTENDED}
+  { the most significant digits asked of a floating-point value.  A Double
+    needs 17 to be written without loss (Format('%.17g', [1/3]) is
+    0.33333333333333331, as in Delphi); the default stays at 15 where
+    Extended is Double, so FloatToStr(0.1) is 0.1 }
   maxdigits = 17;
+{$ifdef FPC_HAS_TYPE_EXTENDED}
+  defaultdigits = 17;
+  maxfixeddigits = 18;
 {$else}
-  maxdigits = 15;
+  defaultdigits = 15;
+  { decimals of the fixed format, as in Delphi }
+  maxfixeddigits = 17;
 {$endif}
 
 Function FloatToStrFIntl(const Value; format: TFloatFormat; Precision, Digits: Integer; ValueType: TFloatValue; Const FormatSettings: TFormatSettings): String;
@@ -2600,7 +2608,8 @@ Begin
           fvCurrency:
               If (Precision = -1) Or (Precision > 19) Then Precision := 19;
           else
-              If (Precision = -1) Or (Precision > maxdigits) Then Precision := maxdigits;
+              If Precision = -1 Then Precision := defaultdigits
+              Else If Precision > maxdigits Then Precision := maxdigits;
         end;
         { First convert to scientific format, with correct precision }
         case ValueType of
@@ -2619,7 +2628,8 @@ Begin
     ffExponent:
 
       Begin
-        If (Precision = -1) Or (Precision > maxdigits) Then Precision := maxdigits;
+        If Precision = -1 Then Precision := defaultdigits
+        Else If Precision > maxdigits Then Precision := maxdigits;
         case ValueType of
           fvDouble:
             Str(Double(Extended(Aligned(Value))):Precision+7, Result);
@@ -2672,7 +2682,7 @@ Begin
 
       Begin
         If Digits = -1 Then Digits := 2
-        Else If Digits > 18 Then Digits := 18;
+        Else If Digits > maxfixeddigits Then Digits := maxfixeddigits;
         case ValueType of
           fvDouble:
             Str(Double(Extended(Aligned(Value))):0:Digits, Result);
