@@ -1533,6 +1533,15 @@ implementation
          if codegenerror then
            exit;
 
+         { the negated value of an unrounded Currency stays unrounded }
+         if is_unrounded_currency(left) then
+           begin
+             result:=make_unrounded_currency(
+               cunaryminusnode.create(currency_to_scaled_real(left)));
+             left:=nil;
+             exit;
+           end;
+
          { Delphi promotes a live narrow operand to Integer. Select the
            operation type before constant folding too. }
          if is_currency(left.resultdef) then

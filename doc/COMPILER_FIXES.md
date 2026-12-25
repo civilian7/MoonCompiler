@@ -1625,6 +1625,33 @@ Permanent regression tests:
 
 - [tests/test/cg/tabscurrency1.pp](../tests/test/cg/tabscurrency1.pp)
 
+## Currency next to a real operand
+
+On targets where Currency is a scaled Int64, an operation between a Currency
+and a real operand converted the real operand to Currency first, so it was
+rounded to four decimals before the operation: `1000000 * 0.03545` gave 35400
+with a Double variable and 35500 with the literal, `Double := C + A` lost the
+fifth decimal, and `C * A = 35450` was False.
+
+Such an operation is now computed in double on the scaled Int64, as Delphi
+Win64 computes it: `C * A` is `Int64(C) * A`, `C / A` is `Int64(C) / A`,
+`C + A` is `Int64(C) + A * 10000`. The result is a Currency that is rounded to
+four decimals, half to even, only when it is stored in a Currency. A further
+real operation, a conversion to a real type, a comparison, `Round`, `Trunc` and
+`Abs` continue with the unrounded value, and where a routine has a real and a
+Currency overload the unrounded value goes to the real one. A real number
+divided by a Currency is a real number. A real constant that is a multiple of
+0.0001 is a Currency constant, as it is in Delphi, and keeps the exact Currency
+arithmetic; a constant expression of a Currency constant and a real constant
+is computed as a real number.
+
+Currency with Currency and Currency with an integer are unchanged: they stay
+exact where Delphi Win64 goes through a double.
+
+Permanent regression test (the values are those of Delphi 13 Win64):
+
+- [qualification/compiler-unleashed-mode/currency_real_mix.pas](../qualification/compiler-unleashed-mode/currency_real_mix.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

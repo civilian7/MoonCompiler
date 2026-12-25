@@ -50,6 +50,7 @@ interface
        private
           resultrealdefderef: tderef;
           function pass_typecheck_internal:tnode;
+          function typecheck_currency_real:tnode;
        public
           resultrealdef : tdef;
           addnodeflags : TAddNodeFlags;
@@ -2836,6 +2837,160 @@ const
       end;
 
 
+    function taddnode.typecheck_currency_real:tnode;
+      { Delphi computes an operation between a Currency and a real operand
+        in double on the scaled Int64 of the Currency: C*A is Int64(C)*A,
+        C/A is Int64(C)/A, C+A is Int64(C)+A*10000.  The result is a
+        Currency that is not rounded to four decimals until it is stored:
+        another real operation, a conversion to a real type and a
+        comparison continue with the unrounded value.  Converting the real
+        operand to Currency first, as before, rounded the rate of
+        C*0.03545 to 0.0355 before the multiplication.
+
+        A real constant that is a multiple of 0.0001 is a Currency constant
+        in Delphi: next to a Currency variable it keeps the exact Currency
+        arithmetic, except in a division, and elsewhere it joins as its
+        scaled value.  A number divided by a Currency is a real number, as
+        it is in Delphi. }
+      type
+        toperandkind = (ok_other,ok_currency,ok_unrounded,ok_real,ok_exactconst,ok_integer);
+      const
+        { a real constant that is a Currency value joins as its scaled
+          value, like a Currency }
+        currencykinds = [ok_currency,ok_unrounded,ok_exactconst];
+
+      function kind(n : tnode) : toperandkind;
+        var
+          scaledconst : int64;
+        begin
+          if is_unrounded_currency(n) then
+            result:=ok_unrounded
+          else if is_currency(n.resultdef) then
+            result:=ok_currency
+          else if (n.resultdef.typ=floatdef) and
+             (tfloatdef(n.resultdef).floattype in [s32real,s64real,s80real,sc80real,s128real]) then
+            begin
+              if real_const_is_exact_currency(n,scaledconst) then
+                result:=ok_exactconst
+              else
+                result:=ok_real;
+            end
+          else if is_integer(n.resultdef) then
+            result:=ok_integer
+          else
+            result:=ok_other;
+        end;
+
+      function scaleconst : tnode;
+        begin
+          result:=crealconstnode.create(10000.0,s64floattype);
+        end;
+
+      { the operand as a double.  A Currency is always its scaled Int64;
+        scaled multiplies another operand by 10000 to join it }
+      function realoperand(var n : tnode; k : toperandkind; scaled : boolean) : tnode;
+        var
+          scaledconst : int64;
+        begin
+          if k in [ok_currency,ok_unrounded] then
+            result:=currency_to_scaled_real(n)
+          else if scaled and (k=ok_exactconst) then
+            begin
+              real_const_is_exact_currency(n,scaledconst);
+              result:=crealconstnode.create(scaledconst,s64floattype);
+              n.free;
+            end
+          else
+            begin
+              result:=n;
+              inserttypeconv(result,s64floattype);
+              if scaled then
+                result:=caddnode.create(muln,result,scaleconst);
+            end;
+          n:=nil;
+        end;
+
+      var
+        lk,rk : toperandkind;
+        l,r   : tnode;
+        rv    : bestreal;
+      begin
+        result:=nil;
+        lk:=kind(left);
+        rk:=kind(right);
+        if (lk=ok_other) or (rk=ok_other) then
+          exit;
+        if not((lk=ok_unrounded) or (rk=ok_unrounded)) then
+          begin
+            if not(((lk=ok_currency) and (rk in [ok_real,ok_exactconst])) or
+                   ((rk=ok_currency) and (lk in [ok_real,ok_exactconst]))) then
+              exit;
+            { a constant expression is computed as a real number }
+            if (left.nodetype=ordconstn) and (right.nodetype=realconstn) then
+              begin
+                rv:=tordconstnode(left).value.svalue;
+                rv:=rv/10000.0;
+                l:=crealconstnode.create(rv,right.resultdef);
+                left.free;
+                left:=l;
+                typecheckpass(left);
+                exit;
+              end;
+            if (right.nodetype=ordconstn) and (left.nodetype=realconstn) then
+              begin
+                rv:=tordconstnode(right).value.svalue;
+                rv:=rv/10000.0;
+                r:=crealconstnode.create(rv,left.resultdef);
+                right.free;
+                right:=r;
+                typecheckpass(right);
+                exit;
+              end;
+            if (nodetype<>slashn) and
+               ((lk=ok_exactconst) or (rk=ok_exactconst)) then
+              exit;
+          end;
+
+        case nodetype of
+          muln:
+            begin
+              { a constant factor multiplies as it is }
+              l:=realoperand(left,lk,false);
+              r:=realoperand(right,rk,false);
+              result:=caddnode.create(muln,l,r);
+              { both factors scaled: one scale too many }
+              if (lk in [ok_currency,ok_unrounded]) and
+                 (rk in [ok_currency,ok_unrounded]) then
+                result:=caddnode.create(slashn,result,scaleconst);
+              result:=make_unrounded_currency(result);
+            end;
+          slashn:
+            begin
+              l:=realoperand(left,lk,lk=ok_exactconst);
+              r:=realoperand(right,rk,rk=ok_exactconst);
+              result:=caddnode.create(slashn,l,r);
+              if rk in currencykinds then
+                begin
+                  { a real number; the scales of two Currency operands
+                    cancel out }
+                  if not(lk in currencykinds) then
+                    result:=caddnode.create(muln,result,scaleconst);
+                end
+              else
+                result:=make_unrounded_currency(result);
+            end;
+          else
+            begin
+              l:=realoperand(left,lk,true);
+              r:=realoperand(right,rk,true);
+              result:=caddnode.create(nodetype,l,r);
+              if nodetype in [addn,subn] then
+                result:=make_unrounded_currency(result);
+            end;
+        end;
+      end;
+
+
     function taddnode.pass_typecheck_internal:tnode;
       var
         hp          : tnode;
@@ -3080,6 +3235,19 @@ const
                 { insert explicit typecast to default signed int }
                 right:=ctypeconvnode.create_internal(right,sinttype);
                 typecheckpass(right);
+              end;
+          end;
+
+        { an integer-backed Currency next to a real operand }
+        if (s64currencytype.typ<>floatdef) and
+           not(nf_is_currency in flags) and
+           (nodetype in [addn,subn,muln,slashn,ltn,lten,gtn,gten,equaln,unequaln]) then
+          begin
+            hp:=typecheck_currency_real;
+            if assigned(hp) then
+              begin
+                result:=hp;
+                exit;
               end;
           end;
 

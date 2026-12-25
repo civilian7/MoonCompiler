@@ -181,6 +181,17 @@ CASES = [
     # An ASCII character literal picks the WideChar overload, as in Delphi; -Sew makes warning 4104 fail it.
     ('char-literal-widechar', 'char_literal_widechar.pas', ['-Sew'],
      ['000 2 ,;']),
+    # A Currency next to a real operand: computed in double on the scaled value and rounded to four
+    # decimals only when stored, as Delphi does (C * 0.03545 rounded the rate to 0.0355 first). The
+    # program holds Delphi 13 Win64's values; the folded forms give what the run-time forms give.
+    ('currency-real-mix', 'currency_real_mix.pas', [],
+     ['fails 0']),
+    ('currency-real-mix-o1', 'currency_real_mix.pas', ['-O1'],
+     ['fails 0']),
+    ('currency-real-mix-o2', 'currency_real_mix.pas', ['-O2'],
+     ['fails 0']),
+    ('currency-real-mix-o3', 'currency_real_mix.pas', ['-O3'],
+     ['fails 0']),
 ]
 
 

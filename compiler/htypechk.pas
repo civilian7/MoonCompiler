@@ -3401,6 +3401,25 @@ implementation
                      eq:=te_equal;
                  end
               else
+              { an unrounded Currency (the result of an operation between a
+                Currency and a real operand) goes unrounded to a routine
+                that takes a real number, as it does in Delphi, where Round,
+                Abs and FloatToStr take an Extended: the real overload wins
+                over the Currency one, which would round the value to four
+                decimals first }
+               if assigned(currpara) and
+                  not(currpara.varspez in [vs_var,vs_out]) and
+                  is_unrounded_currency(currpt.left) and
+                  ((def_from=def_to) or
+                   ((def_to.typ=floatdef) and
+                    (tfloatdef(def_to).floattype in [s64real,s80real,sc80real]))) then
+                 begin
+                   if def_from=def_to then
+                     eq:=te_equal
+                   else
+                     eq:=te_exact;
+                 end
+              else
               { same definition -> exact }
                if (def_from=def_to) then
                  eq:=te_exact

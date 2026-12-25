@@ -47,7 +47,15 @@ interface
           { assignment-side storage view originating from an untyped var/out
             parameter; it remains valid after inline substitution gives the
             underlying storage a concrete type }
-          tcnf_formal_storage_view
+          tcnf_formal_storage_view,
+          { integer-backed Currency: the node is the result of an operation
+            between a Currency and a real operand.  Its operand is
+            Round(scaled value); a consumer that works in real arithmetic
+            (a real operand, a conversion to a real type, a comparison)
+            takes the scaled value before that rounding, as Delphi keeps the
+            intermediate result of such an expression unrounded until it is
+            stored in a Currency }
+          tcnf_unrounded_currency
        );
        ttypeconvnodeflags = set of ttypeconvnodeflag;
 
@@ -313,6 +321,12 @@ interface
        casnode : tasnodeclass = tasnode;
        cisnode : tisnodeclass=tisnode;
 
+    { integer-backed Currency in real arithmetic, see tcnf_unrounded_currency }
+    function is_unrounded_currency(n : tnode) : boolean;
+    function make_unrounded_currency(scaled : tnode) : tnode;
+    function currency_to_scaled_real(n : tnode) : tnode;
+    function real_const_is_exact_currency(n : tnode;out scaled : int64) : boolean;
+
     procedure inserttypeconv(var p:tnode;def:tdef);
     procedure inserttypeconv_explicit(var p:tnode;def:tdef);
     procedure inserttypeconv_internal(var p:tnode;def:tdef);
@@ -418,6 +432,80 @@ implementation
            p.fileinfo:=ttypeconvnode(p).left.fileinfo;
            typecheckpass(p);
          end;
+      end;
+
+
+    function is_unrounded_currency(n : tnode) : boolean;
+      begin
+        result:=(n.nodetype=typeconvn) and
+          (tcnf_unrounded_currency in ttypeconvnode(n).convnodeflags) and
+          assigned(n.resultdef) and
+          is_currency(n.resultdef) and
+          (ttypeconvnode(n).left.nodetype=inlinen) and
+          (tinlinenode(ttypeconvnode(n).left).inlinenumber=in_round_real) and
+          (tinlinenode(ttypeconvnode(n).left).left.nodetype<>callparan);
+      end;
+
+
+    function make_unrounded_currency(scaled : tnode) : tnode;
+      begin
+        result:=ctypeconvnode.create_internal(
+          cinlinenode.create(in_round_real,false,scaled),s64currencytype);
+        include(ttypeconvnode(result).convnodeflags,tcnf_unrounded_currency);
+      end;
+
+
+    function currency_to_scaled_real(n : tnode) : tnode;
+      var
+        hp : tnode;
+      begin
+        { the Int64 behind the Currency, as a double: no division by 10000 }
+        if is_unrounded_currency(n) then
+          begin
+            hp:=ttypeconvnode(n).left;
+            result:=tinlinenode(hp).left;
+            tinlinenode(hp).left:=nil;
+            n.free;
+          end
+        else if n.nodetype=ordconstn then
+          begin
+            result:=crealconstnode.create(tordconstnode(n).value.svalue,s64floattype);
+            n.free;
+          end
+        else
+          begin
+            result:=ctypeconvnode.create_internal(n,s64inttype);
+            typecheckpass(result);
+          end;
+        if result.resultdef<>s64floattype then
+          inserttypeconv(result,s64floattype);
+      end;
+
+
+    function real_const_is_exact_currency(n : tnode;out scaled : int64) : boolean;
+      var
+        d : double;
+      begin
+        { a real constant whose value is a multiple of 0.0001 is a Currency
+          constant next to a Currency operand, as in Delphi: 0.07 is 700
+          there, not double(0.07)*10000.  value_currency holds the decimal
+          value of the constant; it is exact when the double nearest to it
+          is the double of the constant }
+        result:=false;
+        scaled:=0;
+        if n.nodetype<>realconstn then
+          exit;
+        if not is_number_float(trealconstnode(n).value_real) or
+           (trealconstnode(n).value_real>=900000000000000.0) or
+           (trealconstnode(n).value_real<=-900000000000000.0) then
+          exit;
+        d:=double(trealconstnode(n).value_real);
+{$ifdef FPC_CURRENCY_IS_INT64}
+        scaled:=pint64(@(trealconstnode(n).value_currency))^;
+{$else}
+        scaled:=round(trealconstnode(n).value_currency*10000);
+{$endif}
+        result:=(double(scaled)/10000.0)=d;
       end;
 
 
@@ -1715,6 +1803,7 @@ implementation
     function ttypeconvnode.typecheck_int_to_real : tnode;
       var
         rv : bestreal;
+        hp : tnode;
       begin
         result:=nil;
         if left.nodetype=ordconstn then
@@ -1753,6 +1842,31 @@ implementation
             begin
               result:=caddnode.create(muln,getcopy,crealconstnode.create(10000.0,resultdef));
               include(result.flags,nf_is_currency);
+            end
+           else if is_unrounded_currency(left) then
+            begin
+              { the unrounded scaled value becomes the real value directly;
+                the product of two scaled values is divided once }
+              hp:=currency_to_scaled_real(left);
+              left:=nil;
+              if (hp.nodetype=slashn) and
+                 (taddnode(hp).right.nodetype=realconstn) and
+                 (trealconstnode(taddnode(hp).right).value_real=10000.0) then
+                begin
+                  result:=caddnode.create(slashn,taddnode(hp).left,
+                    crealconstnode.create(100000000.0,s64floattype));
+                  taddnode(hp).left:=nil;
+                  hp.free;
+                end
+              else
+                result:=caddnode.create(slashn,hp,
+                  crealconstnode.create(10000.0,s64floattype));
+              include(result.flags,nf_is_currency);
+              if resultdef<>s64floattype then
+                begin
+                  typecheckpass(result);
+                  result:=ctypeconvnode.create_explicit(result,resultdef);
+                end;
             end
            else if is_currency(left.resultdef) then
             begin
