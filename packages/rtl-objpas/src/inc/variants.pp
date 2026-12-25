@@ -825,7 +825,11 @@ begin
       Result := dest.vcurrency;
     end
   else
-    Result := VariantToCurrency(TVarData(V));
+    try
+      Result := VariantToCurrency(TVarData(V));
+    except
+      HandleConversionException(TVarData(V).vType,varCurrency);
+    end;
 end;
 
 function CustomVarToLStr(const v: TVarData; out s: AnsiString): Boolean;
@@ -1342,6 +1346,17 @@ begin
     end;
 end;
 
+{ An operand of another type next to a Currency, as Currency: out of range is
+  Delphi's EVariantOverflowError and not the bare error of the conversion }
+function OperandToCurrency(const v : TVarData) : Currency;
+begin
+  try
+    Result := VariantToCurrency(v);
+  except
+    HandleConversionException(v.vType, varCurrency);
+  end;
+end;
+
 function DoVarCmpCurr(const Left, Right: Currency): ShortInt;
 begin
   if Left < Right then
@@ -1529,7 +1544,7 @@ begin
         Result := DoVarCmpWStr(vl, vr, OpCode);
 {$ifndef FPUNONE}
     ctDate:     Result := DoVarCmpFloat(VariantToDate(vl), VariantToDate(vr), OpCode);
-    ctCurrency: Result := DoVarCmpCurr(VariantToCurrency(vl), VariantToCurrency(vr));
+    ctCurrency: Result := DoVarCmpCurr(OperandToCurrency(vl), OperandToCurrency(vr));
 {$endif}
     ctString:
       if (vl.vType = varString) and (vr.vType = varString) then
@@ -1931,17 +1946,68 @@ begin
 {$endif}
 end;
 
+{$ifndef FPUNONE}
+{ Dividend / Divisor, both whole numbers, rounded once to the nearest Double:
+  what Delphi gives for a number divided by a Currency.  Converting the two
+  to Double first rounds three times above 2^53. }
+function Int64Ratio(Dividend, Divisor : Int64) : Double;
+var
+  Quotient, Rest, Numerator, Denominator, Low, Half : QWord;
+  Scale, Shift : Integer;
+  Sticky : Boolean;
+  Factor : Double;
+begin
+  if Dividend < 0 then Numerator := QWord(-Dividend) else Numerator := QWord(Dividend);
+  if Divisor < 0 then Denominator := QWord(-Divisor) else Denominator := QWord(Divisor);
+  if (Numerator < QWord($20000000000000)) and (Denominator < QWord($20000000000000)) then
+    Exit(Double(Dividend) / Double(Divisor));
+  Quotient := Numerator div Denominator;
+  Rest := Numerator mod Denominator;
+  { binary digits after the point, until the quotient fills 63 bits }
+  Scale := 0;
+  while (Rest <> 0) and (Quotient < QWord($4000000000000000)) do
+    begin
+      Quotient := Quotient shl 1;
+      if Rest >= Denominator - Rest then
+        begin
+          Rest := Rest - (Denominator - Rest);
+          Quotient := Quotient or 1;
+        end
+      else
+        Rest := Rest shl 1;
+      Inc(Scale);
+    end;
+  Sticky := Rest <> 0;
+  Shift := 0;
+  while (Quotient shr Shift) >= QWord($20000000000000) do
+    Inc(Shift);
+  if Shift > 0 then
+    begin
+      Low := Quotient and ((QWord(1) shl Shift) - 1);
+      Half := QWord(1) shl (Shift - 1);
+      Quotient := Quotient shr Shift;
+      if (Low > Half) or ((Low = Half) and (Sticky or Odd(Quotient))) then
+        Inc(Quotient);
+    end;
+  { Quotient * 2^(Shift - Scale), exact: the power is within 2^-126..2^11 }
+  PInt64(@Factor)^ := Int64(1023 + Shift - Scale) shl 52;
+  Result := Double(Int64(Quotient)) * Factor;
+  if (Dividend < 0) <> (Divisor < 0) then
+    Result := -Result;
+end;
+{$endif}
+
 procedure DoVarOpCurr(var vl : TVarData; const vr : TVarData; const OpCode : TVarOp; const lct, rct : TCommonType);
 {$ifndef FPUNONE}
 var
-  c  : Currency;
+  c, cl, cr : Currency;
   d  : Double;
 begin
   case OpCode of
     opAdd:
-      c := VariantToCurrency(vl) + VariantToCurrency(vr);
+      c := OperandToCurrency(vl) + OperandToCurrency(vr);
     opSubtract:
-      c := VariantToCurrency(vl) - VariantToCurrency(vr);
+      c := OperandToCurrency(vl) - OperandToCurrency(vr);
     opMultiply:
       if lct = ctCurrency then
         if rct = ctCurrency then {both Currency}
@@ -1961,7 +2027,13 @@ begin
           c := VariantToCurrency(vl) / VariantToDouble(vr)
       else
         if rct = ctCurrency then begin {rigth Currency}
-          d := VariantToCurrency(vl) / VariantToCurrency(vr);
+          { a real number: the left operand as a Currency, divided
+            unrounded, as in Delphi }
+          cl := OperandToCurrency(vl);
+          cr := VariantToCurrency(vr);
+          if PInt64(@cr)^ = 0 then
+            raise EZeroDivide.Create(SZeroDivide);
+          d := Int64Ratio(PInt64(@cl)^, PInt64(@cr)^);
           DoVarClearIfComplex(vl);
           vl.vType := varDouble;
           vl.vDouble := d;

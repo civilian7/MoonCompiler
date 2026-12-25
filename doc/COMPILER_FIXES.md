@@ -1676,6 +1676,31 @@ Permanent regression test (the values are those of Delphi 13 Win64):
 
 - [qualification/compiler-unleashed-mode/currency_quotient.pas](../qualification/compiler-unleashed-mode/currency_quotient.pas)
 
+## Currency Variant next to a floating-point Variant
+
+Measured against Delphi 13 Win64, two things differed. A floating-point
+Variant converted to Currency (`C := V`, `VarAsType`, and the other operand of
+`+`, `-` and the comparisons, which Delphi converts to Currency first) is the
+exact value of the number times 10000, rounded to nearest, ties to even: the
+Double 0.00005 is 0.0001 and 0.03545 is 0.0355. The RTL rounded the double
+product, as the assignment of a Double variable does (0 and 0.0354). And a
+real Variant divided by a Currency Variant is a varDouble computed from the
+two scaled values without rounding; it was the Currency quotient rounded to
+four decimals (0.03545 / 1000000 gave 0).
+
+Out of the range of Currency is `EVariantOverflowError`, also for an Int64 or
+UInt64 Variant, which wrapped around: the largest Double is
+922337203685477.5 and the largest whole number 922337203685477. A date
+Variant converts as a Double does. The Double quotient is the exact quotient
+of the two scaled values rounded once, so it is right above 2^53 too.
+
+Multiplication and Currency / real needed no change in the RTL: they follow
+the compiler rule for a Currency next to a real operand.
+
+Permanent regression test (the values are those of Delphi 13 Win64):
+
+- [RTL-test/semantic/variant_currency_real_semantic.dpr](../RTL-test/semantic/variant_currency_real_semantic.dpr)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
