@@ -398,6 +398,25 @@ implementation
     end;
 
 
+  { RTTI_$$MGS_$$_<type>, INIT_$$MGS$_$<type>_$__$$_<nested type>, VMT_$$MGS_$$_<class>: a prefix in capital
+    letters, then the place of the unit's name taken by $MGS (make_mangledname for a canonical
+    specialization). A routine's name has no prefix ($MGS$_$...) and is not meant here: a routine is imported
+    from the package of the unit its definition was read from. }
+  function is_specialization_data_name(const name:TSymStr):boolean;
+    var
+      i,p : longint;
+    begin
+      result:=false;
+      p:=pos('_$$MGS',name);
+      if (p<2) or (p>16) then
+        exit;
+      for i:=1 to p-1 do
+        if not (name[i] in ['A'..'Z']) then
+          exit;
+      result:=true;
+    end;
+
+
   procedure export_unit(u: tmodule);
     var
       i : longint;
@@ -445,6 +464,25 @@ implementation
           if (sym.bind=AB_GLOBAL) and
              ((copy(sym.name,1,5)='RTTI_') or (copy(sym.name,1,5)='INIT_')) and
              (pos('_$$_def',sym.name)>0) then
+            varexport(sym.name);
+        end;
+
+      { The tables and variables of specializations (RTTI_$$MGS_$$_TARRAY$1$MGS<hash>): their names carry no
+        unit, so a module that refers to one - through a specialization it reuses from some unit's interface -
+        takes it from the first package a unit of which has the name among its public symbols
+        (findpackagewithsym). The symlist walks above do not export all of those: of a specialization made
+        only in an implementation export_typedef left out whatever is no class, record or interface
+        (System.Holiday's TArray<TNotifyEvent>, a variable's type there and an inline variable's; a
+        procedural type). A program over rtl.fpl then imported the dynamic array's RTTI, which vclctrls.fpl
+        exports and rtl.fpl did not: it did not start (0xC0000139; lumi refuses to link it, LUMI0011).
+        Whatever findpackagewithsym accepts is exported, by the same test: a global data symbol of the unit
+        with such a name. }
+      for i:=0 to u.publicasmsyms.count-1 do
+        begin
+          sym:=tasmsymbol(u.publicasmsyms[i]);
+          if (sym.bind=AB_GLOBAL) and
+             (sym.typ in [AT_DATA,AT_DATA_FORCEINDIRECT,AT_DATA_NOINDIRECT]) and
+             is_specialization_data_name(sym.name) then
             varexport(sym.name);
         end;
     end;

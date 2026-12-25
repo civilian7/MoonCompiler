@@ -1,0 +1,12 @@
+package ImplPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  GenBox,
+  ImplUnit;
+
+end.

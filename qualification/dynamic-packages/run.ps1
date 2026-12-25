@@ -338,6 +338,19 @@ try {
   $Round = @('late 1 2 kept TRUE TRUE', 'quiet 1 2 1 2', 'thread 00 56 main 1 2', 'early thread 1 2',
     'exit procedure', 'late gone kept', 'unloaded')
   Test-Host $Stage 'host22.exe' 0 ($Round + $Round + @('host22 ok')) | Out-Null
+
+  # Stage 13: specializations that are no class, record or interface, made only in a unit's implementation - a
+  # dynamic array of a method pointer (TArray<TNotifyEvent>), one made for an inline variable, a procedural
+  # type - and a generic class there: the host reuses those of UsePkg's interface and finds their symbols in
+  # ImplPkg first, which exports them.
+  $Stage = New-Stage 'stage13'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('ImplPkg', '130000000', 'GenBox', 'ImplUnit'),
+    @('UsePkg', '140000000', 'UseUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host23.pas' $Packages
+  Test-Host $Stage 'host23.exe' 0 @('4 3 2 2 5 0 3 TRUE', 'host23 ok') | Out-Null
 } catch {
   Add-Failure $_.Exception.Message
 }
