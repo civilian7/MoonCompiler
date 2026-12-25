@@ -7199,6 +7199,10 @@ implementation
                end;
              if pred_level=highest_precedence then
                p2:=factor(false,[])
+             else if oldt=_OP_IS then
+               { only the operand itself: when it turns out to name a type,
+                 the test is complete and what follows belongs to its result }
+               p2:=factor(false,[])
              else
                p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],nil);
              { a generic specialization on the right of a binary operator is
@@ -7361,9 +7365,26 @@ implementation
                        p1:=casnode.create(p1,p2);
                      _OP_IS:
                        begin
+                         { Delphi reads "O is TFoo and B" as
+                           "(O is TFoo) and B": a type on the right ends the
+                           test, and the operators that bind tighter than a
+                           comparison take its result as their left operand.
+                           Any other operand, a class reference variable
+                           for instance, is still an expression of its own
+                           ("O is CV and B" tests against "CV and B") }
+                         if not istypenode(p2) and
+                            (pred_level<>highest_precedence) then
+                           p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
+                         ptmp:=p2;
                          p1:=cisnode.create(p1,p2);
                          if is_not_op then
                            p1:=cnotnode.create(p1);
+                         if istypenode(ptmp) and
+                            (pred_level<>highest_precedence) then
+                           begin
+                             p1.fileinfo:=filepos;
+                             p1:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p1);
+                           end;
                        end;
                      else
                        internalerror(2019050528);

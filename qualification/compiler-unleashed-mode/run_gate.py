@@ -203,6 +203,14 @@ CASES = [
      ['fails 0']),
     ('currency-quotient-o3', 'currency_quotient.pas', ['-O3'],
      ['fails 0']),
+    # "O is TFoo and B" is "(O is TFoo) and B": a type on the right of "is" ends the test.
+    # Delphi 13 Win64's values; parenthesized tests keep their meaning.
+    ('is-type-operand', 'is_type_operand.pas', [],
+     ['fails 0']),
+    # ... and only a type: with a class reference variable "and" still belongs to the operand,
+    # which is an error, as in Delphi.
+    ('is-class-ref-operand', 'is_class_ref_operand.pas', [], None,
+     ['Operator is not overloaded: "Class Of TObject" and "Boolean"']),
 ]
 
 

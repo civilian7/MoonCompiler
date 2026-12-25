@@ -1718,6 +1718,27 @@ Permanent regression test (the text is that of Delphi 13 Win64):
 
 - [RTL-test/semantic/format_float_precision_semantic.dpr](../RTL-test/semantic/format_float_precision_semantic.dpr)
 
+## A type on the right of `is` ends the test
+
+`if O is TStringList and B then` did not compile: the operand of `is` was
+read as an expression of the next precedence level, so the test was against
+`TStringList and B`. Delphi reads `(O is TStringList) and B`. When the
+operand of `is` is a type, the test is now complete there and `and`, `or`,
+`xor` and the other operators that bind tighter than a comparison take its
+result as their left operand; `=`, `<>` and `in` follow as before.
+
+Nothing that compiled changes its meaning. An operand that is not a type, a
+class reference variable for instance, is still an expression of its own:
+`O is CV and B` tests against `CV and B`, an error here and in Delphi. What
+is left of `is` is unchanged as well: `B and O is TFoo` is
+`(B and O) is TFoo`, and `O is TFoo and P is TBar` needs its parentheses in
+Delphi too.
+
+Permanent regression tests (the values are those of Delphi 13 Win64):
+
+- [qualification/compiler-unleashed-mode/is_type_operand.pas](../qualification/compiler-unleashed-mode/is_type_operand.pas)
+- [qualification/compiler-unleashed-mode/is_class_ref_operand.pas](../qualification/compiler-unleashed-mode/is_class_ref_operand.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
