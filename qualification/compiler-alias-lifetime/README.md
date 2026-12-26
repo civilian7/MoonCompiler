@@ -17,7 +17,8 @@ installed `msg2inc`. A separate stand can pass `--command <build.json>` instead 
 That form also needs `--msg2inc` if its source has no generated message includes.
 
 The full runner adds two direct ownership counters to TSymtable and traces actual
-`re_resolve`, builds the instrumented compiler, runs the PPU gate, adds three
+`re_resolve`, has the units freed before the exit (`exit_after_compile` leaves
+them to the process end), builds the instrumented compiler, runs the PPU gate, adds three
 cross-unit strong aliases, and changes interface AASMTAI. Clean and incremental
 selfbuilds must finish with zero tables and zero refs; the incremental build must
 actually execute `re_resolve`. Compilers built by both paths then compile the

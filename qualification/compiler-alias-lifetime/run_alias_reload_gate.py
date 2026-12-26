@@ -35,6 +35,10 @@ def instrument(source):
     code = replace_once(code, '        Message1(unit_u_reresolving_unit,modulename^);',
                         "        WriteLn('L2_RERESOLVE ',modulename^);\n        Message1(unit_u_reresolving_unit,modulename^);")
     path.write_text(code)
+    # The command line compiler leaves the loaded units to the end of the process;
+    # the ownership counts need them freed, as in a compiler that goes on.
+    path = source / 'pp.pas'
+    path.write_text(replace_once(path.read_text(), '  exit_after_compile:=true;', '  exit_after_compile:=false;'))
 
 
 def main():
@@ -79,7 +83,7 @@ def main():
             raise RuntimeError('msg2inc did not generate both message includes')
     assert any('{source}' in item for item in template)
     assert any('{output}' in item for item in template)
-    original = {name: (source / name).read_bytes() for name in ('symbase.pas', 'fppu.pas')}
+    original = {name: (source / name).read_bytes() for name in ('symbase.pas', 'fppu.pas', 'pp.pas')}
     executable = 'pp.exe' if os.name == 'nt' else 'pp'
 
     def build(name, builder=None, incremental=False, ownership=False):
