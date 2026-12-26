@@ -572,7 +572,9 @@ implementation
       begin
          branch:=default(tbranchtype);
          consume(_CASE);
+         of_header_level:=bracket_level;
          caseexpr:=comp_expr([ef_accept_equal]);
+         of_header_level:=-1;
          { determines result type }
          do_typecheckpass(caseexpr);
          { variants must be accepted, but first they must be converted to integer }
@@ -1000,7 +1002,9 @@ implementation
         firstcond:=nil;
         if not is_wildcard_underscore then
           begin
+            of_header_level:=bracket_level;
             firstcond:=comp_expr([ef_accept_equal]);
+            of_header_level:=-1;
             do_typecheckpass(firstcond);
             if current_scanner.token=_OF then
               begin
@@ -3200,7 +3204,7 @@ implementation
          withblockst := nil;
          hdef := nil;
          if (m_autofree in current_settings.modeswitches) and
-            (current_scanner.token in [_VAR,_AUTOFREE]) then
+            ((current_scanner.token=_VAR) or soft_keyword_ahead(_AUTOFREE,false)) then
            begin
              lifetime_filepos := current_filepos;
              { scope the inline var (and any hidden tcsym) to the with-body
@@ -3245,7 +3249,7 @@ implementation
                      lifetime_init := nil;
                      if try_to_consume(_ASSIGNMENT) then
                        begin
-                         if current_scanner.token = _AUTOFREE then
+                         if soft_keyword_ahead(_AUTOFREE,false) then
                            begin
                              consume(_AUTOFREE);
                              lifetime_autofree := true;
@@ -3283,7 +3287,7 @@ implementation
                  else
                    begin
                      consume(_ASSIGNMENT);
-                     if current_scanner.token = _AUTOFREE then
+                     if soft_keyword_ahead(_AUTOFREE,false) then
                        begin
                          consume(_AUTOFREE);
                          lifetime_autofree := true;
@@ -3365,7 +3369,7 @@ implementation
                begin
                  lifetime_filepos := current_filepos;
                  consume(_ASSIGNMENT);
-                 if current_scanner.token = _AUTOFREE then
+                 if soft_keyword_ahead(_AUTOFREE,false) then
                    begin
                      consume(_AUTOFREE);
                      lifetime_autofree := true;
@@ -4876,7 +4880,7 @@ implementation
               { optional `autofree` modifier on the init
                 expression. Sets up an automatic .Free at scope exit. }
               autofree_active := false;
-              if current_scanner.token = _AUTOFREE then
+              if soft_keyword_ahead(_AUTOFREE,false) then
                 begin
                   consume(_AUTOFREE);
                   autofree_active := (sc.count = 1);
@@ -5728,10 +5732,21 @@ implementation
          labisstring: boolean;
          labidx     : longint;
          labcode    : word;
+         starttoken : ttoken;
       begin
          filepos:=current_tokenpos;
          code:=nil;
-         case current_scanner.token of
+         { match, lock... are read as identifiers }
+         starttoken:=current_scanner.token;
+         if starttoken=_ID then
+           case current_scanner.idtoken of
+             _MATCH,_LOCK,_TRYLOCK,_DEFER:
+               if soft_keyword_ahead(current_scanner.idtoken,true) then
+                 starttoken:=current_scanner.idtoken;
+             else
+               ;
+           end;
+         case starttoken of
             _GOTO :
               begin
                  if not(cs_support_goto in current_settings.moduleswitches) then
@@ -6019,8 +6034,7 @@ implementation
            begin
              { Inline static declaration: `static name := ...` inside a body }
              if (m_inline_static in current_settings.modeswitches) and
-                (current_scanner.token=_ID) and
-                (current_scanner.idtoken=_STATIC) then
+                soft_keyword_ahead(_STATIC,true) then
                begin
                  code:=inline_static_statement(false);
                  if assigned(code) then
@@ -6030,8 +6044,7 @@ implementation
                per-thread guard so the init runs once per thread on first
                reach. `threadstatic name := ...` }
              if (m_thread_static in current_settings.modeswitches) and
-                (current_scanner.token=_ID) and
-                (current_scanner.idtoken=_THREADSTATIC) then
+                soft_keyword_ahead(_THREADSTATIC,true) then
                begin
                  code:=inline_static_statement(true);
                  if assigned(code) then
@@ -6782,7 +6795,7 @@ implementation
         body: tnode;
       begin
         consume(_DEFER);
-        if current_scanner.token=_DEFER then
+        if soft_keyword_ahead(_DEFER,true) then
           begin
             Message(parser_e_defer_inside_defer);
             consume(_DEFER);
@@ -7108,11 +7121,18 @@ implementation
 
 
     function statement_expr(var p1 : tnode) : boolean;
+      var
+        starttoken : ttoken;
+        saved_header_level : longint;
       begin
         if not (m_statement_expressions in current_settings.modeswitches) then
           exit(false);
         result:=true;
-        case current_scanner.token of
+        saved_header_level:=of_header_level;
+        starttoken:=current_scanner.token;
+        if soft_keyword_ahead(_MATCH,false) then
+          starttoken:=_MATCH;
+        case starttoken of
         _IF: p1:=if_statement(true);
         _CASE: p1:=case_statement(true);
         _MATCH: p1:=match_statement(true);
@@ -7120,6 +7140,7 @@ implementation
         else
           result:=false;
         end;
+        of_header_level:=saved_header_level;
       end;
 
 end.

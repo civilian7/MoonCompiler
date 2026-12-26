@@ -5263,6 +5263,16 @@ implementation
            else
              isspecialize:=ef_had_specialize in flags;
 
+           { a match expression: match is read as an identifier }
+           if (current_scanner.idtoken=_MATCH) and
+              (m_statement_expressions in current_settings.modeswitches) and
+              soft_keyword_ahead(_MATCH,false) and
+              statement_expr(p1) then
+             begin
+               again:=false;
+               exit;
+             end;
+
            { composablerecords: offsetof(TStruct.path.to.field) returns byte
              offset; bitoffsetof returns bit offset (always defined, even for
              sub-byte bitpacked fields). pattern-detected here so we don't
@@ -5332,8 +5342,9 @@ implementation
                if not assigned(srsym) then
                  begin
                    consume(_ID);
-                   if current_scanner.token in [_BEGIN,_IF,_CASE,_MATCH,_TRY,
-                        _WHILE,_FOR,_REPEAT,_WITH,_GOTO,_RAISE] then
+                   if (current_scanner.token in [_BEGIN,_IF,_CASE,_TRY,
+                        _WHILE,_FOR,_REPEAT,_WITH,_GOTO,_RAISE]) or
+                      soft_keyword_ahead(_MATCH,true) then
                      begin
                        pd:=read_async_block(true,current_scanner.token<>_BEGIN);
                        do_proc_call(pd.procsym,pd.owner,nil,
@@ -7889,7 +7900,7 @@ implementation
                 consume(_ASSIGNMENT);
                 { classic-var autofree -- `x := autofree T.Create` }
                 autofree_active := (m_autofree in current_settings.modeswitches) and
-                                   (current_scanner.token = _AUTOFREE);
+                                   soft_keyword_ahead(_AUTOFREE,false);
                 if autofree_active then
                   consume(_AUTOFREE);
                 { tuple literal RHS? rewrite as per-field assignments }

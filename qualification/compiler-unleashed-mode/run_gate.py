@@ -261,6 +261,12 @@ CASES = [
      ['1 2 3 4 5 6 0', '7 8 9 10 11 12 0', '79 13 14 hello hello TBase 7 70000', 'TRUE TRUE TRUE 8', '0']),
     ('branch-nil-type-o3', 'branch_nil_type.pas', ['-O3'],
      ['1 2 3 4 5 6 0', '7 8 9 10 11 12 0', '79 13 14 hello hello TBase 7 70000', 'TRUE TRUE TRUE 8', '0']),
+    # match, lock, trylock, defer and autofree as names next to the keywords.
+    ('soft-keyword-name', 'soft_keyword_name.pas', [],
+     ['A two three three 18 17  9', '31 3', 'NNN fourN 4N 40N  4', 'NNN eightNN 8NN 80N  8', 'big locked tried deferred', 'three eight >2 3 1..5 61 five 1', 'ML2T3L4MMM two 14 13 1 2', '6TRUE~ end']),
+    # The name and the keyword are both possible, or neither is.
+    ('soft-keyword-reject', 'soft_keyword_reject.pas', [], None,
+     ['soft_keyword_reject.pas(28,3) Error: "defer" can be', 'soft_keyword_reject.pas(29,8) Error: "autofree" can be', 'soft_keyword_reject.pas(37,3) Error: Identifier not found "match"', 'soft_keyword_reject.pas(38,3) Error: Identifier not found "lock"', 'soft_keyword_reject.pas(39,8) Error: Identifier not found "match"']),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

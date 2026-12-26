@@ -389,6 +389,8 @@ type
   ttokenidx=array[tokenlenmin..tokenlenmax,'A'..'Z'] of tokenidxrec;
 
 var
+  { MATCH, LOCK, TRYLOCK, DEFER and AUTOFREE are names in Delphi code: they are
+    read as identifiers, and soft_keyword_ahead (pbase) finds the keywords }
   arraytokeninfo : ttokenarray =(
       (str:''              ;special:true ;keyword:[m_none];op:NOTOKEN),
     { Operators which can be overloaded }
@@ -506,7 +508,7 @@ var
       (str:'GOTO'          ;special:false;keyword:alllanguagemodes;op:NOTOKEN),
       (str:'HUGE'          ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'LAST'          ;special:false;keyword:[m_none];op:NOTOKEN),
-      (str:'LOCK'          ;special:false;keyword:[m_lock];op:NOTOKEN),
+      (str:'LOCK'          ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'NAME'          ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'NEAR'          ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'READ'          ;special:false;keyword:[m_none];op:NOTOKEN),
@@ -525,7 +527,7 @@ var
       (str:'CDECL'         ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'CLASS'         ;special:false;keyword:[m_class];op:NOTOKEN),
       (str:'CONST'         ;special:false;keyword:alllanguagemodes;op:NOTOKEN),
-      (str:'DEFER'         ;special:false;keyword:[m_autofree];op:NOTOKEN),
+      (str:'DEFER'         ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'EQUAL'         ;special:false;keyword:[m_none];op:NOTOKEN), { delphi operator name }
       (str:'FAR16'         ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'FINAL'         ;special:false;keyword:[m_none];op:NOTOKEN),
@@ -533,7 +535,7 @@ var
       (str:'INDEX'         ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'LABEL'         ;special:false;keyword:alllanguagemodes;op:NOTOKEN),
       (str:'LOCAL'         ;special:false;keyword:[m_none];op:NOTOKEN),
-      (str:'MATCH'         ;special:false;keyword:[m_match];op:NOTOKEN),
+      (str:'MATCH'         ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'RAISE'         ;special:false;keyword:[m_except];op:NOTOKEN),
       (str:'UNTIL'         ;special:false;keyword:alllanguagemodes;op:NOTOKEN),
       (str:'WHILE'         ;special:false;keyword:alllanguagemodes;op:NOTOKEN),
@@ -587,12 +589,12 @@ var
       (str:'SECTION'       ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'STDCALL'       ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'SYSCALL'       ;special:false;keyword:[m_none];op:NOTOKEN),
-      (str:'TRYLOCK'       ;special:false;keyword:[m_lock];op:NOTOKEN),
+      (str:'TRYLOCK'       ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'VARARGS'       ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'VIRTUAL'       ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'ABSOLUTE'      ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'ABSTRACT'      ;special:false;keyword:[m_none];op:NOTOKEN),
-      (str:'AUTOFREE'      ;special:false;keyword:[m_autofree];op:NOTOKEN),
+      (str:'AUTOFREE'      ;special:false;keyword:[m_none];op:NOTOKEN),
       (str:'BASELAST'      ;special:false;keyword:[m_none];op:NOTOKEN),   { Syscall variation on Amiga-likes }
       (str:'BASENONE'      ;special:false;keyword:[m_none];op:NOTOKEN),   { Syscall variation on Amiga-likes }
       (str:'BASESYSV'      ;special:false;keyword:[m_none];op:NOTOKEN),   { Syscall variation on MorphOS }

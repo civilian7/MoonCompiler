@@ -194,6 +194,8 @@ interface
 
           { stack of outer recording buffers (nested generic templates) }
           recordouterstack : trecordstack;
+          { recording by startpeektokens }
+          peeking : boolean;
 
           { current macro nesting depth }
           macro_nesting_depth,
@@ -263,6 +265,9 @@ interface
             with each frame's state swapped in. }
           procedure record_token_active;
           procedure startrecordtokens(buf:tdynamicarray);
+          { as startrecordtokens, to look at the tokens ahead and replay them:
+            an outer recording gets them when they are replayed, not twice }
+          procedure startpeektokens(buf:tdynamicarray);
           procedure stoprecordtokens;
           procedure free_recordouterstack;
           function is_recording_tokens:boolean;
@@ -3688,6 +3693,7 @@ type
         preprocstack:=nil;
         replaystack:=nil;
         recordouterstack:=nil;
+        peeking:=false;
         comment_level:=0;
         yylexcount:=0;
         block_type:=bt_general;
@@ -3933,10 +3939,20 @@ type
       end;
 
 
+    procedure tscannerfile.startpeektokens(buf:tdynamicarray);
+      begin
+        if peeking then
+          internalerror(2026122601);
+        startrecordtokens(buf);
+        peeking:=true;
+      end;
+
+
     procedure tscannerfile.stoprecordtokens;
       var
         frame : trecordstack;
       begin
+        peeking:=false;
         if not assigned(recordtokenbuf) then
           internalerror(200511174);
         if assigned(recordouterstack) then
@@ -4307,7 +4323,7 @@ type
         record_token_active;
         { then walk outer frames and record into each, swapping their
           last_* state in so per-frame markers are emitted correctly }
-        if assigned(recordouterstack) then
+        if assigned(recordouterstack) and not peeking then
           begin
             saved_buf:=recordtokenbuf;
             saved_settings:=last_settings;

@@ -1930,6 +1930,35 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/branch_nil_type.pas](../qualification/compiler-unleashed-mode/branch_nil_type.pas)
 
+## match, lock, trylock, defer and autofree could not be names
+
+Delphi sources use these words as names: the `Match` method and parameter of the
+Office servers `Excel2010` and `Access2010`, for example. Unleashed mode read
+them as reserved words everywhere but after a dot. They are read as identifiers
+now, and only at the start of a statement or of an operand the tokens that
+follow decide (`soft_keyword_ahead` in `pbase.pas`):
+
+- Before `:=`, `;`, `)`, `.`, a binary operator and the like it is the name;
+  before the start of an operand (`match X of`) the keyword.
+- `match (`, `match [` and `match -` are read ahead to the end of the
+  expression: with `OF`, or with a colon at the start of a statement, it is the
+  keyword, otherwise the name.
+- In the header of `case` and `match` the `OF` belongs to the header:
+  `case Match(X) of` calls a visible `Match`. Without one it is the keyword, as
+  before; `case (match (X) of ... end) of` is always the keyword.
+- An operand `match (X): ...` without a subject is the keyword only without a
+  visible `Match`, as the colon can be a width: `Write(Match(X):5)`.
+- `lock (A)` and `trylock (A)` are the keyword before `DO` (or `WAIT`).
+- `defer (X).Done` and `autofree (X)` look like calls to the end. With a
+  visible symbol of that name they are error 03451; `&Defer` is the name.
+
+`static` and `threadstatic` start a declaration only before an identifier.
+
+Permanent regression tests:
+
+- [qualification/compiler-unleashed-mode/soft_keyword_name.pas](../qualification/compiler-unleashed-mode/soft_keyword_name.pas)
+- [qualification/compiler-unleashed-mode/soft_keyword_reject.pas](../qualification/compiler-unleashed-mode/soft_keyword_reject.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

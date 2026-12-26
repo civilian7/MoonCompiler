@@ -40,6 +40,13 @@ interface
        { true, if we are after an assignment }
        afterassignment : boolean = false;
 
+       { how many parentheses and brackets are open }
+       bracket_level : longint = 0;
+
+       { bracket_level of the expression between CASE or MATCH and its OF, that
+         is read now; -1 if there is none }
+       of_header_level : longint = -1;
+
        { true, if we are parsing arguments }
        in_args : boolean = false;
 
@@ -82,6 +89,12 @@ interface
     { consumes token i, if the current token is unequal i }
     { a syntax error is written                           }
     procedure consume(i : ttoken);
+
+    { match, lock, trylock, defer, autofree and (thread)static are names in
+      Delphi code, and are read as identifiers. True if the current token is
+      such a word (atoken) used as the keyword. startstatement: at the start of
+      a statement, otherwise in an expression. }
+    function soft_keyword_ahead(atoken : ttoken;startstatement : boolean) : boolean;
 
     { Same as consume, but will not attempt to read next token if the token is a point }
 
@@ -287,6 +300,19 @@ implementation
 
     { consumes token i, write error if token is different }
 
+    procedure count_bracket;
+      begin
+        case current_scanner.token of
+          _LKLAMMER,_LECKKLAMMER:
+            inc(bracket_level);
+          _RKLAMMER,_RECKKLAMMER:
+            dec(bracket_level);
+          else
+            ;
+        end;
+      end;
+
+
     procedure consume(i : ttoken);
 
     begin
@@ -305,9 +331,181 @@ implementation
           begin
             if current_scanner.token=_END then
               last_endtoken_filepos:=current_tokenpos;
+            count_bracket;
             current_scanner.readtoken(true);
           end;
       end;
+
+
+    function soft_keyword_ahead(atoken : ttoken;startstatement : boolean) : boolean;
+      var
+        next,
+        stop : ttoken;
+
+      { What follows the word, without parsing it: next is the token behind it.
+        If that opens a parenthesis or a bracket, or is a sign, stop is
+          - for match the token that ends the expression after it: OF, a colon,
+            or one no expression goes on with;
+          - for the other words the token behind the closing parenthesis. }
+      procedure look_ahead;
+        var
+          peekbuf : tdynamicarray;
+          saved_level,
+          depth,cases,ifs : longint;
+          done : boolean;
+        begin
+          stop:=NOTOKEN;
+          saved_level:=bracket_level;
+          peekbuf:=tdynamicarray.create(64);
+          current_scanner.startpeektokens(peekbuf);
+          consume(_ID);
+          next:=current_scanner.token;
+          if (next=_LKLAMMER) or
+             ((atoken=_MATCH) and (next in [_LECKKLAMMER,_PLUS,_MINUS])) then
+            begin
+              depth:=0;
+              cases:=0;
+              ifs:=0;
+              repeat
+                done:=current_scanner.token=_EOF;
+                case current_scanner.token of
+                  _LKLAMMER,_LECKKLAMMER:
+                    inc(depth);
+                  _RKLAMMER,_RECKKLAMMER:
+                    begin
+                      done:=done or (depth=0);
+                      dec(depth);
+                    end;
+                  else
+                    if depth=0 then
+                      if atoken<>_MATCH then
+                        done:=true
+                      else
+                        case current_scanner.token of
+                          { their OF, THEN and ELSE belong to the expression }
+                          _CASE:
+                            inc(cases);
+                          _IF:
+                            inc(ifs,2);
+                          _OF:
+                            if cases>0 then
+                              dec(cases)
+                            else
+                              done:=true;
+                          _THEN,_ELSE:
+                            if ifs>0 then
+                              dec(ifs)
+                            else
+                              done:=true;
+                          _COLON,_SEMICOLON,_COMMA,_ASSIGNMENT,_POINTPOINT,_END,
+                          _DO,_TO,_DOWNTO,_UNTIL,_EXCEPT,_FINALLY,
+                          _PLUSASN,_MINUSASN,_STARASN,_SLASHASN,
+                          _BEGIN,_VAR,_CONST,_TYPE,_PROCEDURE,_FUNCTION:
+                            done:=true;
+                          else
+                            ;
+                        end;
+                end;
+                if not done then
+                  consume(current_scanner.token);
+              until done;
+              stop:=current_scanner.token;
+            end;
+          current_scanner.stoprecordtokens;
+          current_scanner.startreplaytokens(peekbuf,false);
+          bracket_level:=saved_level;
+        end;
+
+      { an ordinary symbol of this name is in scope }
+      function is_visible(out sym : tsym) : boolean;
+        var
+          symtable : TSymtable;
+        begin
+          result:=searchsym(current_scanner.pattern,sym,symtable) and assigned(sym);
+        end;
+
+      { a name is followed by one of these, an operand never starts with them }
+      function follows_name : boolean;
+        begin
+          case next of
+            _SEMICOLON,_COLON,_COMMA,_POINT,_POINTPOINT,_CARET,_RKLAMMER,_RECKKLAMMER,
+            _ASSIGNMENT,_PLUSASN,_MINUSASN,_STARASN,_SLASHASN,
+            _ANDASN,_ORASN,_XORASN,_DIVASN,_MODASN,_SHLASN,_SHRASN,
+            _EQ,_NE,_LT,_GT,_LTE,_GTE,_STAR,_SLASH,_STARSTAR,_SYMDIF,_PIPE,_AMPERSAND,
+            _OP_AS,_OP_IN,_OP_IS,_OP_OR,_OP_AND,_OP_DIV,_OP_MOD,_OP_SHL,_OP_SHR,_OP_XOR,
+            _OF,_DO,_THEN,_ELSE,_OTHERWISE,_TO,_DOWNTO,_UNTIL,_EXCEPT,_FINALLY,_END,
+            _INTERP_EXPR_END,_EOF:
+              result:=true;
+            else
+              result:=false;
+          end;
+        end;
+
+      var
+        enabled : boolean;
+        sym : tsym;
+      begin
+        { a generic of a unit compiled before they were read as identifiers }
+        if current_scanner.token=atoken then
+          exit(true);
+        result:=false;
+        if (current_scanner.token<>_ID) or (current_scanner.idtoken<>atoken) then
+          exit;
+        case atoken of
+          _MATCH:
+            enabled:=m_match in current_settings.modeswitches;
+          _LOCK,_TRYLOCK:
+            enabled:=startstatement and (m_lock in current_settings.modeswitches);
+          _DEFER,_AUTOFREE:
+            enabled:=m_autofree in current_settings.modeswitches;
+          else
+            enabled:=true;
+        end;
+        if not enabled then
+          exit;
+        look_ahead;
+        case atoken of
+          _MATCH:
+            if startstatement and (next=_END) then
+              { an empty match, or the call of a Match before END }
+              result:=not is_visible(sym)
+            else if startstatement and (next in [_PLUS,_MINUS]) then
+              result:=true
+            else if stop=_OF then
+              { Only CASE or MATCH reads OF after a name: "case Match(X) of" }
+              result:=(of_header_level<>bracket_level) or not is_visible(sym)
+            else if stop=_COLON then
+              { a match without a subject, "match (A>1): ...". After a name the
+                colon is a width, "Write(Match(X):5)", or ends a case label. }
+              result:=startstatement or not is_visible(sym)
+            else
+              result:=(stop=NOTOKEN) and not follows_name;
+          _LOCK,_TRYLOCK:
+            { "lock do", "lock(A, B) do", "trylock(A) wait N do" }
+            if next=_LKLAMMER then
+              result:=(stop=_DO) or (stop=_ID)
+            else
+              result:=(next=_DO) or not(follows_name or (next=_LECKKLAMMER));
+          _DEFER,_AUTOFREE:
+            if next=_LKLAMMER then
+              begin
+                result:=not is_visible(sym);
+                { "Defer(X);" is a call, "defer (X);" no statement }
+                if not result and
+                   ((atoken=_AUTOFREE) or not(stop in [_SEMICOLON,_END,_ELSE,_UNTIL,_EXCEPT,_FINALLY])) then
+                  Message1(parser_e_soft_keyword_or_name,current_scanner.orgpattern);
+              end
+            else if (atoken=_DEFER) and (next in [_SEMICOLON,_END,_ELSE,_UNTIL,_EXCEPT,_FINALLY]) then
+              { an empty statement deferred, or a call }
+              result:=not is_visible(sym)
+            else
+              result:=not(follows_name or (next in [_LECKKLAMMER,_PLUS,_MINUS]));
+          else
+            { "static Count := 0", "static Count: Integer" }
+            result:=next=_ID;
+        end;
+      end;
+
 
     procedure consume_last_dot;
 
@@ -331,6 +529,7 @@ implementation
            try_to_consume:=true;
            if current_scanner.token=_END then
             last_endtoken_filepos:=current_tokenpos;
+           count_bracket;
            current_scanner.readtoken(true);
          end;
       end;

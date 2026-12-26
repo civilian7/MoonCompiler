@@ -1851,6 +1851,10 @@ parser_w_branch_value_loss=03450_W_"$1" value in an expression of type "$2", whi
 % The values of an if, case, match or try expression are converted to a number
 % type that can lose a part of them, such as an Int64 to a Double.
 
+parser_e_soft_keyword_or_name=03451_E_"$1" can be the keyword or the name "$1" here: write "&$1" for the name, or no parenthesis right after the keyword
+% "autofree (X)" and "defer (X).Done" read as a call as well when a symbol of
+% that name is visible.
+
 parser_e_reexport_uses_in_implementation=03448_E_A used unit can be re-exported ("export $1") only in the interface uses clause
 % "uses export" passes the used units on to the units that use this one, which see
 % only its interface. In the implementation uses clause there is nothing to pass on.
