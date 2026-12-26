@@ -1336,6 +1336,7 @@ implementation
          old_checkforwarddefs: TFPObjectList;
          flags : thccflags;
          setdummysym,
+         completes_forward,
          first,
          isgeneric,
          isunique,
@@ -1365,6 +1366,7 @@ implementation
            defpos:=current_tokenpos;
            istyperenaming:=false;
            setdummysym:=false;
+           completes_forward:=false;
            expose_this:=false;
            generictypelist:=nil;
            localgenerictokenbuf:=nil;
@@ -1458,6 +1460,7 @@ implementation
                  ) then
                begin
                  hdef:=parse_forward_declaration(sym,gentypename,genorgtypename,nil,generictypelist,newtype);
+                 completes_forward:=assigned(newtype);
                end;
             end;
            { no old type reused ? Then insert this new type }
@@ -1822,7 +1825,9 @@ implementation
 
               { if we have a real type definition or a unique type we may bind
                 attributes to this def }
-              if not istyperenaming or isunique then
+              if completes_forward then
+                trtti_attribute_list.bind_completed(rtti_attrs_def,tstoreddef(hdef).rtti_attribute_list)
+              else if not istyperenaming or isunique then
                 trtti_attribute_list.bind(rtti_attrs_def,tstoreddef(hdef).rtti_attribute_list);
 
               if df_generic in hdef.defoptions then

@@ -85,6 +85,10 @@ interface
           { if the attribute list is bound to a def or symbol }
           is_bound : Boolean;
           class procedure bind(var dangling,owned:trtti_attribute_list; field:tsym=nil);
+          { as bind, for the second declaration of a type: its forward declaration
+            may have attributes too (owned); the type has both, those of the
+            forward declaration last (as Delphi) }
+          class procedure bind_completed(var dangling,owned:trtti_attribute_list);
           class procedure copyandbind(alist :trtti_attribute_list; var owned : trtti_attribute_list; field:tsym=nil);
           procedure addattribute(atypesym:tsym;typeconstr:tdef;constructorcall:tnode;constref paras:array of tnode);
           procedure addattribute(attr:trtti_attribute);
@@ -3712,6 +3716,29 @@ implementation
         owned:=dangling;
         dangling:=nil;
       end;
+
+    class procedure trtti_attribute_list.bind_completed(var dangling,owned:trtti_attribute_list);
+      var
+        forwardlist : trtti_attribute_list;
+        i : longint;
+      begin
+        if not assigned(dangling) then
+          exit;
+        forwardlist:=owned;
+        owned:=nil;
+        bind(dangling,owned);
+        if not assigned(forwardlist) then
+          exit;
+        { already in used_rtti_attrs, so the objects themselves move }
+        if assigned(forwardlist.rtti_attributes) then
+          begin
+            forwardlist.rtti_attributes.OwnsObjects:=false;
+            for i:=0 to forwardlist.rtti_attributes.count-1 do
+              owned.addattribute(trtti_attribute(forwardlist.rtti_attributes[i]));
+          end;
+        forwardlist.free;
+      end;
+
 
     class procedure trtti_attribute_list.copyandbind(alist : trtti_attribute_list; var owned: trtti_attribute_list; field:tsym);
     var
