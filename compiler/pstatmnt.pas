@@ -297,6 +297,8 @@ implementation
       tbranchtype = record
         def : tdef;
         values : array of tnode;
+        { nil and nothing else so far }
+        only_nil : boolean;
       end;
 
 
@@ -334,9 +336,28 @@ implementation
       end;
 
 
+    { true for the types a value nil can be next to in such an expression }
+    function takes_nil(def: tdef): boolean;
+      begin
+        if is_array_constructor(def) then
+          result:=assigned(tarraydef(def).elementdef) and (tarraydef(def).elementdef<>voidtype)
+        else
+          result:=is_dynamic_array(def) or is_implicit_pointer_object_type(def) or
+            (def.typ in [pointerdef,classrefdef,procvardef]);
+      end;
+
+
     { adds one more value to the type of an expression }
     procedure add_branch_type(var branch: tbranchtype; value: tnode);
+      var
+        is_nil : boolean;
       begin
+        is_nil:=(value.nodetype=niln) and (value.resultdef=voidpointertype);
+        { nil in front: the type of the first value that has one, as when nil is
+          behind. In a Pointer an interface would not be counted. }
+        if branch.only_nil and assigned(value.resultdef) and takes_nil(value.resultdef) then
+          branch.def:=nil;
+        branch.only_nil:=is_nil and (branch.only_nil or (length(branch.values)=0));
         { An integer in front of a Currency: a Currency, as in the other order.
           finish_branch_type refuses it if it does not hold all values. }
         if assigned(branch.def) and is_integer(branch.def) and

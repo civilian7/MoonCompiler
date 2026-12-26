@@ -1912,6 +1912,24 @@ Permanent regression tests:
 - [qualification/compiler-unleashed-mode/branch_number_loss.pas](../qualification/compiler-unleashed-mode/branch_number_loss.pas)
 - [qualification/compiler-unleashed-mode/branch_number_reject.pas](../qualification/compiler-unleashed-mode/branch_number_reject.pas)
 
+## An if expression with nil in front of an interface released it early
+
+`var X := if Missing then nil else MakeIntf` was a Pointer, so X did not count
+the interface; only the temporary of the function result did. The next such
+expression in the routine reused that temporary, and X pointed to a destroyed
+object. Two such expressions as arguments of one call failed the same way. Two
+dynamic arrays shared one memory block and a function reference crashed. With
+`nil` behind the interface the type was right.
+
+`nil` in front now takes the type of the first value behind it that `nil` can
+be assigned to: an interface, a function reference, a dynamic array, a class, a
+class reference, a procedural type or a typed pointer. `nil` alone is still a
+Pointer.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/branch_nil_type.pas](../qualification/compiler-unleashed-mode/branch_nil_type.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

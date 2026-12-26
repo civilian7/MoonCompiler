@@ -256,6 +256,11 @@ CASES = [
     ('branch-number-reject', 'branch_number_reject.pas', [], None,
      ['"Int64" and "Currency" in one expression: a "Currency" does not hold every "Int64" value',
       *[f'branch_number_reject.pas({line},' for line in range(15, 39)]]),
+    # nil in front of an interface, a dynamic array, a function reference...: their type, counted, not a Pointer.
+    ('branch-nil-type', 'branch_nil_type.pas', [],
+     ['1 2 3 4 5 6 0', '7 8 9 10 11 12 0', '79 13 14 hello hello TBase 7 70000', 'TRUE TRUE TRUE 8', '0']),
+    ('branch-nil-type-o3', 'branch_nil_type.pas', ['-O3'],
+     ['1 2 3 4 5 6 0', '7 8 9 10 11 12 0', '79 13 14 hello hello TBase 7 70000', 'TRUE TRUE TRUE 8', '0']),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),
