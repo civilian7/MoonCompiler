@@ -2107,6 +2107,15 @@ and using it was the error "not completely defined". The specialization resolves
 these itself.
 Gate: `generic-pointer-field`.
 
+## The name of a specialization keeps the spelling of its generic
+
+A specialization made in a type declaration, for example for a parent, was named
+after the upper case name of the symbol: `ClassName` gave `TBASE<System.Byte>`
+where the same type made in a statement gave `TBase<System.Byte>`, and which one
+a program got depended on what came first. The name comes from the declaration
+of the generic now.
+Gate: `generic-class-name`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

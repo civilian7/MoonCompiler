@@ -1703,6 +1703,11 @@ uses
             exit;
           end;
 
+        { a specialization is named as its generic was declared: a caller may
+          only have the upper case name of the symbol, and ClassName shows it }
+        if upper(context.sym.realname)=ugenname then
+          context.genname:=context.sym.realname;
+
         { we've found the correct def }
         if context.sym.typ=typesym then
           result:=tstoreddef(ttypesym(context.sym).typedef)

@@ -370,6 +370,13 @@ CASES = [
         'cddc',
         '2l12',
     ]),
+    # ClassName of a generic that was first specialized as a parent.
+    ('generic-class-name', 'generic_class_name.pas', [], [
+        'TBase<System.Byte> TBase<System.Byte> TBase<System.Int64>',
+        'TChild<System.Byte> TBase<System.Word>',
+        'TMixed<generic_class_name.TBase<System.Byte>,generic_class_name.TBase<System.Word>> TOuter<System.Byte>',
+        'TBox<generic_class_name.TBase<System.Word>> TRUE',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),
