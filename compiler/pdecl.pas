@@ -1625,6 +1625,9 @@ implementation
                   setdummysym:=true;
                 end;
               newtype.typedef:=hdef;
+              if isgeneric and is_generic_of_specialization(hdef) then
+                { the methods are implemented by those of the original }
+                unset_forwarddef(hdef);
               { ensure that the type is registered when no specialization is
                 currently done }
               if (current_scanner.replay_stack_depth=0) and

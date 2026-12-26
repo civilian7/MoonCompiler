@@ -414,6 +414,26 @@ CASES = [
     ('generic-method-self-call', 'generic_method_self_call.pas', [], [
         '101 808 404',
     ]),
+    # Generics declared in generics.
+    ('generic-nested-generic', 'generic_nested_generic.pas', [], [
+        '05nodesub+node30xyy208 404 104',
+        'q884 18 6 1110',
+        'sub+nodeTRUE1 B',
+        '408 105 809',
+    ]),
+    ('generic-nested-generic-units', 'generic_nested_generic_units.pas', [], [
+        '22 11 55 5',
+        '5 1.5 <base8>',
+        '8<dig><base2>c7',
+        'made12bagged6<base8>',
+        'kk<base8>TRUE',
+        'TItem',
+        '2211 21',
+    ]),
+    ('generic-nested-generic-reject', 'generic_nested_generic_reject.pas', [], None, [
+        'generic_nested_generic_reject.pas(22,25) Error: Class type expected, but got "Byte"',
+        'generic_nested_generic_reject.pas(25,8) Error: Incompatible types',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

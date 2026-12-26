@@ -1486,9 +1486,11 @@ implementation
          else if assigned(genericlist) then
            current_genericdef:=current_structdef;
 
-         { nested types of specializations are specializations as well }
+         { nested types of specializations are specializations as well, except a
+           generic one: that is a generic whose outer parameters are known }
          if assigned(old_current_structdef) and
-             (df_specialization in old_current_structdef.defoptions) then
+             (df_specialization in old_current_structdef.defoptions) and
+             (assigned(genericdef) or not assigned(genericlist)) then
            include(current_structdef.defoptions,df_specialization);
          if assigned(old_current_structdef) and
              (df_generic in old_current_structdef.defoptions) then

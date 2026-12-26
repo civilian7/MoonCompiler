@@ -4115,10 +4115,29 @@ implementation
         nonlocalst : tsymtable;
         isspezproc : boolean;
 
+      { a generic declared in a generic is a type of each specialization of the
+        outer one; seen from there the outer generic owns it too }
+      function belongs_to(nesteddef,ownerdef:tdef):boolean;
+        begin
+          repeat
+            result:=is_owned_by(nesteddef,ownerdef);
+            if result then
+              exit;
+            while not (df_specialization in tstoreddef(nesteddef).defoptions) or
+                  not assigned(tstoreddef(nesteddef).genericdef) do
+              begin
+                if not (nesteddef.owner.symtabletype in [objectsymtable,recordsymtable]) then
+                  exit;
+                nesteddef:=tdef(nesteddef.owner.defowner);
+              end;
+            nesteddef:=tstoreddef(nesteddef).genericdef;
+          until false;
+        end;
+
       function check_strict_private:boolean;
         begin
           result:=assigned(curstruct) and
-                  is_owned_by(curstruct,symownerdef);
+                  belongs_to(curstruct,symownerdef);
         end;
 
       function check_strict_protected:boolean;
@@ -4168,7 +4187,7 @@ implementation
           result:=(
                     { access from nested class (specialization case) }
                     assigned(curstruct) and
-                    is_owned_by(curstruct,symownerdef)
+                    belongs_to(curstruct,symownerdef)
                   ) or
                   (
                     { access from nested class (non-specialization case) }

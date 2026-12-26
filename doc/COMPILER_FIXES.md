@@ -2169,6 +2169,21 @@ yet. Its body can also have to wait for that of another method of the class; the
 specializations that wait are tried again as long as others were completed.
 Gate: `generic-method-self-call`.
 
+## Generics declared in generic types
+
+`-Munleashed` reads a generic type in a generic type, but specializing the outer
+one stopped the compiler with an access violation: the nested generic was taken
+for a specialization, whose original it did not have.
+
+It is a generic of its own in each specialization now, in which the parameters
+of the outer type are known: `TMap<Integer>.TNode<T>`. It gets the method bodies
+of the original, so that a unit that uses it needs nothing else, and is
+specialized with the units its source was written with. The same specialization
+made in two units is the same type. The Delphi modes still refuse such a
+declaration.
+Gates: `generic-nested-generic`, `generic-nested-generic-units`,
+`generic-nested-generic-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

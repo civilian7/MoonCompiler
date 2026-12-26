@@ -71,6 +71,9 @@ uses
     procedure specialization_init(genericdef:tdef;var state:tspecializationstate);
     procedure specialization_done(var state:tspecializationstate);
 
+    function is_generic_of_specialization(def:tdef):boolean;
+    procedure unset_forwarddef(def:tdef);
+
 implementation
 
 uses
@@ -104,6 +107,159 @@ uses
 
     { def, a specialization of genericdef, has the attributes of genericdef }
     procedure copy_generic_attributes(genericdef,def:tstoreddef);forward;
+
+    { a generic declared in a generic is declared anew in each specialization of
+      the outer one, where the parameters of the outer one are known }
+    function is_generic_of_specialization(def:tdef):boolean;
+      begin
+        result:=(def.typ in [objectdef,recorddef]) and
+          ([df_generic,df_specialization]*tstoreddef(def).defoptions=[df_generic]) and
+          assigned(def.owner) and
+          (def.owner.symtabletype in [objectsymtable,recordsymtable]) and
+          (df_specialization in tstoreddef(def.owner.defowner).defoptions);
+      end;
+
+
+    { for generics whose methods are implemented elsewhere }
+    procedure unset_forwarddef(def: tdef);
+      var
+        st : TSymtable;
+        i : longint;
+      begin
+        case def.typ of
+          procdef:
+            tprocdef(def).forwarddef:=false;
+          objectdef,
+          recorddef:
+            begin
+              st:=def.getsymtable(gs_record);
+              for i:=0 to st.deflist.count-1 do
+                unset_forwarddef(tdef(st.deflist[i]));
+            end;
+          else
+            ;
+        end;
+      end;
+
+
+    { the module with the source of a generic: for one of a specialization that
+      is not the module it belongs to }
+    function find_module_of_generic(def:tdef):tmodule;
+      var
+        outer : tdef;
+      begin
+        outer:=def;
+        while outer.owner.symtabletype in [objectsymtable,recordsymtable] do
+          begin
+            outer:=tdef(outer.owner.defowner);
+            if (df_specialization in tstoreddef(outer).defoptions) and
+               assigned(tstoreddef(outer).genericdef) then
+              outer:=tstoreddef(outer).genericdef;
+          end;
+        result:=find_module_from_symtable(outer.owner);
+      end;
+
+
+    { copies the method bodies of the original to the methods of a generic of a
+      specialization; false if one has not been read yet }
+    function copy_generic_bodies(source,dest:tabstractrecorddef):boolean;
+      var
+        srcidx,
+        destidx : longint;
+        srcdef,
+        destdef : tdef;
+        sym : tsym;
+        buf : tdynamicarray;
+        data : array[0..1023] of byte;
+        count : longint;
+      begin
+        result:=true;
+        srcidx:=0;
+        for destidx:=0 to dest.symtable.deflist.count-1 do
+          begin
+            destdef:=tdef(dest.symtable.deflist[destidx]);
+            case destdef.typ of
+              procdef:
+                begin
+                  srcdef:=nil;
+                  while srcidx<source.symtable.deflist.count do
+                    begin
+                      srcdef:=tdef(source.symtable.deflist[srcidx]);
+                      inc(srcidx);
+                      if srcdef.typ=procdef then
+                        break;
+                      srcdef:=nil;
+                    end;
+                  if not assigned(srcdef) then
+                    internalerror(2026122701);
+                  if assigned(tprocdef(destdef).generictokenbuf) then
+                    continue;
+                  if not assigned(tprocdef(srcdef).generictokenbuf) then
+                    begin
+                      { one from a ppu has all it will ever have }
+                      if (find_module_from_symtable(source.symtable).state<ms_compiling_waitfinish) and
+                         tprocdef(srcdef).forwarddef then
+                        result:=false;
+                      continue;
+                    end;
+                  buf:=tdynamicarray.create(256);
+                  tprocdef(srcdef).generictokenbuf.seek(0);
+                  repeat
+                    count:=tprocdef(srcdef).generictokenbuf.read(data,sizeof(data));
+                    buf.write(data,count);
+                  until count<sizeof(data);
+                  tprocdef(destdef).generictokenbuf:=buf;
+                  tprocdef(destdef).fileinfo:=tprocdef(srcdef).fileinfo;
+                end;
+              objectdef,
+              recorddef:
+                if assigned(destdef.typesym) then
+                  begin
+                    sym:=tsym(source.symtable.find(destdef.typesym.name));
+                    if assigned(sym) and (sym.typ=typesym) and
+                       (ttypesym(sym).typedef.typ=destdef.typ) then
+                      result:=copy_generic_bodies(tabstractrecorddef(ttypesym(sym).typedef),tabstractrecorddef(destdef)) and result;
+                  end;
+              else
+                ;
+            end;
+          end;
+      end;
+
+
+    { gives a generic of a specialization the method bodies of the generic it was
+      declared as }
+    function complete_generic_of_specialization(def:tabstractrecorddef):boolean;
+      var
+        outer : tstoreddef;
+        sym : tsym;
+        source : tabstractrecorddef;
+        enclosing : tdef;
+      begin
+        outer:=tstoreddef(def.owner.defowner);
+        if not assigned(outer.genericdef) or not assigned(def.typesym) then
+          exit(true);
+        sym:=tsym(outer.genericdef.getsymtable(gs_record).find(def.typesym.name));
+        if not assigned(sym) or (sym.typ<>typesym) or
+           (ttypesym(sym).typedef.typ<>def.typ) then
+          internalerror(2026122702);
+        source:=tabstractrecorddef(ttypesym(sym).typedef);
+        { the original can itself be (in) a generic of a specialization }
+        result:=true;
+        enclosing:=source;
+        repeat
+          if is_generic_of_specialization(enclosing) then
+            begin
+              result:=complete_generic_of_specialization(tabstractrecorddef(enclosing));
+              break;
+            end;
+          if not (enclosing.owner.symtabletype in [objectsymtable,recordsymtable]) then
+            break;
+          enclosing:=tdef(enclosing.owner.defowner);
+        until false;
+        result:=copy_generic_bodies(source,def) and result;
+      end;
+
 
     { the nearest routine around pi (pi itself excluded) that is a generic
       definition, or nil }
@@ -2001,26 +2157,6 @@ uses
 
     function generate_specialization_phase2(context:tspecializationcontext;genericdef:tstoreddef;parse_class_parent:boolean;const _prettyname:ansistring):tdef;
 
-        procedure unset_forwarddef(def: tdef);
-          var
-            st : TSymtable;
-            i : longint;
-          begin
-            case def.typ of
-              procdef:
-                tprocdef(def).forwarddef:=false;
-              objectdef,
-              recorddef:
-                begin
-                  st:=def.getsymtable(gs_record);
-                  for i:=0 to st.deflist.count-1 do
-                    unset_forwarddef(tdef(st.deflist[i]));
-                end;
-              else
-                ;
-            end;
-          end;
-
         procedure retrieve_genericdef_or_procsym(sym:tsym;out gendef:tdef;out psym:tsym);
           var
             i : longint;
@@ -2621,6 +2757,7 @@ uses
                   internalerror(200511171);
                 if hmodule=nil then
                   internalerror(2012051202);
+                hmodule:=find_module_of_generic(genericdef);
                 oldcurrent_filepos:=current_filepos;
                 oldcurrent_tokenpos:=current_tokenpos;
                 { use the index the module got from the current compilation process }
@@ -3490,7 +3627,7 @@ uses
       if not assigned(genericdef.owner) then
         hmodule:=current_module
       else
-        hmodule:=find_module_from_symtable(genericdef.owner);
+        hmodule:=find_module_of_generic(genericdef);
       if hmodule=nil then
         internalerror(200705152);
       { add all units if we are specializing inside the current unit (as the
@@ -3535,10 +3672,16 @@ uses
       while assigned(symtable) and (symtable.symtabletype in [objectsymtable,recordsymtable]) do
         begin
           symtablestack.push(symtable);
-          if assigned(symtable.defowner) then
-            symtable:=symtable.defowner.owner
+          genericdef:=tdef(symtable.defowner);
+          if not assigned(genericdef) then
+            symtable:=nil
+          else if (df_specialization in tstoreddef(genericdef).defoptions) and
+             assigned(tstoreddef(genericdef).genericdef) and
+             is_generic_of_specialization(tstoreddef(genericdef).genericdef) then
+            { a specialization is not in the type its generic is in }
+            symtable:=tstoreddef(genericdef).genericdef.owner
           else
-            symtable:=nil;
+            symtable:=genericdef.owner;
         end;
     end;
 
@@ -3601,7 +3744,11 @@ uses
         result:=true;
         hmodule:=nil;
         if assigned(def.genericdef) then
-          hmodule:=find_module_from_symtable(def.genericdef.owner)
+          begin
+            hmodule:=find_module_of_generic(def.genericdef);
+            if is_generic_of_specialization(def.genericdef) then
+              complete_generic_of_specialization(tabstractrecorddef(def.genericdef));
+          end
         else if not (df_internal in def.defoptions) then
           internalerror(201202041);
         for i:=0 to def.symtable.DefList.Count-1 do
@@ -3633,7 +3780,13 @@ uses
                process_procdef(tprocdef(hp),hmodule);
              end
            else
-             if hp.typ in [objectdef,recorddef] then
+             if is_generic_of_specialization(hp) then
+               { other units specialize it without its original }
+               result:=complete_generic_of_specialization(tabstractrecorddef(hp)) and result
+           else
+             if (hp.typ in [objectdef,recorddef]) and
+                { not the type of a constrained parameter of such a generic }
+                not (df_genconstraint in tstoreddef(hp).defoptions) then
                { generate code for subtypes as well }
                result:=process_abstractrecorddef(tabstractrecorddef(hp)) and result;
          end;

@@ -573,7 +573,7 @@ implementation
            generic with the same types }
          if (df_specialization in def_from.defoptions) and
              (df_specialization in def_to.defoptions) and
-             (tstoreddef(def_from).genericdef=tstoreddef(def_to).genericdef) then
+             same_generic(tstoreddef(tstoreddef(def_from).genericdef),tstoreddef(tstoreddef(def_to).genericdef)) then
            begin
              if assigned(tstoreddef(def_from).genericparas) xor
                  assigned(tstoreddef(def_to).genericparas) then

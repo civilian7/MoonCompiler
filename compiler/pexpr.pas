@@ -2703,6 +2703,12 @@ implementation
                        plain enum node, no carrier offset involved. }
                      p1.free;
                      p1:=genenumnode(tenumsym(sym));
+                   end;
+                 errorsym:
+                   begin
+                     { a specialization that failed, with its message }
+                     p1.free;
+                     p1:=cerrornode.create;
                    end
                  else
                    internalerror(16);
