@@ -242,6 +242,20 @@ CASES = [
      ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
     ('if-expression-set-o3', 'if_expression_set.pas', ['-O3'],
      ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
+    # The number type of an if, case, match or try expression holds every value of its branches, whatever their
+    # order; a warning would fail the build.
+    ('branch-number-type', 'branch_number_type.pas', ['-Sew'],
+     ['Currency Currency Currency Currency Currency Currency Currency Currency', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Double Double Double Double Double Single Single Double Double Integer Int64 UInt64', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Double Double Double Double Double Single Single Double Double Integer Int64 UInt64', '12.3456 922337203685477.5807 7 922337203685477.5807 -922337203685477.5807 12.3456 922337203685477.5807 12.3456', '12.3456 Currency 12.3456 13.3456 TRUE 12.3456 12.3456', '12.3456 5 12.3456 0 12 12.3456 12.3456000', '0 1000 922337203685477.5807 7 4000000000 -922337203685477 0 0', '1000 Currency 0.0000 2 FALSE 0 2', '7 5 12.3456 0 12.3456 900719925474 0.1234567']),
+    ('branch-number-type-o3', 'branch_number_type.pas', ['-O3'],
+     ['Currency Currency Currency Currency Currency Currency Currency Currency', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Double Double Double Double Double Single Single Double Double Integer Int64 UInt64', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Currency Currency Currency Currency Currency Currency Currency Currency', 'Double Double Double Double Double Single Single Double Double Integer Int64 UInt64', '12.3456 922337203685477.5807 7 922337203685477.5807 -922337203685477.5807 12.3456 922337203685477.5807 12.3456', '12.3456 Currency 12.3456 13.3456 TRUE 12.3456 12.3456', '12.3456 5 12.3456 0 12 12.3456 12.3456000', '0 1000 922337203685477.5807 7 4000000000 -922337203685477 0 0', '1000 Currency 0.0000 2 FALSE 0 2', '7 5 12.3456 0 12.3456 900719925474 0.1234567']),
+    # Number types without such a type: combined before, with a warning now, one per line.
+    ('branch-number-loss', 'branch_number_loss.pas', [],
+     ['16777216', '5.0000', '0.1235', '5', '6', '12.3456', '12.3456', '0.1235', '12.3456', '0.5000', '9007199254740992', '12.3456'],
+     ['"Int64" value in an expression of type "Double", which does not hold every "Int64" value', *[f'branch_number_loss.pas({line},' for line in range(13, 25)]]),
+    # Refused: Int64, UInt64 and Comp in front of Currency, and a number next to a value of another kind.
+    ('branch-number-reject', 'branch_number_reject.pas', [], None,
+     ['"Int64" and "Currency" in one expression: a "Currency" does not hold every "Int64" value',
+      *[f'branch_number_reject.pas({line},' for line in range(15, 39)]]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

@@ -1844,6 +1844,13 @@ parser_e_align_bitalign_exclusive=03406_E_"align" and "bitalign" are mutually ex
 parser_e_weak_threadlocal_property=03447_E_A weak field inside a class threadvar requires a property accessor method for RTTI
 % The address of the field must be obtained for the calling thread.
 
+parser_e_branch_types_mix=03449_E_"$1" and "$2" in one expression: a "$2" does not hold every "$1" value, convert it explicitly
+% The values of an if, case, match or try expression have number types without a
+% common type that keeps all their values, such as Int64 and Currency.
+parser_w_branch_value_loss=03450_W_"$1" value in an expression of type "$2", which does not hold every "$1" value, convert it explicitly
+% The values of an if, case, match or try expression are converted to a number
+% type that can lose a part of them, such as an Int64 to a Double.
+
 parser_e_reexport_uses_in_implementation=03448_E_A used unit can be re-exported ("export $1") only in the interface uses clause
 % "uses export" passes the used units on to the units that use this one, which see
 % only its interface. In the implementation uses clause there is nothing to pass on.

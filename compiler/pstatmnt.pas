@@ -290,6 +290,109 @@ implementation
           result:=olddef;
       end;
 
+
+    type
+      { the type of an if, case, match or try expression while its values are
+        read }
+      tbranchtype = record
+        def : tdef;
+        values : array of tnode;
+      end;
+
+
+    { true if every number from low to high is exact in def }
+    function holds_integers(def: tdef; const low, high: tconstexprint): boolean;
+      var
+        bound : int64;
+        mantissa : tconstexprint;
+      begin
+        if is_integer(def) then
+          result:=(low>=torddef(def).low) and (high<=torddef(def).high)
+        else if is_currency(def) then
+          { an Int64 scaled by 10000 }
+          result:=(low>=-922337203685477) and (high<=922337203685477)
+        else
+          begin
+            case tfloatdef(def).floattype of
+              s32real:
+                bound:=int64(1) shl 24;
+              s64real:
+                bound:=int64(1) shl 53;
+              else
+                { a mantissa of at least 64 bits }
+                exit(true);
+            end;
+            mantissa:=low;
+            { one constant: 1 shl 60 is exact in a Double as well }
+            if (low=high) and (low<>0) then
+              while (mantissa mod 2)=0 do
+                mantissa:=mantissa div 2
+            else if high>-low then
+              mantissa:=high;
+            result:=(mantissa>=-bound) and (mantissa<=bound);
+          end;
+      end;
+
+
+    { adds one more value to the type of an expression }
+    procedure add_branch_type(var branch: tbranchtype; value: tnode);
+      begin
+        { An integer in front of a Currency: a Currency, as in the other order.
+          finish_branch_type refuses it if it does not hold all values. }
+        if assigned(branch.def) and is_integer(branch.def) and
+           assigned(value.resultdef) and is_currency(value.resultdef) then
+          branch.def:=value.resultdef
+        else
+          branch.def:=branch_type(branch.def,value.resultdef);
+        setlength(branch.values,length(branch.values)+1);
+        branch.values[high(branch.values)]:=value;
+      end;
+
+
+    { All values are known: reports the numbers the type of the expression does
+      not hold exactly. To combine an integer with a Currency behind it is an
+      error then; the other pairs always compiled and give a warning. }
+    procedure finish_branch_type(const branch: tbranchtype);
+
+      function is_exact(value: tnode): boolean;
+        var
+          scaled : int64;
+        begin
+          result:=true;
+          if is_integer(value.resultdef) then
+            begin
+              if value.nodetype=ordconstn then
+                result:=holds_integers(branch.def,tordconstnode(value).value,tordconstnode(value).value)
+              else
+                result:=holds_integers(branch.def,torddef(value.resultdef).low,torddef(value.resultdef).high);
+            end
+          else if is_currency(value.resultdef) then
+            result:=is_currency(branch.def)
+          else if (value.resultdef.typ=floatdef) and is_currency(branch.def) then
+            { a constant such as 0.5 is exact in a Currency }
+            result:=real_const_is_exact_currency(value,scaled);
+        end;
+
+      var
+        refused : boolean;
+        value : tnode;
+      begin
+        if not assigned(branch.def) or
+           not(is_integer(branch.def) or is_currency(branch.def) or (branch.def.typ=floatdef)) then
+          exit;
+        refused:=is_currency(branch.def) and assigned(branch.values[0].resultdef) and
+          is_integer(branch.values[0].resultdef);
+        for value in branch.values do
+          if assigned(value.resultdef) and not is_exact(value) then
+            if refused then
+              MessagePos2(value.fileinfo,parser_e_branch_types_mix,
+                value.resultdef.typename,branch.def.typename)
+            else
+              MessagePos2(value.fileinfo,parser_w_branch_value_loss,
+                value.resultdef.typename,branch.def.typename);
+      end;
+
+
     function if_statement(is_expr:boolean=false) : tnode;
       function statementorexpr : tnode; inline;
         begin
@@ -303,7 +406,7 @@ implementation
          ex,if_a,else_a : tnode;
          statements : tstatementnode;
          resultvar : ttempcreatenode;
-         resultdef : tdef;
+         branch : tbranchtype;
       begin
          consume(_IF);
          ex:=comp_expr([ef_accept_equal]);
@@ -324,8 +427,11 @@ implementation
              exit;
            end;
          result:=internalstatements(statements);
-         resultdef:=branch_type(if_a.resultdef,else_a.resultdef);
-         resultvar:=ctempcreatenode.create(resultdef,resultdef.size,tt_persistent,true);
+         branch:=default(tbranchtype);
+         add_branch_type(branch,if_a);
+         add_branch_type(branch,else_a);
+         finish_branch_type(branch);
+         resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
          addstatement(statements,resultvar);
          addstatement(statements,cifnode.create(ex,
            cassignmentnode.create(ctemprefnode.create(resultvar),if_a),
@@ -401,14 +507,14 @@ implementation
 
     function case_statement(is_expr:boolean=false) : tnode;
       var
-        resultdef : tdef;
+        branch : tbranchtype;
 
       function statementorexpr : tnode;inline;
         begin
           if is_expr then
             begin
                result:=expr(true);
-               resultdef:=branch_type(resultdef,result.resultdef);
+               add_branch_type(branch,result);
             end
           else
             result:=statement;
@@ -443,7 +549,7 @@ implementation
          statements : tstatementnode;
          resultvar : ttempcreatenode;
       begin
-         resultdef:=nil;
+         branch:=default(tbranchtype);
          consume(_CASE);
          caseexpr:=comp_expr([ef_accept_equal]);
          { determines result type }
@@ -637,7 +743,8 @@ implementation
              exit;
            end;
          result:=internalstatements(statements);
-         resultvar:=ctempcreatenode.create(resultdef,resultdef.size,tt_persistent,true);
+         finish_branch_type(branch);
+         resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
          addstatement(statements,resultvar);
          for i:=0 to casenode.blocks.Count-1 do
            pcaseblock(casenode.blocks[i])^.statement:=cassignmentnode.create(
@@ -849,7 +956,7 @@ implementation
         subject,cond,stmt,ifchain,firstcond,walknode,stmtblock : tnode;
         fallthrough,has_subject,has_catchall,branch_catchall : boolean;
         stmts,exprstatements : tstatementnode;
-        resultdef : tdef;
+        branch : tbranchtype;
         resultvar : ttempcreatenode;
       begin
         consume(_MATCH);
@@ -921,7 +1028,7 @@ implementation
         else
           begin
             { first-match: if-elseif chain }
-            resultdef:=nil;
+            branch:=default(tbranchtype);
             has_catchall:=false;
             ifchain:=nil;
             repeat
@@ -937,7 +1044,7 @@ implementation
               if is_expr then
                 begin
                   stmt:=expr(true);
-                  resultdef:=branch_type(resultdef,stmt.resultdef);
+                  add_branch_type(branch,stmt);
                 end
               else
                 stmt:=statement;
@@ -971,7 +1078,7 @@ implementation
                 if is_expr then
                   begin
                     stmt:=expr(true);
-                    resultdef:=branch_type(resultdef,stmt.resultdef);
+                    add_branch_type(branch,stmt);
                   end
                 else
                   stmt:=statements_til_end;
@@ -991,7 +1098,8 @@ implementation
               begin
                 { expression mode: wrap branches in temp var assignments }
                 result:=internalstatements(exprstatements);
-                resultvar:=ctempcreatenode.create(resultdef,resultdef.size,tt_persistent,true);
+                finish_branch_type(branch);
+                resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
                 addstatement(exprstatements,resultvar);
                 { walk if-chain, wrap each branch value in assignment }
                 walknode:=ifchain;
@@ -3763,12 +3871,12 @@ implementation
 
     function try_statement(is_expr:boolean=false) : tnode;
       var
-        resultdef : tdef;
+        branch : tbranchtype;
 
       function readexpr : tnode;inline;
         begin
           result:=expr(true);
-          resultdef:=branch_type(resultdef,result.resultdef);
+          add_branch_type(branch,result);
         end;
 
       procedure update_onnode_assignment(temp: ttempcreatenode; onnode: tonnode);
@@ -3813,7 +3921,7 @@ implementation
          p_specific:=nil;
          excepTSymtable:=nil;
          last:=nil;
-         resultdef:=nil;
+         branch:=default(tbranchtype);
          result:=nil;
 
          { read statements to try }
@@ -4013,7 +4121,8 @@ implementation
            exit;
          trynode:=ttryexceptnode(result);
          result:=internalstatements(statements);
-         resultvar:=ctempcreatenode.create(resultdef,resultdef.size,tt_persistent,true);
+         finish_branch_type(branch);
+         resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
          addstatement(statements,resultvar);
 
          trynode.left:=cassignmentnode.create(ctemprefnode.create(resultvar),trynode.left);

@@ -1888,6 +1888,30 @@ Permanent regression test:
 
 - [qualification/compiler-uses-export/reexp_generic.pas](../qualification/compiler-uses-export/reexp_generic.pas)
 
+## An if expression with an integer in front of a Currency was refused
+
+`Amount := if IsNull then 0 else Money` did not compile ("got Currency,
+expected ShortInt") while the reverse order did: Currency had no rule in the
+common type of the branches, so the type of the first value was taken.
+
+An integer and a Currency are now a Currency in both orders when the Currency
+holds every value of the integer: a constant that fits, or a variable of up to
+32 bits. The integer is converted to the Currency by itself, never through a
+Double. The compiler is stricter than Delphi 13 on purpose where a value can be
+lost:
+
+- An Int64, UInt64 or Comp in front of a Currency stays an error; the message
+  names both types and asks for an explicit conversion.
+- Combinations that compiled before stay legal and give a warning: Integer with
+  Single, Int64 with Double, Int64 with UInt64, Currency in front of an Int64,
+  and Currency with Double or Single.
+
+Permanent regression tests:
+
+- [qualification/compiler-unleashed-mode/branch_number_type.pas](../qualification/compiler-unleashed-mode/branch_number_type.pas)
+- [qualification/compiler-unleashed-mode/branch_number_loss.pas](../qualification/compiler-unleashed-mode/branch_number_loss.pas)
+- [qualification/compiler-unleashed-mode/branch_number_reject.pas](../qualification/compiler-unleashed-mode/branch_number_reject.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
