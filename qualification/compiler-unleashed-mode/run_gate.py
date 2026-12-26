@@ -377,6 +377,20 @@ CASES = [
         'TMixed<generic_class_name.TBase<System.Byte>,generic_class_name.TBase<System.Word>> TOuter<System.Byte>',
         'TBox<generic_class_name.TBase<System.Word>> TRUE',
     ]),
+    # The constructor constraint together with others.
+    ('generic-constructor-constraint', 'generic_constructor_constraint.pas', [], [
+        '42 42 43 42 42',
+        'TBase TInterfacedObject',
+        '5 TRUE',
+    ]),
+    ('generic-constructor-constraint-reject', 'generic_constructor_constraint_reject.pas', [], None, [
+        'generic_constructor_constraint_reject.pas(14,20) Error: Illegal expression',
+        'generic_constructor_constraint_reject.pas(16,21) Error: Illegal expression',
+        'generic_constructor_constraint_reject.pas(18,23) Error: Illegal expression',
+        'generic_constructor_constraint_reject.pas(26,13) Error: Type parameter "T" must have one public parameterless constructor',
+        'generic_constructor_constraint_reject.pas(27,13) Error: Type parameter "T" must have one public parameterless constructor',
+        'generic_constructor_constraint_reject.pas(28,13) Error: Class type expected',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

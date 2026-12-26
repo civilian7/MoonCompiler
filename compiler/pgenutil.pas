@@ -421,6 +421,34 @@ uses
                 exit(true);
             end;
         end;
+      { T.Create would pass over a constructor that is not public and leave the
+        object without its initialization }
+      function hides_parameterless_create(def:tdef):boolean;
+        var
+          objdef : tobjectdef;
+          sym : tsym;
+          k : longint;
+          pd : tprocdef;
+        begin
+          result:=false;
+          if not is_class(def) then
+            exit;
+          objdef:=tobjectdef(def);
+          while assigned(objdef) do
+            begin
+              sym:=tsym(objdef.symtable.find('CREATE'));
+              if assigned(sym) and (sym.typ=procsym) then
+                for k:=0 to tprocsym(sym).procdeflist.count-1 do
+                  begin
+                    pd:=tprocdef(tprocsym(sym).procdeflist[k]);
+                    if (pd.proctypeoption=potype_constructor) and
+                       (pd.maxparacount=0) then
+                      exit(not (pd.visibility in [vis_public,vis_published]));
+                  end;
+              objdef:=objdef.childof;
+            end;
+        end;
+
       begin
         { check whether the given specialization parameters fit to the eventual
           constraints of the generic }
@@ -493,12 +521,17 @@ uses
                 { a generic parameter forwarded as the actual satisfies a
                   `constructor` constraint only if its own declaration carries
                   that constraint (DCC64 rejects the forward with E2513); a
-                  concrete class always has the inherited public
-                  parameterless Create }
+                  concrete class has the inherited public parameterless Create,
+                  unless it or a parent has made its own less visible }
                 if (gcf_constructor in formaldef.genconstraintdata.flags) and
-                    (df_genconstraint in paradef.defoptions) and
-                    (not assigned(paradef.genconstraintdata) or
-                     not (gcf_constructor in paradef.genconstraintdata.flags)) then
+                    (
+                      (
+                        (df_genconstraint in paradef.defoptions) and
+                        (not assigned(paradef.genconstraintdata) or
+                         not (gcf_constructor in paradef.genconstraintdata.flags))
+                      ) or
+                      hides_parameterless_create(paradef)
+                    ) then
                   begin
                     MessagePos1(filepos,parser_e_generic_constraint_needs_constructor,
                       tsym(genericdef.genericparas[i]).realname);
@@ -510,9 +543,9 @@ uses
                       recorddef:
                         { delphi has own fantasy about record constraint
                           (almost non-nullable/non-nil-able value type) }
-                        if m_delphi in current_settings.modeswitches then
+                        if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
                           case paradef.typ of
-                            floatdef,enumdef,orddef:
+                            floatdef,enumdef,orddef,setdef:
                               continue;
                             objectdef:
                               if tobjectdef(paradef).objecttype=odt_object then
@@ -2972,7 +3005,7 @@ uses
               str(current_module.deflist.count,defname);
               defname:='$gendef'+defname;
 
-              allowconstructor:=m_delphi in current_settings.modeswitches;
+              allowconstructor:=[m_delphi,m_unleashed]*current_settings.modeswitches<>[];
 
               basedef:=generrordef;
               repeat
@@ -2981,9 +3014,11 @@ uses
                 case current_scanner.token of
                   _CONSTRUCTOR:
                     begin
-                      if not allowconstructor or (gcf_constructor in constraintdata.flags) then
-                        Message(parser_e_illegal_expression);
-                      include(constraintdata.flags,gcf_constructor);
+                      if not allowconstructor or
+                         ([gcf_constructor,gcf_record]*constraintdata.flags<>[]) then
+                        Message(parser_e_illegal_expression)
+                      else
+                        include(constraintdata.flags,gcf_constructor);
                       allowconstructor:=false;
                     end;
                   _CLASS:
@@ -2997,8 +3032,9 @@ uses
                     end;
                   _RECORD:
                     begin
-                      if ([gcf_constructor,gcf_class]*constraintdata.flags<>[])
-                          or (constraintdata.interfaces.count>0) then
+                      if ([gcf_constructor,gcf_class,gcf_record]*constraintdata.flags<>[]) or
+                          (basedef<>generrordef) or
+                          (constraintdata.interfaces.count>0) then
                         Message(parser_e_illegal_expression)
                       else
                         begin
@@ -3017,6 +3053,9 @@ uses
                       if gcf_record in constraintdata.flags then
                         Message(parser_e_illegal_expression);
                       single_type(def, [stoAllowSpecialization]);
+                      if gcf_record in constraintdata.flags then
+                        { the error has been given }
+                      else
                       { only types that are inheritable are allowed }
                       if (def.typ<>objectdef) or
                           not (tobjectdef(def).objecttype in [odt_class,odt_interfacecom,odt_interfacecorba,odt_interfacejava,odt_javaclass]) then

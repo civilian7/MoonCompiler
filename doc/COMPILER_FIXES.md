@@ -2116,6 +2116,22 @@ a program got depended on what came first. The name comes from the declaration
 of the generic now.
 Gate: `generic-class-name`.
 
+## The constructor constraint in every mode with Delphi generics
+
+`T: class, constructor` was accepted in the Delphi modes only, though
+`-Munleashed` reads generics the same way. It is accepted there now, alone and
+with a class, an ancestor and interfaces. `record` with `constructor`, `class`
+or an interface is an error; `record, constructor` and `record, IIntf` ended in
+an internal error. `T: record` takes the types it takes in the Delphi modes, and
+sets, in both.
+
+`T.Create` calls the parameterless constructor whatever its visibility. A class
+that has made it private or protected was accepted, and `T.Create` then skipped
+that constructor and returned an object that was not initialized. It is refused,
+as in Delphi. A constructor whose parameters all have defaults is called; Delphi
+calls the one of `TObject` instead.
+Gates: `generic-constructor-constraint`, `generic-constructor-constraint-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
