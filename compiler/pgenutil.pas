@@ -94,6 +94,14 @@ uses
     tgeneric_param_const_types : tdeftypeset = [orddef,stringdef,floatdef,setdef,pointerdef,enumdef];
     tgeneric_param_nodes : tnodetypeset = [typen,ordconstn,stringconstn,realconstn,setconstn,niln];
 
+  var
+    { the specialization whose bodies are being generated }
+    body_specialization : tstoreddef = nil;
+    { the specializations made so far while one is made for a generic, by name;
+      without them generics that name each other would be read again for every
+      way that leads from one to another }
+    partial_specializations : tfphashobjectlist = nil;
+
     { def, a specialization of genericdef, has the attributes of genericdef }
     procedure copy_generic_attributes(genericdef,def:tstoreddef);forward;
 
@@ -1774,52 +1782,53 @@ uses
       end;
 
 
-    function specialization_grows_active(genericdef:tstoreddef;
-      paramlist:tfpobjectlist):boolean;
+    { the type of that name that the specializations in progress are making of
+      genericdef, as far as its declaration has been read }
+    function find_active_specialization(genericdef:tstoreddef;
+      const specializename:tidstring):tdef;
       var
-        state,
-        nearest : pspecializationstate;
-        candidate,
-        activeparam : tdef;
-        visited : tfplist;
-        i,
-        j : longint;
-        hasancestor : boolean;
+        state : pspecializationstate;
       begin
-        result:=false;
-        nearest:=nil;
-        hasancestor:=false;
+        result:=nil;
         state:=pspecializationstate(current_module.specializestate);
         while assigned(state) do
           begin
-            if state^.activegenericdef=genericdef then
-              if not assigned(nearest) then
-                nearest:=state
-              else
-                begin
-                  hasancestor:=true;
-                  break;
-                end;
+            if (state^.activegenericdef=genericdef) and
+               assigned(state^.activesym) and
+               (state^.activesym.typ=typesym) and
+               (state^.activesym.realname=specializename) and
+               assigned(ttypesym(state^.activesym).typedef) and
+               (ttypesym(state^.activesym).typedef.typ<>errordef) then
+              exit(ttypesym(state^.activesym).typedef);
             state:=state^.oldspecializestate;
           end;
-        if not hasancestor or not assigned(nearest^.activeparamlist) then
-          exit;
+      end;
 
+
+    { one of the types in paramlist is built from a type in otherlist, as
+      TArray<T> is built from T }
+    function specialization_params_grow(paramlist,otherlist:tfpobjectlist):boolean;
+      var
+        candidate,
+        other : tdef;
+        visited : tfplist;
+        i,
+        j : longint;
+      begin
+        result:=false;
         visited:=tfplist.create;
         try
           for i:=0 to paramlist.count-1 do
             begin
               candidate:=specialization_param_def(paramlist[i]);
-              for j:=0 to nearest^.activeparamlist.count-1 do
+              for j:=0 to otherlist.count-1 do
                 begin
-                  activeparam:=specialization_param_def(
-                    nearest^.activeparamlist[j]);
-                  if assigned(candidate) and assigned(activeparam) and
-                     (candidate<>activeparam) then
+                  other:=specialization_param_def(otherlist[j]);
+                  if assigned(candidate) and assigned(other) and
+                     (candidate<>other) then
                     begin
                       visited.clear;
-                      if type_expression_contains(candidate,activeparam,
-                          visited) then
+                      if type_expression_contains(candidate,other,visited) then
                         exit(true);
                     end;
                 end;
@@ -1827,6 +1836,67 @@ uses
         finally
           visited.free;
         end;
+      end;
+
+
+    { The specializations of a generic that ask for each other have to come to an
+      end. One that names a larger one of the same generic each time (TA<T> with
+      TA<TArray<T>>) does not: refuse it after a number of such steps, which are
+      left to code that names such types itself. They are the specializations
+      whose declaration is being parsed, and, as the bodies are generated from a
+      list with no parsing active, those whose bodies asked for each other. }
+    function specialization_grows(genericdef:tstoreddef;
+      paramlist:tfpobjectlist):boolean;
+      const
+        maxsteps = 8;
+      var
+        state : pspecializationstate;
+        def : tstoreddef;
+        grown,
+        paras : tfpobjectlist;
+        i,
+        steps : longint;
+
+      procedure step;
+        begin
+          if specialization_params_grow(grown,paras) then
+            begin
+              inc(steps);
+              grown.assign(paras);
+            end;
+        end;
+
+      begin
+        steps:=0;
+        grown:=tfpobjectlist.create(false);
+        paras:=tfpobjectlist.create(false);
+        grown.assign(paramlist);
+        state:=pspecializationstate(current_module.specializestate);
+        while assigned(state) and (steps<maxsteps) do
+          begin
+            if (state^.activegenericdef=genericdef) and
+               assigned(state^.activeparamlist) then
+              begin
+                paras.assign(state^.activeparamlist);
+                step;
+              end;
+            state:=state^.oldspecializestate;
+          end;
+        def:=body_specialization;
+        while assigned(def) and (steps<maxsteps) do
+          begin
+            if (def.genericdef=genericdef) and assigned(def.genericparas) then
+              begin
+                paras.clear;
+                for i:=0 to def.genericparas.count-1 do
+                  paras.add(def.genericparas[i]);
+                step;
+              end;
+            def:=def.requestedby;
+          end;
+        result:=steps>=maxsteps;
+        grown.free;
+        paras.free;
       end;
 
 
@@ -2115,6 +2185,7 @@ uses
         replaydepth : longint;
         hdef : tdef;
         item : tobject;
+        outermost_partial,
         hintsprocessed : boolean;
         pd : tprocdef;
         pdflags : tpdflags;
@@ -2405,8 +2476,24 @@ uses
               result:=find_compiled_specialization(hashedid,hmodule);
           end;
 
+        { two generics that specialize each other come back here while the
+          same specialization is still being parsed; one made for a generic
+          hangs on the type it is made in, not on the module, so that the
+          searches above do not find it }
+        if not assigned(result) then
+          result:=find_active_specialization(genericdef,finalspecializename);
         if not assigned(result) and
-           specialization_grows_active(genericdef,context.paramlist) then
+           parse_generic and
+           assigned(partial_specializations) then
+          begin
+            result:=tdef(partial_specializations.find(finalspecializename));
+            if assigned(result) and
+               (tstoreddef(result).genericdef<>genericdef) then
+              result:=nil;
+          end;
+
+        if not assigned(result) and
+           specialization_grows(genericdef,context.paramlist) then
           begin
             if context.poslist.count>0 then
               MessagePos(pfileposinfo(context.poslist[0])^,
@@ -2421,6 +2508,9 @@ uses
             specialization_init(genericdef,state);
             state.activegenericdef:=genericdef;
             state.activeparamlist:=context.paramlist;
+            outermost_partial:=parse_generic and not assigned(partial_specializations);
+            if outermost_partial then
+              partial_specializations:=tfphashobjectlist.create(false);
 
             { push a temporary global symtable so that the specialization is
               added to the correct symtable; this symtable does not contain
@@ -2465,6 +2555,10 @@ uses
                     srsym:=cprocsym.create(finalspecializename)
                 else
                   srsym:=ctypesym.create(finalspecializename,generrordef);
+                if assigned(context.forwarddef) then
+                  state.activesym:=context.forwarddef.typesym
+                else
+                  state.activesym:=srsym;
                 { insert the symbol only if we don't know already that we have
                   a procsym to add it to and we aren't dealing with a forwarddef }
                 if not assigned(psym) and not assigned(context.forwarddef) then
@@ -2692,6 +2786,10 @@ uses
                   unset_forwarddef(tdef(item));
               end;
 
+            { a type declared forward is in its symtable already }
+            if parse_generic and assigned(context.forwarddef) then
+              unset_forwarddef(context.forwarddef);
+
             { if a generic was declared during the specialization we need to
               flag the specialize symtable accordingly }
             if sto_has_generic in tempst.tableoptions then
@@ -2701,6 +2799,21 @@ uses
             tempst := nil;
 
             specialization_done(state);
+
+            if outermost_partial then
+              begin
+                partial_specializations.free;
+                partial_specializations:=nil;
+              end
+            else if parse_generic and
+                    (result.typ in [objectdef,recorddef]) and
+                    (specializest.symtabletype in [objectsymtable,recordsymtable]) and
+                    not assigned(context.forwarddef) then
+              partial_specializations.add(finalspecializename,result);
+
+            if (result.typ<>errordef) and
+               (result<>body_specialization) then
+              tstoreddef(result).requestedby:=body_specialization;
 
             { procdefs are only added once we know which overload we use }
             if not parse_generic and (result.typ<>procdef) and
@@ -3297,6 +3410,7 @@ uses
       state.oldspecializestate:=pspecializationstate(current_module.specializestate);
       state.activegenericdef:=nil;
       state.activeparamlist:=nil;
+      state.activesym:=nil;
       state.oldoptoken:=optoken;
       optoken:=NOTOKEN;
       current_module.specializestate:=@state;
@@ -3461,13 +3575,15 @@ uses
         i : longint;
         list,
         readdlist : tfpobjectlist;
-        def : tstoreddef;
+        def,
+        old_body_specialization : tstoreddef;
         state : tspecializationstate;
         hmodule : tmodule;
 
       begin
         { first copy all entries and then work with that list to ensure that
           we don't get an infinite recursion }
+        old_body_specialization:=body_specialization;
         list:=tfpobjectlist.create(false);
         readdlist:=tfpobjectlist.create(false);
 
@@ -3482,6 +3598,7 @@ uses
             def:=tstoreddef(list[i]);
             if not tstoreddef(def).is_specialization then
               continue;
+            body_specialization:=def;
             case def.typ of
               procdef:
                 begin
@@ -3524,6 +3641,8 @@ uses
                 ;
             end;
           end;
+
+        body_specialization:=old_body_specialization;
 
         { add those defs back to the pending list for which we don't yet have
           all method bodies }
@@ -3602,6 +3721,7 @@ uses
         idx,
         i : longint;
         context : tspecializationcontext;
+        old_parse_generic : boolean;
       begin
         if not tstoreddef(def).is_generic then
           internalerror(2020070304);
@@ -3613,7 +3733,12 @@ uses
           internalerror(2020070305);
         for i:=0 to list.count-1 do begin
           context:=tspecializationcontext(list[i]);
+          { one that a generic names in its own declaration stays part of that
+            generic: no code is generated for its methods }
+          old_parse_generic:=parse_generic;
+          parse_generic:=df_generic in context.forwarddef.defoptions;
           generate_specialization_phase2(context,tstoreddef(def),false,'');
+          parse_generic:=old_parse_generic;
         end;
         current_module.forwardgenericdefs.delete(idx);
       end;

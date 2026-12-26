@@ -326,6 +326,28 @@ CASES = [
         'ansi= open=D55C',
         'pwide=D55C pwide=D55C pwide=006F',
     ]),
+    # A generic that names itself for another type, and generics that name each other.
+    ('generic-self-type', 'generic_self_type.pas', [], [
+        '70000 200 1',
+        'z9 65535 -5 far',
+        '5k',
+        '77 16 TRUE',
+        'An b 65534 1',
+        '12xss',
+    ]),
+    ('generic-self-type-unit', 'generic_self_type_unit.pas', [], [
+        '65535 5 300 1',
+        '4 11',
+    ]),
+    # Specializations that grow without end, in a declaration and in a body.
+    ('generic-self-type-reject', 'generic_self_type_reject.pas', [], None, [
+        'generic_self_type_reject.pas(8,18) Error: Type parameters of specializations of generics cannot reference',
+        'generic_self_type_reject.pas(18,14) Error: Type parameters of specializations of generics cannot reference',
+    ]),
+    ('generic-self-body-reject', 'generic_self_body_reject.pas', [], None, [
+        'generic_self_body_reject.pas(26,8) Error: Type parameters of specializations of generics cannot reference',
+        'generic_self_body_reject.pas(32,24) Error: Type parameters of specializations of generics cannot reference',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

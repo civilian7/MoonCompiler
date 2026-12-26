@@ -44,6 +44,7 @@ type
     oldcurrent_genericdef : tdef;
     activegenericdef      : tdef;
     activeparamlist       : tfpobjectlist;
+    activesym             : tsym;
     oldoptoken            : ttoken;
   end;
 

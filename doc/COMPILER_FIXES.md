@@ -2056,6 +2056,28 @@ mode, which is an AnsiChar constant, follows the same order after `Char` and
 `#$E9` or `AnsiChar('o')` keeps its preference for narrow text.
 Gate: `char-overload`.
 
+## A generic type that names itself for another type
+
+`TGen<T> = class Other: TGen<Byte>; end` failed with a syntax error at the
+first specialization: `TGen<Byte>` is made while `TGen<Integer>` is being read,
+from the same recorded tokens, and the outer reading went on where the inner
+one had stopped. The place in the tokens is now kept with the rest of the
+scanner state.
+
+Two generics that name each other overflowed the stack: a specialization made
+inside a generic was not found while its own declaration was still being read.
+It is found now, and one that was made on the way is not read again for every
+other way that leads to it.
+One that such a generic makes of a forward declared generic got method bodies
+although it belongs to a generic.
+
+A method body that needs a larger specialization of its own generic each time
+(`TArray<T>`) kept the compiler running without end. It is now the error that the
+same thing in a declaration gives. Both are refused after eight such steps, so
+that a generic can name a few larger types of its own.
+Gates: `generic-self-type`, `generic-self-type-unit`, `generic-self-type-reject`,
+`generic-self-body-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

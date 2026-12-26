@@ -144,6 +144,9 @@ interface
           genconstraintdata : tgenericconstraintdata;
           { this is Nil if the def has no RTTI attributes }
           rtti_attribute_list : trtti_attribute_list;
+          { the specialization whose body asked for this one first, as long as
+            the module is compiled }
+          requestedby     : tstoreddef;
           { original def for "type <name>" declarations }
           orgdef          : tstoreddef;
           orgdefderef     : tderef;

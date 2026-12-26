@@ -89,6 +89,9 @@ interface
          patternw : tcompilerwidestring;
          settings : tsettings;
          tokenbuf : tdynamicarray;
+         { where the reading of tokenbuf goes on: a generic that specializes
+           itself for another type replays the same buffer again meanwhile }
+         tokenbufpos : longword;
          tokenbuf_needs_swapping : boolean;
          next     : treplaystack;
          pending  : tpendingstate;
@@ -3636,6 +3639,8 @@ type
         current_tokenpos:=acurrent_tokenpos;
         restore_positions:=arestore_positions;
         tokenbuf:=atokenbuf;
+        if assigned(tokenbuf) then
+          tokenbufpos:=tokenbuf.pos;
         tokenbuf_needs_swapping:=change_endian;
         next:=anext;
       end;
@@ -4577,6 +4582,9 @@ type
             copywidestring(replaystack.patternw,patternw);
             cstringpattern:=replaystack.cstringpattern;
             replaytokenbuf:=replaystack.tokenbuf;
+            if assigned(replaytokenbuf) and
+               (replaytokenbuf.pos<>replaystack.tokenbufpos) then
+              replaytokenbuf.seek(replaystack.tokenbufpos);
             change_endian_for_replay:=replaystack.tokenbuf_needs_swapping;
             { restore compiler settings }
             current_settings:=replaystack.settings;
