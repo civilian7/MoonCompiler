@@ -1959,6 +1959,39 @@ Permanent regression tests:
 - [qualification/compiler-unleashed-mode/soft_keyword_name.pas](../qualification/compiler-unleashed-mode/soft_keyword_name.pas)
 - [qualification/compiler-unleashed-mode/soft_keyword_reject.pas](../qualification/compiler-unleashed-mode/soft_keyword_reject.pas)
 
+## A procedural type in an inline variable declaration crashed the compiler
+
+`var F: function(const A: string): string := @One;` inside a statement read the
+type without giving it a calling convention and its parameter list. The first
+use, or the text of an error about it, was an access violation in the compiler.
+Inline `var`, `const`, `static` and `for var` now complete the type as a var
+section does, and accept `stdcall` and the other calling conventions in front
+of or behind the semicolon.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/inline_procvar_type.pas](../qualification/compiler-unleashed-mode/inline_procvar_type.pas)
+
+## Routine names as values of an if expression
+
+With classic procvars, `F := if C then One else Two` failed: each name kept the
+type of its own routine and the second did not fit the first. The values of an
+`if`, `case`, `match` or `try` expression are now read for the procedural type
+or function reference that the expression is assigned to; without one, as in an
+argument, a name has the procedural type of its routine. The condition is not
+read that way any more, so `if Flag = 1` calls `Flag` even if its address would
+fit. Two anonymous functions work in an assignment and in a typed inline
+variable; as an argument they are still refused.
+
+A Pointer, and with classic procvars that includes `@Routine`, is not
+compatible with a function reference any more. It was taken for an interface
+and crashed at run time. `nil` and an explicit cast still are.
+
+Permanent regression tests:
+
+- [qualification/compiler-unleashed-mode/branch_procvar.pas](../qualification/compiler-unleashed-mode/branch_procvar.pas)
+- [qualification/compiler-unleashed-mode/branch_procvar_reject.pas](../qualification/compiler-unleashed-mode/branch_procvar_reject.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

@@ -70,6 +70,10 @@ interface
     procedure parse_parameter_dec(pd:tabstractprocdef);
     procedure parse_proc_directives(pd:tabstractprocdef;var pdflags:tpdflags);
     procedure parse_proctype_directives(pd_or_invkdef:tdef);
+    { the directives of the procedural type of a variable declared in a
+      statement: "function: Integer stdcall" and "function: Integer; stdcall".
+      Leaves the semicolon that ends the statement }
+    procedure parse_inline_proctype_directives(pd:tabstractprocdef);
     procedure parse_object_proc_directives(pd:tprocdef);
     procedure parse_record_proc_directives(pd:tprocdef);
     function  parse_proc_head(astruct:tabstractrecorddef;potype:tproctypeoption;flags:tparse_proc_flags;genericdef:tdef;generictypelist:tfphashobjectlist;out pd:tprocdef):boolean;
@@ -3826,6 +3830,44 @@ var
           internalerror(2022012501);
         pdflags:=[pd_procvar];
         parse_proc_directives(pd,pdflags);
+      end;
+
+
+    procedure parse_inline_proctype_directives(pd:tabstractprocdef);
+
+      { a calling convention behind the semicolon belongs to the type }
+      function convention_behind_semicolon:boolean;
+        var
+          peekbuf : tdynamicarray;
+        begin
+          peekbuf:=tdynamicarray.create(32);
+          current_scanner.startpeektokens(peekbuf);
+          consume(_SEMICOLON);
+          case current_scanner.idtoken of
+            _CDECL,_PASCAL,_REGISTER,_SAFECALL,_STDCALL,_VECTORCALL:
+              result:=true;
+            else
+              result:=false;
+          end;
+          if result then
+            begin
+              consume(_ID);
+              result:=current_scanner.token in [_SEMICOLON,_ASSIGNMENT,_EQ];
+            end;
+          current_scanner.stoprecordtokens;
+          current_scanner.startreplaytokens(peekbuf,false);
+        end;
+
+      var
+        pdflags : tpdflags;
+      begin
+        pdflags:=[pd_procvar];
+        repeat
+          if (current_scanner.token=_SEMICOLON) and convention_behind_semicolon then
+            consume(_SEMICOLON);
+          if (current_scanner.token<>_ID) or not check_proc_directive(true) then
+            break;
+        until not parse_proc_direc(pd,pdflags);
       end;
 
 

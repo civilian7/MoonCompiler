@@ -2007,7 +2007,13 @@ implementation
                  begin
                    { void pointer also for delphi mode }
                    if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
-                      is_voidpointer(def_from) then
+                      is_voidpointer(def_from) and
+                      { "@Routine" is a Pointer with classic procvars: the
+                        address of code is no function reference, calling and
+                        releasing it as one crashes }
+                      (not is_invokable(def_to) or
+                       (fromtreetype=niln) or
+                       (cdo_explicit in cdoptions)) then
                     begin
                       doconv:=tc_equal;
                       { prefer pointer-pointer assignments }

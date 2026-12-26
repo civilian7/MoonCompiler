@@ -267,6 +267,16 @@ CASES = [
     # The name and the keyword are both possible, or neither is.
     ('soft-keyword-reject', 'soft_keyword_reject.pas', [], None,
      ['soft_keyword_reject.pas(28,3) Error: "defer" can be', 'soft_keyword_reject.pas(29,8) Error: "autofree" can be', 'soft_keyword_reject.pas(37,3) Error: Identifier not found "match"', 'soft_keyword_reject.pas(38,3) Error: Identifier not found "lock"', 'soft_keyword_reject.pas(39,8) Error: Identifier not found "match"']),
+    # Values that are routines, methods, anonymous functions or nil.
+    ('branch-procvar', 'branch_procvar.pas', [],
+     ['11 11 11 11 -1 11 21 21 11', '102 102 -1 202 202 102 102', '11 1001 -1 8 -1', '7 8 7', '21 21 21 21 21 -1 -1 11 11', '202 202 202 -1 102 202 102', '202 -4989 9 21 21', '8 8 8']),
+    ('branch-procvar-o3', 'branch_procvar.pas', ['-O3'],
+     ['11 11 11 11 -1 11 21 21 11', '102 102 -1 202 202 102 102', '11 1001 -1 8 -1', '7 8 7', '21 21 21 21 21 -1 -1 11 11', '202 202 202 -1 102 202 102', '202 -4989 9 21 21', '8 8 8']),
+    ('branch-procvar-reject', 'branch_procvar_reject.pas', [], None,
+     ['branch_procvar_reject.pas(36,31) Error: Incompatible types', 'branch_procvar_reject.pas(37,22) Error: Incompatible types', 'branch_procvar_reject.pas(38,8) Error: Incompatible types: got "Pointer"', 'branch_procvar_reject.pas(39,8) Error: Incompatible types: got "Pointer"', 'branch_procvar_reject.pas(40,30) Error: Incompatible types', 'branch_procvar_reject.pas(41,22) Error: Invalid assignment, procedures return no value']),
+    # var F: function(A: Integer): Integer := ... inside a statement.
+    ('inline-procvar-type', 'inline_procvar_type.pas', [],
+     ['1x', '2x', '1x 4 6 7 8 6 hello 5 6 7 8 8']),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

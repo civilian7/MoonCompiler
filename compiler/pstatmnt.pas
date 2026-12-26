@@ -59,7 +59,7 @@ implementation
        nutils,ngenutil,nbas,nadd,ncal,nmem,nset,ncnv,ncon,nld,nflw,ninl,nmat,
        { parser }
        scanner,
-       pbase,ptype,pexpr,ptconst,pdecl,pparautl,procdefutil,
+       pbase,ptype,pexpr,ptconst,pdecl,pdecsub,pparautl,procdefutil,
        { codegen }
        procinfo,cgbase,ncgutil,
        { assembler reader }
@@ -299,6 +299,10 @@ implementation
         values : array of tnode;
         { nil and nothing else so far }
         only_nil : boolean;
+        { the procedural type or function reference the expression is assigned
+          to, if it is one }
+        procvar : tprocvardef;
+        funcref : tobjectdef;
       end;
 
 
@@ -370,6 +374,49 @@ implementation
       end;
 
 
+    { Starts the expression. The type that is asked for is that of the values,
+      not of the condition or the selector in front of them. }
+    procedure begin_branches(out branch: tbranchtype);
+      begin
+        branch:=default(tbranchtype);
+        branch.procvar:=getprocvardef;
+        branch.funcref:=getfuncrefdef;
+        getprocvardef:=nil;
+        getfuncrefdef:=nil;
+      end;
+
+
+    { reads one value }
+    function branch_value(var branch: tbranchtype): tnode;
+      begin
+        getprocvardef:=branch.procvar;
+        getfuncrefdef:=branch.funcref;
+        result:=expr(true);
+        getprocvardef:=nil;
+        getfuncrefdef:=nil;
+        if assigned(result.resultdef) and is_void(result.resultdef) then
+          begin
+            MessagePos(result.fileinfo,type_e_procedures_return_no_value);
+            result.free;
+            result:=cerrornode.create;
+            do_typecheckpass(result);
+          end;
+        if assigned(result.resultdef) and (result.resultdef.typ=procdef) then
+          { the name of a routine or method, or an anonymous function: each has a
+            type of its own, two of them have none in common }
+          if assigned(branch.procvar) then
+            inserttypeconv(result,branch.procvar)
+          else if assigned(branch.funcref) then
+            inserttypeconv(result,branch.funcref)
+          else if not(po_anonymous in tprocdef(result.resultdef).procoptions) then
+            begin
+              result:=ctypeconvnode.create_proc_to_procvar(result);
+              do_typecheckpass(result);
+            end;
+        add_branch_type(branch,result);
+      end;
+
+
     { All values are known: reports the numbers the type of the expression does
       not hold exactly. To combine an integer with a Currency behind it is an
       error then; the other pairs always compiled and give a warning. }
@@ -415,10 +462,13 @@ implementation
 
 
     function if_statement(is_expr:boolean=false) : tnode;
+      var
+         branch : tbranchtype;
+
       function statementorexpr : tnode; inline;
         begin
           if is_expr then
-            result:=expr(true)
+            result:=branch_value(branch)
           else
             result:=statement;
         end;
@@ -427,8 +477,9 @@ implementation
          ex,if_a,else_a : tnode;
          statements : tstatementnode;
          resultvar : ttempcreatenode;
-         branch : tbranchtype;
       begin
+         if is_expr then
+           begin_branches(branch);
          consume(_IF);
          ex:=comp_expr([ef_accept_equal]);
          consume(_THEN);
@@ -448,9 +499,6 @@ implementation
              exit;
            end;
          result:=internalstatements(statements);
-         branch:=default(tbranchtype);
-         add_branch_type(branch,if_a);
-         add_branch_type(branch,else_a);
          finish_branch_type(branch);
          resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
          addstatement(statements,resultvar);
@@ -462,6 +510,33 @@ implementation
          addstatement(statements,ctemprefnode.create(resultvar));
          tblocknode(result).keep_literal;
       end;
+
+    { The type written in the declaration of a variable or constant inside a
+      statement. A procedural type without a name gets its directives, calling
+      convention and hidden parameters as in a var section. }
+    procedure read_inline_var_type(out def: tdef);
+      begin
+        read_anon_type(def,false,nil);
+        if (def.typ<>procvardef) or assigned(def.typesym) then
+          exit;
+        parse_inline_proctype_directives(tprocvardef(def));
+        if po_is_function_ref in tprocvardef(def).procoptions then
+          begin
+            { a function reference: its interface }
+            if not (m_function_references in current_settings.modeswitches) and
+               not (po_is_block in tprocvardef(def).procoptions) then
+              Message(sym_e_error_in_type_def)
+            else
+              begin
+                adjust_funcref(def,nil,nil);
+                if current_scanner.replay_stack_depth=0 then
+                  def.register_def;
+              end;
+          end;
+        if def.typ=procvardef then
+          handle_calling_convention(def,hcc_default_actions_intf);
+      end;
+
 
     { creates a block (list) of statements, til the next END token }
     { Delphi scopes an inline var to the statement list it is declared in: a
@@ -533,10 +608,7 @@ implementation
       function statementorexpr : tnode;inline;
         begin
           if is_expr then
-            begin
-               result:=expr(true);
-               add_branch_type(branch,result);
-            end
+            result:=branch_value(branch)
           else
             result:=statement;
         end;
@@ -570,7 +642,8 @@ implementation
          statements : tstatementnode;
          resultvar : ttempcreatenode;
       begin
-         branch:=default(tbranchtype);
+         if is_expr then
+           begin_branches(branch);
          consume(_CASE);
          of_header_level:=bracket_level;
          caseexpr:=comp_expr([ef_accept_equal]);
@@ -982,6 +1055,8 @@ implementation
         branch : tbranchtype;
         resultvar : ttempcreatenode;
       begin
+        if is_expr then
+          begin_branches(branch);
         consume(_MATCH);
         { check for 'all' (context-sensitive) }
         fallthrough:=(current_scanner.token=_ID) and (current_scanner.pattern='ALL');
@@ -1053,7 +1128,6 @@ implementation
         else
           begin
             { first-match: if-elseif chain }
-            branch:=default(tbranchtype);
             has_catchall:=false;
             ifchain:=nil;
             repeat
@@ -1067,10 +1141,7 @@ implementation
                 cond:=parse_branch_cond(has_subject,subject,branch_catchall);
               consume(_COLON);
               if is_expr then
-                begin
-                  stmt:=expr(true);
-                  add_branch_type(branch,stmt);
-                end
+                stmt:=branch_value(branch)
               else
                 stmt:=statement;
               if branch_catchall then
@@ -1101,10 +1172,7 @@ implementation
                   no `end` keyword expected, mirroring case-style else }
                 has_catchall:=true;
                 if is_expr then
-                  begin
-                    stmt:=expr(true);
-                    add_branch_type(branch,stmt);
-                  end
+                  stmt:=branch_value(branch)
                 else
                   stmt:=statements_til_end;
                 append_else(ifchain,stmt);
@@ -2357,7 +2425,7 @@ implementation
                 begin
                   oldbt:=block_type;
                   block_type:=bt_var_type;
-                  read_anon_type(loopdef,false,nil);
+                  read_inline_var_type(loopdef);
                   block_type:=oldbt;
                 end;
 
@@ -2944,7 +3012,7 @@ implementation
                  old_block_type := block_type;
                  block_type := bt_var_type;
                  consume(_COLON);
-                 read_anon_type(hdef, false, nil);
+                 read_inline_var_type(hdef);
                  block_type := old_block_type;
                  vs.vardef := hdef;
                  if vs.typ = staticvarsym then
@@ -3244,7 +3312,7 @@ implementation
                      { Form D: typed declaration with optional initializer }
                      block_type := bt_var_type;
                      consume(_COLON);
-                     read_anon_type(hdef, false, nil);
+                     read_inline_var_type(hdef);
                      block_type := bt_var;
                      lifetime_init := nil;
                      if try_to_consume(_ASSIGNMENT) then
@@ -3900,8 +3968,7 @@ implementation
 
       function readexpr : tnode;inline;
         begin
-          result:=expr(true);
-          add_branch_type(branch,result);
+          result:=branch_value(branch);
         end;
 
       procedure update_onnode_assignment(temp: ttempcreatenode; onnode: tonnode);
@@ -4606,16 +4673,28 @@ implementation
         chain_block     : tblocknode;
         chain_stat      : tstatementnode;
 
-      function inline_init_expr : tnode;
+      function inline_init_expr(def: tdef) : tnode;
         var
           old_afterassignment : boolean;
         begin
+          { the values of an if, case, match or try expression are read for the
+            declared type, as in an assignment }
+          if assigned(def) and
+             ((current_scanner.token in [_IF,_CASE,_TRY]) or
+              ((current_scanner.token=_ID) and (current_scanner.idtoken=_MATCH) and
+               soft_keyword_ahead(_MATCH,false))) then
+            if def.typ=procvardef then
+              getprocvardef:=tprocvardef(def)
+            else if is_invokable(def) then
+              getfuncrefdef:=tobjectdef(def);
           { A typed or inferred inline initializer has the same expression
             context as the right-hand side of a regular assignment. This is
             required for late-bound Variant members to produce a value. }
           old_afterassignment:=afterassignment;
           afterassignment:=true;
           result:=expr(true);
+          getprocvardef:=nil;
+          getfuncrefdef:=nil;
           afterassignment:=old_afterassignment;
         end;
 
@@ -4654,7 +4733,7 @@ implementation
             until not try_to_consume(_COMMA);
             consume(_RKLAMMER);
             consume(_ASSIGNMENT);
-            initexpr := inline_init_expr;
+            initexpr := inline_init_expr(nil);
             do_typecheckpass(initexpr);
             if not assigned(initexpr.resultdef) or
                (initexpr.resultdef.typ <> recorddef) then
@@ -4766,23 +4845,8 @@ implementation
                 tokenised as pointer type, not as a control-character literal }
               block_type := bt_var_type;
               consume(_COLON);
-              read_anon_type(hdef, false, nil);
+              read_inline_var_type(hdef);
               block_type := bt_var;
-              // anonymous function reference type: convert it to its
-              // interface representation like regular var sections do
-              if (hdef.typ=procvardef) and (hdef.typesym=nil) and
-                 (po_is_function_ref in tprocvardef(hdef).procoptions) then
-                begin
-                  if not (m_function_references in current_settings.modeswitches) and
-                     not (po_is_block in tprocvardef(hdef).procoptions) then
-                    Message(sym_e_error_in_type_def)
-                  else
-                    begin
-                      adjust_funcref(hdef,nil,nil);
-                      if current_scanner.replay_stack_depth=0 then
-                        hdef.register_def;
-                    end;
-                end;
               for i := 0 to sc.count - 1 do
                 begin
                   tabstractnormalvarsym(sc[i]).vardef := hdef;
@@ -4817,7 +4881,7 @@ implementation
                         cloadnode.create(tcsym, tcsym.owner));
                       exit;
                     end;
-                  initexpr := inline_init_expr;
+                  initexpr := inline_init_expr(hdef);
                   if sc.count = 1 then
                     begin
                       tabstractnormalvarsym(sc[0]).varstate := vs_initialised;
@@ -4891,7 +4955,7 @@ implementation
               { Restore block_type before parsing the expression so that the
                 scanner does not misinterpret keywords in the RHS. }
               block_type := old_block_type;
-              initexpr := inline_init_expr;
+              initexpr := inline_init_expr(nil);
               do_typecheckpass(initexpr);
               hdef := inline_inferred_def(initexpr,
                 m_unleashed in current_settings.modeswitches);
@@ -5086,7 +5150,7 @@ implementation
               the declaration. }
             block_type:=bt_const_type;
             consume(_COLON);
-            read_anon_type(hdef,false,nil);
+            read_inline_var_type(hdef);
             block_type:=bt_const;
             consume(_EQ);
             if (hdef.typ in [arraydef,recorddef]) and
@@ -5218,7 +5282,7 @@ implementation
             begin
               block_type := bt_var_type;
               consume(_COLON);
-              read_anon_type(hdef,false,nil);
+              read_inline_var_type(hdef);
               block_type := bt_var;
               if try_to_consume(_ASSIGNMENT) then
                 begin
