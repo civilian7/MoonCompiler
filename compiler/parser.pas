@@ -45,7 +45,7 @@ implementation
 {$ENDIF}
       cclasses,
       globtype,tokens,systems,globals,verbose,globstat,
-      symbase,symtable,symdef,
+      symbase,symtype,symtable,symdef,
       finput,fppu,
       aasmdata,
       cscript,gendef,
@@ -493,7 +493,7 @@ implementation
          except
            on ECompilerAbort do
              raise;
-           on Exception do
+           on e : Exception do
              begin
                { Generate exception_raised message,
                  but avoid multiple messages by
@@ -501,7 +501,7 @@ implementation
                if not exception_raised then
                  begin
                    exception_raised:=true;
-                   Message(general_e_exception_raised);
+                   report_exception(e.ClassName,e.Message);
                  end;
                raise;
              end;

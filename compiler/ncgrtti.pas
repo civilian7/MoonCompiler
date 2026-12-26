@@ -3102,6 +3102,7 @@ implementation
             include(def.defstates,rttidefstate[rt]);
           end;
 
+        begin_writing_def(def);
         { write first all dependencies }
         write_child_rtti_data(def,rt);
         { write rtti data }
@@ -3129,6 +3130,7 @@ implementation
 
         { write additional data }
         write_rtti_extrasyms(def,rt,rttilab);
+        end_writing_def;
       end;
 
     procedure TRTTIWriter.maybe_add_comment(tcb:ttai_typedconstbuilder;const comment : string);

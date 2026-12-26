@@ -270,6 +270,15 @@ interface
 
     function  FindUnitSymtable(st:TSymtable):TSymtable;
 
+    { The types whose VMT or RTTI is being written, for the message about an
+      internal exception: that happens after the last line of the unit, where a
+      line number does not help. }
+    procedure begin_writing_def(def:tdef);
+    procedure end_writing_def;
+    { the message about an exception inside the compiler, with these types: the
+      innermost first, then those it was needed for }
+    procedure report_exception(const exception_class,exception_text:ansistring);
+
 
 implementation
 
@@ -282,6 +291,44 @@ implementation
 {****************************************************************************
                                 Utils
 ****************************************************************************}
+
+    var
+      writing_defs : array[0..7] of tdef;
+      writing_depth : longint = 0;
+
+    procedure begin_writing_def(def:tdef);
+      begin
+        if writing_depth<=high(writing_defs) then
+          writing_defs[writing_depth]:=def;
+        inc(writing_depth);
+      end;
+
+
+    procedure end_writing_def;
+      begin
+        dec(writing_depth);
+      end;
+
+
+    procedure report_exception(const exception_class,exception_text:ansistring);
+      var
+        i : longint;
+        context : ansistring;
+      begin
+        context:=exception_class+': '+exception_text;
+        for i:=min(writing_depth,length(writing_defs))-1 downto 0 do
+          begin
+            if i=min(writing_depth,length(writing_defs))-1 then
+              context:=context+', while writing the type data of '
+            else
+              context:=context+' for ';
+            context:=context+writing_defs[i].typename;
+          end;
+        if (writing_depth>0) and assigned(current_module) then
+          context:=context+' in unit '+current_module.realmodulename^;
+        Message1(general_e_exception_raised,context);
+      end;
+
 
     function FindUnitSymtable(st:TSymtable):TSymtable;
       begin

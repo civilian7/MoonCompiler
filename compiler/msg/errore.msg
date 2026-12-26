@@ -137,8 +137,10 @@ general_f_ioerror=01024_F_I/O error: $1
 % During compilation an I/O error happened which allows no further compilation.
 general_f_oserror=01025_F_Operating system error: $1
 % During compilation an operating system error happened which allows no further compilation.
-general_e_exception_raised=01026_E_Compilation raised exception internally
-% Compilation was aborted, due to an exception generation.
+general_e_exception_raised=01026_E_Compilation raised exception internally ($1)
+% Compilation was aborted, due to an exception generation. $1 is the class and
+% the text of the exception and, if it was raised while the VMT or the RTTI of a
+% type was written, the name of the type, those it was needed for and the unit.
 general_t_unitscope=01027_T_Using unit scope: $1
 % When the \var{-vt} switch is used, this line tells you what unit scopes (namespaces)
 % the compiler is using when looking up units. You can add a unit scope with the

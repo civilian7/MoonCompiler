@@ -1992,6 +1992,23 @@ Permanent regression tests:
 - [qualification/compiler-unleashed-mode/branch_procvar.pas](../qualification/compiler-unleashed-mode/branch_procvar.pas)
 - [qualification/compiler-unleashed-mode/branch_procvar_reject.pas](../qualification/compiler-unleashed-mode/branch_procvar_reject.pas)
 
+## A class field of a `$LAZYRTTI` record type stopped the compiler
+
+`class F: TFormatEtc; end` ended with "(1026) Compilation raised exception
+internally" (EListError) after the unit's last line. The field table of a class
+is built with internal record types that are found again by name, and the name
+of an entry's type is the offset of the field. The RTTI of a `$LAZYRTTI` unit's
+type is written as a private copy when it is first needed, which is in the
+middle of the entry that refers to it. If the record had a field at the same
+offset as the class's field (16, the first field of a class), its entry found
+the type of the outer entry, which had only its first field so far. A record
+type that is still being built is not reused now. Gate:
+`qualification/compiler-lazy-rtti` (`LazyNested`).
+
+Message 1026 now has the class and the text of the exception and, when it was
+raised while the VMT or the RTTI of a type was written, the names of the types
+and of the unit.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

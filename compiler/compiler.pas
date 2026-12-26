@@ -48,7 +48,7 @@ uses
   fksysutl,
 {$ENDIF}
   verbose,comphook,systems,
-  cutils,cfileutl,cclasses,globals,options,switches,fmodule,parser,symtable,
+  cutils,cfileutl,cclasses,globals,options,switches,fmodule,parser,symtype,symtable,
   assemble,link,dbgbase,import,export,tokens,wpo
   { cpu parameter handling }
   ,cpupara
@@ -421,7 +421,7 @@ begin
         end;
         DoneVerbose;
       end;
-    on Exception do
+    on e : Exception do
       begin
         { General catchall, normally not used }
         try
@@ -431,7 +431,7 @@ begin
           if not exception_raised then
             begin
               exception_raised:=true;
-              Message(general_e_exception_raised);
+              report_exception(e.ClassName,e.Message);
             end
           else
             Message(general_f_compilation_aborted);

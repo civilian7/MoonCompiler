@@ -2027,7 +2027,9 @@ implementation
      var
        anonrecorddef: trecorddef;
        typesym: ttypesym;
+       recname: string;
      begin
+       recname:=optionalname;
        { if the name is specified, we create a typesym with that name in order
          to ensure we can find it again later with that name -> reuse here as
          well if possible (and that also avoids duplicate type name issues) }
@@ -2039,12 +2041,22 @@ implementation
                if typesym.typedef.typ<>recorddef then
                  internalerror(2015071401);
                result:=trecorddef(typesym.typedef);
-               maybe_begin_aggregate(result);
-               exit;
+               { Data can be emitted while a record of the same name is being
+                 built: the RTTI of a field's type (a private copy for a
+                 $LAZYRTTI unit) in the middle of the RTTI of the field. The
+                 type found then has only the fields so far; use one of its
+                 own, without the name. }
+               if not result.under_construction then
+                 begin
+                   maybe_begin_aggregate(result);
+                   exit;
+                 end;
+               recname:='';
              end;
          end;
        { create skeleton def }
-       anonrecorddef:=crecorddef.create_global_internal(optionalname,packrecords,recordalignmin);
+       anonrecorddef:=crecorddef.create_global_internal(recname,packrecords,recordalignmin);
+       anonrecorddef.under_construction:=true;
        trecordsymtable(anonrecorddef.symtable).recordalignment:=recordalign;
        { generic aggregate housekeeping }
        begin_aggregate_internal(anonrecorddef,true);
@@ -2072,7 +2084,10 @@ implementation
          emit_tai()) -- anonrecord may not be set in case we reused an earlier
          constructed def }
        if anonrecord then
-         trecordsymtable(result.symtable).addalignmentpadding;
+         begin
+           trecordsymtable(result.symtable).addalignmentpadding;
+           result.under_construction:=false;
+         end;
        end_aggregate_internal(result,true);
        if anonrecord and
           assigned(curagginfo) and

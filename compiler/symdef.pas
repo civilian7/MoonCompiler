@@ -443,6 +443,9 @@ interface
        public
           variantrecdesc : pvariantrecdesc;
           isunion       : boolean;
+          { ttai_typedconstbuilder.begin_anonymous_record: the fields are still
+            being added }
+          under_construction : boolean;
           constructor create(const n:string; p:TSymtable);virtual;
           constructor create_global_internal(const n: string; packrecords, recordalignmin: shortint); virtual;
           constructor create_internal(const n: string; packrecords, recordalignmin: shortint; where: tsymtable); virtual;

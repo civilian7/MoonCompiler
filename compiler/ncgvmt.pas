@@ -1378,6 +1378,7 @@ implementation
                   { Write also VMT if not done yet }
                   if not(ds_vmt_written in def.defstates) then
                     begin
+                      begin_writing_def(def);
                       vmtwriter:=CVMTWriter.create(tobjectdef(def));
                       if is_interface(tobjectdef(def)) then
                         vmtwriter.writeinterfaceids(current_asmdata.AsmLists[al_globals]);
@@ -1385,6 +1386,7 @@ implementation
                         vmtwriter.writevmt;
                       vmtwriter.free;
                       vmtwriter := nil;
+                      end_writing_def;
                       include(def.defstates,ds_vmt_written);
                     end;
                   if is_class(def) then
