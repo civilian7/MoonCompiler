@@ -2187,6 +2187,7 @@ uses
         item : tobject;
         outermost_partial,
         hintsprocessed : boolean;
+        old_checkforwarddefs : tfpobjectlist;
         pd : tprocdef;
         pdflags : tpdflags;
         ppflags : tparse_proc_flags;
@@ -2615,6 +2616,16 @@ uses
                   end
                 else
                   begin
+                    { only a type section resolves the forward pointers that were
+                      made in it, so elsewhere the ones of this specialization have
+                      to be resolved here; forward classes are left to the type
+                      section that completes them }
+                    old_checkforwarddefs:=nil;
+                    if old_block_type<>bt_type then
+                      begin
+                        old_checkforwarddefs:=current_module.checkforwarddefs;
+                        current_module.checkforwarddefs:=tfpobjectlist.create(false);
+                      end;
                     { A specialization keeps the RTTI policy of its declaration,
                       including when replayed in a unit with another $RTTI policy. }
                     old_rtti_directive:=current_module.rtti_directive;
@@ -2648,7 +2659,22 @@ uses
                         ttypesym(result.typesym).fprettyname:=_prettyname
                       else
                         ttypesym(result.typesym).fprettyname:=prettyname;
+                      if assigned(old_checkforwarddefs) then
+                        begin
+                          for i:=current_module.checkforwarddefs.count-1 downto 0 do
+                            if tdef(current_module.checkforwarddefs[i]).typ=objectdef then
+                              begin
+                                old_checkforwarddefs.add(current_module.checkforwarddefs[i]);
+                                current_module.checkforwarddefs.delete(i);
+                              end;
+                          resolve_forward_types;
+                        end;
                     finally
+                      if assigned(old_checkforwarddefs) then
+                        begin
+                          current_module.checkforwarddefs.free;
+                          current_module.checkforwarddefs:=old_checkforwarddefs;
+                        end;
                       current_module.rtti_directive:=old_rtti_directive;
                     end;
                   end;

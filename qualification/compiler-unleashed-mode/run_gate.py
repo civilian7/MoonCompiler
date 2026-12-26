@@ -363,6 +363,13 @@ CASES = [
         'generic_parent_self_reject.pas(19,34) Error: Type parameters of specializations of generics cannot reference',
         'generic_parent_self_reject.pas(23,33) Error: Record type expected',
     ]),
+    # Pointers in the fields of generic types.
+    ('generic-pointer-field', 'generic_pointer_field.pas', [], [
+        '22 22 b700a32',
+        '43 9222',
+        'cddc',
+        '2l12',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

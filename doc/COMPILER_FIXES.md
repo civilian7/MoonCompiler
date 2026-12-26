@@ -2093,6 +2093,20 @@ type. A nested type, `array of T` and `TList<T>` in that parent refused it as a
 already was for a plain field.
 Gates: `generic-parent-self`, `generic-parent-self-reject`.
 
+## Pointers in the fields of generic types
+
+In a type section a pointer to any name is a forward one, resolved at the end of
+the section. The type parameters and nested types of a record are no longer
+visible there, so `TNode<T> = record P: ^T; end` was refused, or took a type of
+the unit that had the name of the parameter. A name that the structure itself
+has declared is resolved at once now.
+
+A specialization that a variable or a statement makes has no type section around
+it: a pointer to a type of the unit in it (`P: ^TElement`) was never resolved,
+and using it was the error "not completely defined". The specialization resolves
+these itself.
+Gate: `generic-pointer-field`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

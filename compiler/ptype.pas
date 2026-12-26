@@ -130,7 +130,8 @@ implementation
 
     procedure resolve_forward_types;
       var
-        i: longint;
+        i,
+        declared: longint;
         tmp,
         hpd,
         def : tdef;
@@ -139,7 +140,12 @@ implementation
         hs : string;
         fileinfo : tfileposinfo;
       begin
-        for i:=0 to current_module.checkforwarddefs.Count-1 do
+        { a specialization made for a forward def can add further ones: its
+          pointers are resolved here as well, but its classes are completed
+          together with their generic }
+        declared:=current_module.checkforwarddefs.Count;
+        i:=0;
+        while i<current_module.checkforwarddefs.Count do
           begin
             def:=tdef(current_module.checkforwarddefs[i]);
             case def.typ of
@@ -236,17 +242,20 @@ implementation
                 begin
                   { give an error as the implementation may follow in an
                     other type block which is allowed by FPC modes }
-                  if not(m_fpc in current_settings.modeswitches) and
+                  if (i<declared) and
+                     not(m_fpc in current_settings.modeswitches) and
                      (oo_is_forward in tobjectdef(def).objectoptions) then
                     MessagePos1(def.typesym.fileinfo,type_e_type_is_not_completly_defined,def.typename);
                   { generate specializations for generic forwarddefs }
-                  if not (oo_is_forward in tobjectdef(def).objectoptions) and
+                  if (i<declared) and
+                     not (oo_is_forward in tobjectdef(def).objectoptions) and
                       tstoreddef(def).is_generic then
                     generate_specializations_for_forwarddef(def);
                  end;
               else
                 internalerror(200811071);
             end;
+            inc(i);
           end;
         current_module.checkforwarddefs.clear;
       end;
@@ -431,9 +440,23 @@ implementation
             def:=generrordef;
             exit;
           end;
-         { are we parsing a possible forward def ? }
+         { are we parsing a possible forward def ? Forward defs are resolved at
+           the end of the type section, where the type parameters and the nested
+           types of a structure are no longer visible: those are known already }
          if isforwarddef and
-            not(is_unit_specific) then
+            not(is_unit_specific) and
+            not(
+              assigned(srsym) and
+              (srsym.typ=typesym) and
+              (
+                (sp_generic_para in srsym.symoptions) or
+                (
+                  (srsym.owner.symtabletype in [recordsymtable,objectsymtable]) and
+                  (srsym.owner=symtablestack.top) and
+                  not (sp_generic_dummy in srsym.symoptions)
+                )
+              )
+            ) then
            begin
              def:=cforwarddef.create(sorg,pos);
              exit;
