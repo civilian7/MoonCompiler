@@ -229,6 +229,14 @@ CASES = [
     # ... and a code page the compiler has no table for is an error (it was an access violation).
     ('ansi-const-unknown-codepage', 'ansi_const_single_char.pas',
      ['-Munleashed', '-FcUTF8', '-dUNKNOWN_CODEPAGE'], None, ['Unknown codepage "949"']),
+    # A routine nested in an anonymous function reads the const record parameters of the function
+    # (internal error 200409241 with register variables).
+    ('nested-param-in-anonymous', 'nested_param_in_anonymous.pas', [],
+     ['697 32', '3904 32', '612 32', '620', '2', '3', '3 2 1']),
+    ('nested-param-in-anonymous-o2', 'nested_param_in_anonymous.pas', ['-O2'],
+     ['697 32', '3904 32', '612 32', '620', '2', '3', '3 2 1']),
+    ('nested-param-in-anonymous-o3', 'nested_param_in_anonymous.pas', ['-O3'],
+     ['697 32', '3904 32', '612 32', '620', '2', '3', '3 2 1']),
 ]
 
 

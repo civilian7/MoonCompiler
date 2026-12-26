@@ -1791,6 +1791,20 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/ansi_const_single_char.pas](../qualification/compiler-unleashed-mode/ansi_const_single_char.pas)
 
+## Parameters of an anonymous function read by a routine nested in it
+
+A routine nested in an anonymous function that read a `const` record or array
+parameter of the function ended the compiler with internal error 200409241
+from `-O2` on. An anonymous function becomes a method of its capturer after
+its body has been parsed, and the calling convention set up for that method
+marked the parameters passed by reference as fit for a register again, though
+the nested routine reads them from the frame. A parameter that another
+routine reads stays in memory now.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/nested_param_in_anonymous.pas](../qualification/compiler-unleashed-mode/nested_param_in_anonymous.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

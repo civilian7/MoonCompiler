@@ -568,7 +568,11 @@ implementation
          exit;
         with tparavarsym(p) do
          begin
+           { an anonymous function gets here again as a method of its capturer,
+             after its body has been parsed: what a routine nested in it reads
+             stays in the frame }
            if (not needs_finalization) and
+              (not different_scope) and
               paramanager.push_addr_param_for_proc(varspez,vardef,tprocdef(arg)) then
              varregable:=vr_addr;
          end;
