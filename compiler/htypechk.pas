@@ -3239,6 +3239,89 @@ implementation
         cdoptions : tcompare_defs_options;
         n : tnode;
 
+      { unleashed types a quoted ASCII character as an AnsiChar, where Delphi
+        sees a Char: it ranks the overloads like any other character }
+      function is_ascii_character(p:tnode):boolean;
+        begin
+          result:=(m_unleashed in current_settings.modeswitches) and
+            (p.nodetype=ordconstn) and
+            not(nf_explicit in p.flags) and
+            is_char(p.resultdef) and
+            not tordconstnode(p).literalbyte and
+            (tordconstnode(p).value<128);
+        end;
+
+
+      { Delphi passes a WideChar or a string constant to the first of these
+        that an overload takes: Char, string, WideString, PWideChar, an untyped
+        parameter, Variant, PAnsiChar, AnsiString of any code page, ShortString.
+        An AnsiChar, which cannot hold a character of a multibyte code page,
+        comes after everything else, even after a conversion operator. An open
+        array takes a variable right after the WideString, and a literal only
+        when no overload takes it otherwise. }
+      procedure rank_text;
+        var
+          distance : longint;
+          literal : boolean;
+        begin
+          distance:=0;
+          literal:=currpt.left.nodetype in [ordconstn,stringconstn];
+          { a character type takes a character as it is, unless it narrows it:
+            #65 stays what it is in an AnsiChar }
+          if (eq>=te_equal) and
+             (not is_char(def_to) or
+              ((currpt.left.nodetype=ordconstn) and
+               (tordconstnode(currpt.left).value<128))) then
+            exit;
+          case def_to.typ of
+            stringdef:
+              case tstringdef(def_to).stringtype of
+                st_unicodestring:
+                  eq:=te_convert_l1;
+                st_widestring:
+                  eq:=te_convert_l2;
+                st_ansistring:
+                  eq:=te_convert_l6;
+                else
+                  begin
+                    eq:=te_convert_l6;
+                    distance:=1;
+                  end;
+              end;
+            pointerdef:
+              if is_pwidechar(def_to) then
+                eq:=te_convert_l3
+              else if is_pchar(def_to) then
+                eq:=te_convert_l5;
+            formaldef:
+              begin
+                eq:=te_convert_l3;
+                distance:=1;
+              end;
+            variantdef:
+              eq:=te_convert_l4;
+            orddef:
+              if is_char(def_to) then
+                begin
+                  eq:=te_convert_operator;
+                  distance:=1;
+                end;
+            arraydef:
+              if literal then
+                begin
+                  eq:=te_convert_l6;
+                  distance:=2;
+                end
+              else
+                eq:=te_convert_l3;
+            else
+              ;
+          end;
+          if distance<>0 then
+            hp^.increment_ordinal_distance(distance);
+        end;
+
+
         function fp_precision_score(def: tdef): integer;
           begin
             if is_extended(def) then
@@ -3604,6 +3687,17 @@ implementation
                       para_allowed(eq,currpt,def_to);
                   end;
                end;
+
+              { text ranks the overloads as in Delphi }
+              if (eq<>te_incompatible) and
+                 assigned(currpara) and
+                 not(currpara.varspez in [vs_var,vs_out]) and
+                 ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
+                 (m_default_unicodestring in current_settings.modeswitches) and
+                 (is_widechar(def_from) or
+                  ((currpt.left.nodetype=stringconstn) and is_wide_or_unicode_string(def_from)) or
+                  is_ascii_character(currpt.left)) then
+                rank_text;
 
               { univ parameters match if the size matches (don't override the
                 comparison result if it was ok, since a match based on the

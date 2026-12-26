@@ -2038,6 +2038,24 @@ The attributes of a generic type were lost in its specializations
 the generic type comes from a PPU or was specialized before its attributes were
 read. Gate: `qualification/compiler-type-attributes`.
 
+## Overloads for one character
+
+`DrawText(DC, '한', 1, R, 0)` was "Can't determine which overloaded function to
+call": a character without an AnsiChar is a WideChar constant, which ranked
+`string` and `PWideChar` alike. Between `string` and `AnsiChar` it chose the
+`AnsiChar`, so the callee got `?`, and between `AnsiString` and `Variant` the
+`AnsiString`. `Char` variables had the same preference for narrow text in front
+of a `Variant` and a `ShortString`.
+
+A WideChar, constant or variable, and a wide string constant now go to the
+first of these that an overload takes, as in Delphi 13: `Char`, `string`,
+`WideString`, `PWideChar`, `Variant`, `PAnsiChar`, `AnsiString` of any code page,
+`ShortString`; an `AnsiChar` comes last. A quoted ASCII character in unleashed
+mode, which is an AnsiChar constant, follows the same order after `Char` and
+`AnsiChar`: `'o'` and `'ob'` choose the same overload. An AnsiChar written as
+`#$E9` or `AnsiChar('o')` keeps its preference for narrow text.
+Gate: `char-overload`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
