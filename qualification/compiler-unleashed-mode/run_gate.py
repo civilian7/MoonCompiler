@@ -348,6 +348,21 @@ CASES = [
         'generic_self_body_reject.pas(26,8) Error: Type parameters of specializations of generics cannot reference',
         'generic_self_body_reject.pas(32,24) Error: Type parameters of specializations of generics cannot reference',
     ]),
+    # A class as a type argument of its own parent.
+    ('generic-parent-self', 'generic_parent_self.pas', [], [
+        '37 10',
+        'o5',
+        '4f',
+        '85',
+        'unit9 TPlainItem',
+        '61z0',
+        'TRUEFALSE',
+    ]),
+    ('generic-parent-self-reject', 'generic_parent_self_reject.pas', [], None, [
+        'generic_parent_self_reject.pas(15,29) Error: Forward declaration of class',
+        'generic_parent_self_reject.pas(19,34) Error: Type parameters of specializations of generics cannot reference',
+        'generic_parent_self_reject.pas(23,33) Error: Record type expected',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

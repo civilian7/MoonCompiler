@@ -2078,6 +2078,21 @@ that a generic can name a few larger types of its own.
 Gates: `generic-self-type`, `generic-self-type-unit`, `generic-self-type-reject`,
 `generic-self-body-reject`.
 
+## A class as a type argument of its own parent
+
+`TItem = class(TList<TItem>)` and `TItem<T> = class(TBase<TItem<T>>)` were
+syntax errors, as the name of a class had no type until its parents were read.
+In a generic the compiler then stopped with an access violation. The name has
+its type before the parents now. It is still a forward class there: it cannot be
+the parent itself, and a constraint that needs its parents or its interfaces is
+not met, as in Delphi.
+
+While `TItem<T>` itself is read, the type argument of its parent is a generic
+type. A nested type, `array of T` and `TList<T>` in that parent refused it as a
+"generic without specialization"; a type parameter is accepted there now, as it
+already was for a plain field.
+Gates: `generic-parent-self`, `generic-parent-self-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

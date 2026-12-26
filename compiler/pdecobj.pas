@@ -1727,6 +1727,19 @@ implementation
               count and type parameters in the name to simplify resolving }
             maybe_insert_generic_rename_symbol(n,genericlist);
 
+            { a type argument of a parent can be the class itself, as in
+              TItem = class(TList<TItem>); its symbol gets the def for that, but
+              it stays a forward def, which cannot be a parent }
+            if assigned(objsym) and
+               (objecttype in [odt_class,odt_interfacecom,odt_interfacecorba]) then
+              begin
+                olddef:=ttypesym(objsym).typedef;
+                ttypesym(objsym).typedef:=current_structdef;
+                current_structdef.typesym:=objsym;
+              end
+            else
+              olddef:=nil;
+
             { parse list of parent classes }
             { for record helpers in mode Delphi this is not allowed }
             if not (is_objectpascal_helper(current_objectdef) and
@@ -1756,14 +1769,13 @@ implementation
               ObjC classes. To make this possible we need to set their symbols to real defs instead
               of errordef }
 
-            if assigned(objsym) and not (objecttype in [odt_cppclass,odt_objccategory,odt_objcclass,odt_objcprotocol]) then
+            if assigned(objsym) and not assigned(olddef) and
+               not (objecttype in [odt_cppclass,odt_objccategory,odt_objcclass,odt_objcprotocol]) then
               begin
                 olddef:=ttypesym(objsym).typedef;
                 ttypesym(objsym).typedef:=current_structdef;
                 current_structdef.typesym:=objsym;
-              end
-            else
-              olddef:=nil;
+              end;
 
             { if set explicitly, apply $RTTI directive to current object }
             if current_module.rtti_directive.clause<>rtc_none then
