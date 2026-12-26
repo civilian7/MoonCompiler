@@ -23,6 +23,7 @@ python qualification/compiler-unleashed-mode/run_gate.py \
 | `ansi-const-single-char`, `ansi-const-unknown-codepage` | `const A: AnsiString = 'é'` compiles (it was error 3293) and holds the bytes and the code page of the source, as a constant of two characters does: alone, in an array, a record, a dynamic array and by the name of a constant. `#$E9` stays one byte. A constant of a string type whose code page the compiler has no table for is an error instead of an access violation |
 | `nested-param-in-anonymous`, `-o2`, `-o3` | A routine nested in an anonymous function reads the function's `const` record and array parameters, which stay in its frame: with `-O2` their address was kept in a register and the compiler ended with internal error 200409241. The values are those of Delphi 13 Win64 |
 | `if-expression-set`, `-o3` | An `if` expression whose values are bracket lists is a set where a set is asked for (assignment, argument, result, field, next to a set operand, right of `in`), nested expressions and empty lists included; it was always a dynamic array and did not compile. The values are those of Delphi 13 Win64 |
+| `interface-guid-flag` | The RTTI of an interface has `ifHasGuid` only when the interface declares a GUID, as in Delphi; it was set for every interface, with a GUID of zeros |
 
 Expected values are Unicode code points (U+C608 = 50696, U+D55C = 54620, ...),
 not the current compiler's output.

@@ -1822,6 +1822,19 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/if_expression_set.pas](../qualification/compiler-unleashed-mode/if_expression_set.pas)
 
+## ifHasGuid of an interface without a GUID
+
+`GetTypeData(TypeInfo(I))^.IntfFlags` had `ifHasGuid` for every interface: the
+compiler tested whether the interface has a field for the GUID, which it
+always has. The flag is now set when the GUID is not all zeros, for generic
+interfaces and method references too. An inherited GUID is not the
+interface's own, as in Delphi. Delphi also sets the flag for a declared GUID
+of zeros.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/intf_guid_flag.pas](../qualification/compiler-unleashed-mode/intf_guid_flag.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

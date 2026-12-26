@@ -2402,6 +2402,7 @@ implementation
               swap appropriately when cross-compiling
             }
             IntfFlags: byte;
+            noguid: tguid;
           begin
             { Collect unique property names with nameindex }
             propnamelist:=TFPHashObjectList.Create;
@@ -2415,7 +2416,10 @@ implementation
 
             { interface: write flags, iid and iidstr }
             IntfFlags:=0;
-            if assigned(def.iidguid) then
+            fillchar(noguid,sizeof(noguid),0);
+            { every interface has the field, all zero without a GUID }
+            if assigned(def.iidguid) and
+               (CompareByte(def.iidguid^,noguid,sizeof(noguid))<>0) then
               IntfFlags:=IntfFlags or (1 shl ord(ifHasGuid));
             if (def.objecttype=odt_interfacecorba) and (def.iidstr^<>'') then
               IntfFlags:=IntfFlags or (1 shl ord(ifHasStrGUID));

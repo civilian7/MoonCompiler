@@ -242,6 +242,9 @@ CASES = [
      ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
     ('if-expression-set-o3', 'if_expression_set.pas', ['-O3'],
      ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
+    # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
+    ('interface-guid-flag', 'intf_guid_flag.pas', [],
+     ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),
 ]
 
 
