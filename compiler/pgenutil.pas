@@ -3649,6 +3649,7 @@ uses
         old_body_specialization : tstoreddef;
         state : tspecializationstate;
         hmodule : tmodule;
+        again : boolean;
 
       begin
         { first copy all entries and then work with that list to ensure that
@@ -3714,6 +3715,11 @@ uses
 
         body_specialization:=old_body_specialization;
 
+        { one that was made in a method of these can have waited for the body of
+          another of their methods }
+        again:=(list.count>readdlist.count) and
+               (current_module.pendingspecializations.count>0);
+
         { add those defs back to the pending list for which we don't yet have
           all method bodies }
         for i:=0 to readdlist.count-1 do
@@ -3723,6 +3729,9 @@ uses
         readdlist := nil;
         list.free;
         list := nil;
+
+        if again then
+          generate_specialization_procs;
       end;
 
 

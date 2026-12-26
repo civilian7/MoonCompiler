@@ -1419,7 +1419,10 @@ implementation
               end;
             if (df_specialization in pd.struct.defoptions) then
               begin
-                if assigned(current_specializedef) then
+                { a specialization of a generic method has its genericdef; one
+                  made in a method of the same specialization is not in the
+                  definitions of the class yet }
+                if assigned(current_specializedef) and not assigned(genericdef) then
                   begin
                     include(pd.defoptions,df_specialization);
                     { Find corresponding genericdef, we need it later to

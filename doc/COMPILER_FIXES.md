@@ -2160,6 +2160,15 @@ every specialization of its owner: `TFoo<Integer>.TItem` could be assigned a
 `TFoo<string>.TItem`. That is an error now, as in Delphi.
 Gates: `generic-nested-enum`, `generic-nested-enum-reject`.
 
+## A generic method called by a method of the same generic type
+
+`Size<T>(V)` in a method of `TBox<T>`, where `Size` is a generic method of that
+class, stopped the compiler with an access violation while it made the body for
+`TBox<Byte>`: it looked for the method among those of the class, where it was not
+yet. Its body can also have to wait for that of another method of the class; the
+specializations that wait are tried again as long as others were completed.
+Gate: `generic-method-self-call`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

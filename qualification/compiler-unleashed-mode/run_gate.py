@@ -410,6 +410,10 @@ CASES = [
         'generic_nested_enum_reject.pas(31,14) Error: Incompatible types',
         'generic_nested_enum_reject.pas(32,14) Error: Incompatible types',
     ]),
+    # A generic method called by another method of its generic class.
+    ('generic-method-self-call', 'generic_method_self_call.pas', [], [
+        '101 808 404',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),
