@@ -2206,10 +2206,17 @@ implementation
           class's defowner is set before its symtable loads, while the class
           is not yet in its own owner (defowner.owner nil): redirecting then
           crashed reading a unit with an enum declared in a class through a
-          package (SCDirect2D). }
+          package (SCDirect2D).
+          The enums of a generic go no further than the outermost class or
+          record of it: each specialization has its own, whose names would meet
+          in the surrounding symtable. }
         if (def.typ=enumdef) and
            not loadingppu and
            assigned(defowner) and
+           (
+             ([df_generic,df_specialization]*tstoreddef(defowner).defoptions=[]) or
+             (defowner.owner.symtabletype in [recordsymtable,objectsymtable])
+           ) and
            not (m_composable_records in current_settings.modeswitches) then
           defowner.owner.insertdef(def)
         else

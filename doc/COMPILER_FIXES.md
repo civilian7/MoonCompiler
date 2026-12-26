@@ -2140,6 +2140,26 @@ that binds tighter could not follow one on the right of `+` or `<`. All of these
 were syntax errors; the values are those of Delphi 13 now.
 Gate: `generic-operand`.
 
+## Enums declared in a generic type
+
+In `-Munleashed` `(a, b)` can also begin a tuple, and which of the two it is was
+found by recording the tokens and reading them again. The tokens of a generic
+are being recorded already, so there it was always taken for a tuple and an enum
+was a syntax error. The names are kept while they are read now.
+
+A specialization looked for the enum of its generic by the name of the first
+member. That found nothing with `{$SCOPEDENUMS ON}` (internal error 202504121),
+and anything else of that name otherwise (201101021); the enum itself was shared
+by all specializations. Each specialization has its own enum now, with its own
+RTTI, as in Delphi. The names of its members are no longer put into the unit
+around the generic either. `TFoo<Integer>.TEnum.a` and `TFoo<Integer>.a` name a
+member; Delphi knows the first only.
+
+A nested class or record without type parameters was taken for the same type in
+every specialization of its owner: `TFoo<Integer>.TItem` could be assigned a
+`TFoo<string>.TItem`. That is an error now, as in Delphi.
+Gates: `generic-nested-enum`, `generic-nested-enum-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

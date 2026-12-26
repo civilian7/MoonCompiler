@@ -270,6 +270,66 @@ implementation
       end;
 
 
+    { the types with these symtables are the same specialization, or types in the
+      same specialization }
+    function same_specialized_struct(st1,st2:tsymtable):boolean;
+      var
+        def1,def2 : tstoreddef;
+      begin
+        result:=false;
+        repeat
+          if not assigned(st1) or not assigned(st2) or
+             not (st1.symtabletype in [recordsymtable,objectsymtable]) or
+             (st1.symtabletype<>st2.symtabletype) then
+            exit;
+          def1:=tstoreddef(st1.defowner);
+          def2:=tstoreddef(st2.defowner);
+          if ([df_generic,df_specialization]*def1.defoptions=[]) or
+             not equal_defs(def1,def2) then
+            exit;
+          st1:=def1.owner;
+          st2:=def2.owner;
+        { one without parameters says nothing about those around it }
+        until assigned(def1.genericparas) and assigned(def2.genericparas);
+        result:=true;
+      end;
+
+
+    { each specialization of a generic has its own generics; those of two that are
+      the same specialization are the same generic }
+    function same_generic(def1,def2:tstoreddef):boolean;
+      begin
+        result:=def1=def2;
+        if result or
+           not assigned(def1) or not assigned(def2) or
+           (def1.typ<>def2.typ) or
+           not (def1.typ in [objectdef,recorddef]) or
+           not assigned(def1.typesym) or not assigned(def2.typesym) or
+           (def1.typesym.name<>def2.typesym.name) then
+          exit;
+        result:=same_specialized_struct(def1.owner,def2.owner);
+      end;
+
+
+    { each specialization of a class or record has its own enums; those of two
+      that are the same specialization, made in two units or while parsing a
+      generic, are the same enum }
+    function same_specialized_enum(enum1,enum2:tenumdef):boolean;
+      begin
+        result:=false;
+        if assigned(enum1.typesym)<>assigned(enum2.typesym) then
+          exit;
+        if assigned(enum1.typesym) and
+           (enum1.typesym.name<>enum2.typesym.name) then
+          exit;
+        if not assigned(enum1.getfirstsym) or
+           not assigned(enum2.getfirstsym) or
+           (enum1.getfirstsym.name<>enum2.getfirstsym.name) then
+          exit;
+        result:=same_specialized_struct(enum1.owner,enum2.owner);
+      end;
+
+
     function compare_defs_ext(def_from,def_to : tdef;
                               fromtreetype : tnodetype;
                               var doconv : tconverttype;
@@ -519,6 +579,13 @@ implementation
                  assigned(tstoreddef(def_to).genericparas) then
                internalerror(2013030901);
              diff:=false;
+             { a type in a class or record without parameters of its own is as
+               different as what it is in }
+             if not assigned(tstoreddef(def_from).genericparas) and
+                assigned(def_from.owner) and assigned(def_to.owner) and
+                (def_from.owner.symtabletype in [recordsymtable,objectsymtable]) and
+                (def_to.owner.symtabletype in [recordsymtable,objectsymtable]) then
+               diff:=not same_specialized_struct(def_from.owner,def_to.owner);
              if assigned(tstoreddef(def_from).genericparas) then
                begin
                  if tstoreddef(def_from).genericparas.count<>tstoreddef(def_to).genericparas.count then
@@ -548,6 +615,17 @@ implementation
                  compare_defs_ext:=te_equal;
                  exit;
                end;
+           end;
+         { enums of equal specializations }
+         if (def_from.typ=enumdef) and
+             (def_to.typ=enumdef) and
+             not assigned(tenumdef(def_from).basedef) and
+             not assigned(tenumdef(def_to).basedef) and
+             same_specialized_enum(tenumdef(def_from),tenumdef(def_to)) then
+           begin
+             doconv:=tc_equal;
+             compare_defs_ext:=te_equal;
+             exit;
            end;
          { handling of partial specializations }
          if (
@@ -1079,7 +1157,8 @@ implementation
                         hd2:=def_to;
                         while assigned(tenumdef(hd2).basedef) do
                           hd2:=tenumdef(hd2).basedef;
-                        if (hd1=hd2) then
+                        if (hd1=hd2) or
+                           same_specialized_enum(tenumdef(hd1),tenumdef(hd2)) then
                           begin
                             eq:=te_convert_l1;
                             { because of packenum they can have different sizes! (JM) }

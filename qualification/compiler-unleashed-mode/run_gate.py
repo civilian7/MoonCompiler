@@ -397,6 +397,19 @@ CASES = [
         'FALSE TRUE TRUE TRUE TRUE',
         '-4 4 -5 20 13 12 21',
     ]),
+    # Enums, sets and tuples declared in a generic.
+    ('generic-nested-enum', 'generic_nested_enum.pas', [], [
+        'blue green TRUE FALSE 4 9 q 1 7 sky',
+        '123w8 0 7 FALSE',
+        '2 1 TRUE',
+        '2 TRUE TRUE 2 TRUE 1',
+    ]),
+    ('generic-nested-enum-reject', 'generic_nested_enum_reject.pas', [], None, [
+        'generic_nested_enum_reject.pas(29,8) Error: Incompatible types',
+        'generic_nested_enum_reject.pas(30,22) Error: Identifier idents no member "One"',
+        'generic_nested_enum_reject.pas(31,14) Error: Incompatible types',
+        'generic_nested_enum_reject.pas(32,14) Error: Incompatible types',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

@@ -502,7 +502,16 @@ implementation
 
     { forward for tuple dispatch inside single_type; implementation is
       below result_type since the helpers it calls need single_type first }
-    function try_consume_tuple_type(out def:tdef):boolean; forward;
+    type
+      { the names in front of a tuple or an enum that were read to tell them
+        apart }
+      tleadingname = record
+        name : TIDString;
+        pos : tfileposinfo;
+      end;
+      tleadingnames = array of tleadingname;
+
+    function try_consume_tuple_type(out def:tdef;out names:tleadingnames):boolean; forward;
 
 
     procedure single_type(out def:tdef;options:TSingleTypeOptions);
@@ -523,6 +532,7 @@ implementation
 
        var
          t2 : tdef;
+         leadingnames : tleadingnames;
          isunitspecific,
          isspecialize,
          dospecialize,
@@ -609,7 +619,7 @@ implementation
                  if m_tuples in current_settings.modeswitches then
                    begin
                      consume(_LKLAMMER);
-                     if not try_consume_tuple_type(def) then
+                     if not try_consume_tuple_type(def,leadingnames) then
                        begin
                          Message(parser_e_tuple_needs_type);
                          { skip remaining tokens to ) }
@@ -879,9 +889,10 @@ implementation
       end;
 
 
-    { parses a named tuple body after _LKLAMMER was consumed.
+    { parses a named tuple body after _LKLAMMER and the names of its first group
+      were consumed.
       Syntax: name (, name)* : type (; name (, name)* : type)* ) }
-    function named_tuple_type:tdef;
+    function named_tuple_type(const names:tleadingnames):tdef;
       var
         recdef  : trecorddef;
         grouptype : tdef;
@@ -892,16 +903,23 @@ implementation
       begin
         recdef:=make_tuple_recdef;
         totalfields:=0;
-        setlength(groupnames,4);
+        setlength(groupnames,length(names)+4);
+        for i:=0 to high(names) do
+          groupnames[i]:=names[i].name;
         repeat
-          groupcount:=0;
-          repeat
-            if groupcount>=length(groupnames) then
-              setlength(groupnames,length(groupnames)*2);
-            groupnames[groupcount]:=current_scanner.orgpattern;
-            inc(groupcount);
-            consume(_ID);
-          until not try_to_consume(_COMMA);
+          if totalfields=0 then
+            groupcount:=length(names)
+          else
+            begin
+              groupcount:=0;
+              repeat
+                if groupcount>=length(groupnames) then
+                  setlength(groupnames,length(groupnames)*2);
+                groupnames[groupcount]:=current_scanner.orgpattern;
+                inc(groupcount);
+                consume(_ID);
+              until not try_to_consume(_COMMA);
+            end;
 
           consume(_COLON);
           read_anon_type(grouptype,false,nil);
@@ -926,16 +944,16 @@ implementation
 
     { orchestrator for tuple parsing after _LKLAMMER was consumed. Returns
       true and sets def if a tuple was parsed; false means caller should
-      try to parse the construct as something else (an anonymous enum).
-      Uses scanner token recording/replay to peek past identifier lists
-      before committing to the tuple path. }
-    function try_consume_tuple_type(out def:tdef):boolean;
+      try to parse the construct as something else (an anonymous enum), whose
+      first names have been consumed then. Recording and replaying them is not
+      possible, as the tokens of a generic are being recorded already. }
+    function try_consume_tuple_type(out def:tdef;out names:tleadingnames):boolean;
       var
         srsym : tsym;
         srsymtable : tsymtable;
-        buf : tdynamicarray;
       begin
         def:=nil;
+        names:=nil;
         case current_scanner.token of
           _STRING,_FILE,_ARRAY,_RECORD,_CARET,_SET,_PACKED,_BITPACKED:
             begin
@@ -955,39 +973,17 @@ implementation
             exit(false);
         end;
 
-        { _ID that is not a type: named tuple vs enum. If the scanner is
-          already recording tokens (generic declaration context), nested
-          recording would internalerror, so assume named tuple and let the
-          named parser surface a clear error if we guessed wrong. }
-        if current_scanner.is_recording_tokens then
-          begin
-            def:=named_tuple_type;
-            exit(true);
-          end;
+        { _ID that is not a type: named tuple vs enum }
+        repeat
+          setlength(names,length(names)+1);
+          names[high(names)].name:=current_scanner.orgpattern;
+          names[high(names)].pos:=current_tokenpos;
+          consume(_ID);
+        until not try_to_consume(_COMMA);
 
-        buf:=tdynamicarray.create(64);
-        current_scanner.startrecordtokens(buf);
-        while current_scanner.token=_ID do
-          begin
-            consume(_ID);
-            if current_scanner.token<>_COMMA then
-              break;
-            consume(_COMMA);
-          end;
-        current_scanner.stoprecordtokens;
-
-        if current_scanner.token=_COLON then
-          begin
-            current_scanner.startreplaytokens(buf,false);
-            def:=named_tuple_type;
-            result:=true;
-          end
-        else
-          begin
-            { not a tuple - replay and fall through to enum parsing }
-            current_scanner.startreplaytokens(buf,false);
-            result:=false;
-          end;
+        result:=current_scanner.token=_COLON;
+        if result then
+          def:=named_tuple_type(names);
       end;
 
 
@@ -2473,6 +2469,8 @@ implementation
         p  : tnode;
         hdef : tdef;
         enumdupmsg, first, is_specialize : boolean;
+        leadingnames : tleadingnames;
+        namesused : longint;
         oldlocalswitches : tlocalswitches;
         bitpacking: boolean;
         stitem: psymtablestackitem;
@@ -2560,9 +2558,11 @@ implementation
                 consume(_LKLAMMER);
                 { try tuple parsing first when TUPLES modeswitch is on;
                   fall through to enum parsing if it turns out not to be one }
+                leadingnames:=nil;
                 if (not (m_tuples in current_settings.modeswitches)) or
-                   (not try_consume_tuple_type(def)) then
+                   (not try_consume_tuple_type(def,leadingnames)) then
                   begin
+                namesused:=0;
                 first:=true;
                 { allow negativ value_str }
                 l:=int64(-1);
@@ -2572,6 +2572,11 @@ implementation
                   like specialize array of record }
                 is_specialize:=false;
                 stitem:=symtablestack.stack;
+                { an enum in a class or record is a type of its own in every
+                  specialization: its members belong to that symtable }
+                if assigned(stitem) and
+                   (stitem^.symtable.symtabletype in [recordsymtable,ObjectSymtable]) then
+                  stitem:=nil;
                 while assigned(stitem) do
                   begin
                     { check records, classes and arrays because they can be specialized }
@@ -2588,22 +2593,32 @@ implementation
                 else
                   aktenumdef:=nil;
                 repeat
+                  if namesused<length(leadingnames) then
+                    begin
+                      s:=leadingnames[namesused].name;
+                      defpos:=leadingnames[namesused].pos;
+                      inc(namesused);
+                    end
+                  else
+                    begin
+                      s:=current_scanner.orgpattern;
+                      defpos:=current_tokenpos;
+                      consume(_ID);
+                    end;
                   { if it is a specialization then search the first enum member
                     and get the member owner instead of just created enumdef }
                   if not assigned(aktenumdef) then
                     begin
-                      if not searchsym(current_scanner.pattern,sym,st) then
+                      if not searchsym(upper(s),sym,st) then
                         internalerror(202504121)
                       else if sym.typ=enumsym then
                         aktenumdef:=tenumsym(sym).definition
                       else
                         internalerror(201101021);
                     end;
-                  s:=current_scanner.orgpattern;
-                  defpos:=current_tokenpos;
-                  consume(_ID);
                   { only allow assigning of specific numbers under fpc mode }
-                  if not(m_tp7 in current_settings.modeswitches) and
+                  if (namesused=length(leadingnames)) and
+                     not(m_tp7 in current_settings.modeswitches) and
                      (
                       { in fpc mode also allow := to be compatible
                         with previous 1.0.x versions }
@@ -2660,7 +2675,8 @@ implementation
                         tstoredsymtable(aktenumdef.owner).insertsym(cenumsym.create(s,aktenumdef,longint(l.svalue)));
                       current_tokenpos:=storepos;
                     end;
-                until not try_to_consume(_COMMA);
+                until (namesused=length(leadingnames)) and
+                      not try_to_consume(_COMMA);
                 def:=aktenumdef;
                 consume(_RKLAMMER);
                 { composablerecords: optional `of T` storage type for the
