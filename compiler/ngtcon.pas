@@ -150,7 +150,7 @@ uses
    defutil,defcmp,
    { pass 1 }
    htypechk,procinfo,pass_1,
-   nmem,ncnv,ninl,ncon,nld,nadd,
+   nmem,ncnv,ninl,ncon,nld,nadd,ntextplan,
    { parser specific stuff }
    pbase,pexpr,
    { codegen }
@@ -503,6 +503,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         hsym      : tconstsym;
         paddedstrdata   : shortstring;
         hp        : tnode;
+        ws        : tcompilerwidestring;
       begin
         strval:='';
         { A resourcestring is a reference to mutable runtime data, but a typed
@@ -539,6 +540,24 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
           ((node.nodetype=typen) and is_interfacecorba(ttypenode(node).typedef)) or
           is_constcharnode(node) then
           begin
+            { One character outside ASCII is a WideChar constant.  An
+              expression converts it to an AnsiString at run time, which an
+              initial value cannot do: treat it as the string constant that
+              two characters are, whose text gets the code page of the source
+              and is labelled with it.  A byte (#$80, AnsiChar) stays one. }
+            if is_constwidecharnode(node) and is_ansistring(def) and
+               (tordconstnode(node).value.uvalue>127) and
+               not text_byte_proof(node) then
+              begin
+                initwidestring(ws);
+                concatwidestringchar(ws,tcompilerwidechar(tordconstnode(node).value.uvalue));
+                hp:=cstringconstnode.createunistr(ws);
+                hp.fileinfo:=node.fileinfo;
+                donewidestring(ws);
+                node.free;
+                node:=hp;
+                do_typecheckpass(node);
+              end;
             { convert to the expected string type so that
               for widestrings strval is a tcompilerwidestring }
             inserttypeconv(node,def);

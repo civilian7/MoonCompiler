@@ -221,6 +221,14 @@ CASES = [
     ('forin-literal-delphi', 'forin_literal.pas',
      ['-Mdelphiunicode', '-Minlinevars', '-Manonymousfunctions', '-Mfunctionreferences', '-FcUTF8'],
      ['tests 154 fails 0']),
+    # One character outside ASCII as an AnsiString initial value is stored like two of them are.
+    ('ansi-const-single-char', 'ansi_const_single_char.pas', ['-Munleashed', '-FcUTF8'],
+     ['65001:C3A9 65001:62 65001:C3A978 65001:EAB080',
+      '65001:C3A9 65001:EAB080 65001:C3A9 65001:C3A9 65001:EAB080',
+      '65001:C3A9 65001:EAB080 65001:C3A9', '1 233']),
+    # ... and a code page the compiler has no table for is an error (it was an access violation).
+    ('ansi-const-unknown-codepage', 'ansi_const_single_char.pas',
+     ['-Munleashed', '-FcUTF8', '-dUNKNOWN_CODEPAGE'], None, ['Unknown codepage "949"']),
 ]
 
 

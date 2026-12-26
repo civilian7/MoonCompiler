@@ -1773,6 +1773,24 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/forin_literal.pas](../qualification/compiler-unleashed-mode/forin_literal.pas)
 
+## One character outside ASCII in an AnsiString constant
+
+`const A: AnsiString = 'é'` gave error 3293, "Unicodechar/string constants
+cannot be converted to ansi/shortstring at compile-time", while `'éx'`
+compiled: one character is a WideChar constant, whose conversion is made at
+run time. As an initial value it is now the string constant that two
+characters are: the text in the code page of the source, labelled with it
+(Delphi converts to the code page of the project, for both). A byte (`#$E9`)
+stays one byte. ShortString constants still give the error for any text
+outside ASCII, because they carry no code page.
+
+A constant of a string type with a code page the compiler has no table for
+(`type AnsiString(949)`) ended with an access violation and is now an error.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/ansi_const_single_char.pas](../qualification/compiler-unleashed-mode/ansi_const_single_char.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

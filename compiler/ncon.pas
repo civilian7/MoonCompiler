@@ -1467,6 +1467,11 @@ implementation
                     end
                   else
                     begin
+                      if not cpavailable(cp1) then
+                        begin
+                          Message1(option_code_page_not_available,IntToStr(cp1));
+                          exit;
+                        end;
                       setlength(valueas,getlengthwidestring(valuews)+1);
                       len:=Length(valueas)-1;
                       unicode2ascii(valuews,asconstpchar,cp1);
