@@ -2009,6 +2009,22 @@ Message 1026 now has the class and the text of the exception and, when it was
 raised while the VMT or the RTTI of a type was written, the names of the types
 and of the unit.
 
+## `with` saw only the last of several helpers
+
+Several helpers of a type are active at once in unleashed mode. `Thing.Left`
+searched all of them, but `with Thing do Left` only the last one declared, for
+the type and for each of its ancestors, so it took the class's own `Left`
+without a word. With a record target an earlier helper's member was found, but
+with the instance lost: `with Place do GetX` was "Illegal expression", or in a
+method was called with the method's `Self`. The helper's own methods had the
+same difference between `Left` and `Self.Left`, and a member of a parent helper
+came after the type's own one.
+
+The target of a `with` is now searched by the function that searches after a
+point. In a helper's method the helper itself and its parent helpers come
+first, then what `Self.Name` finds. The warnings 5103 and 5104 are reported
+for these names too. Gate: `helper-with-scope`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

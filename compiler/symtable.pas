@@ -307,6 +307,10 @@ interface
        end;
 
        twithsymtable = class(TSymtable)
+         { set in the table pushed last for a target of a with statement: the
+           type of the target. The whole target is searched there, with the
+           search for a name after a point; its other tables follow. }
+         withtargetdef : tabstractrecorddef;
           withrefnode : tobject; { tnode }
           withcapturesym : tsym;
           withownerproc : tdef;
@@ -4433,6 +4437,23 @@ implementation
       end;
 
 
+    { the member s of the target of a with statement (def: its type), as for a
+      name after a point: with every helper of the type and of its ancestors }
+    function search_with_target(def:tabstractrecorddef;const s:TIDString;out srsym:tsym;flags:tsymbol_search_flags):boolean;
+      var
+        srsymtable : TSymtable;
+        old_member_search_def : tabstractrecorddef;
+      begin
+        old_member_search_def:=last_member_search_def;
+        if def.typ=objectdef then
+          result:=searchsym_in_class(tobjectdef(def),def,s,srsym,srsymtable,flags+[ssf_search_helper])
+        else
+          result:=searchsym_in_record(def,s,srsym,srsymtable);
+        { the name may still be found outside of the with statement }
+        last_member_search_def:=old_member_search_def;
+      end;
+
+
     function  searchsym_maybe_with_symoption(const s : TIDString;out srsym:tsym;out srsymtable:TSymtable;flags:tsymbol_search_flags;option:tsymoption):boolean;
       var
         hashedid: THashedIDString;
@@ -4466,11 +4487,22 @@ implementation
             else if not((srsymtable.symtabletype=withsymtable) and assigned(srsymtable.defowner) and
               (srsymtable.defowner.typ=undefineddef)) then
               begin
+                { `with x do Name` finds the member that x.Name finds }
+                if not(ssf_unit_or_namespace_only in flags) and
+                   not(ssf_search_option in flags) and
+                   (srsymtable.symtabletype=withsymtable) and
+                   assigned(twithsymtable(srsymtable).withtargetdef) and
+                   search_with_target(twithsymtable(srsymtable).withtargetdef,s,srsym,flags) then
+                  begin
+                    { the with table: its target is the instance, not Self }
+                    result:=true;
+                    exit;
+                  end;
                 { A bare name in a record method has the same helper scope as
                   Self.Name. Locals and parameters have already been searched. }
                 if not(ssf_unit_or_namespace_only in flags) and
                    not(ssf_search_option in flags) and
-                   (srsymtable.symtabletype in [recordsymtable,withsymtable]) and
+                   (srsymtable.symtabletype=recordsymtable) and
                    assigned(srsymtable.defowner) and
                    (srsymtable.defowner.typ=recorddef) and
                    search_objectpascal_helper(tdef(srsymtable.defowner),
@@ -5166,6 +5198,9 @@ implementation
           2. search the symbol in the extended type
           3. search the symbol in the parent helpers
           4. only classes: search the symbol in the parents of the extended type
+          With several helpers active (multihelpers) a name that is not in this
+          helper or its parent helpers is the one Self.Name finds, so the other
+          helpers come before the extended type.
         }
         if not (ssf_has_inherited in flags) then
           begin
@@ -5180,6 +5215,27 @@ implementation
                 result:=true;
                 exit;
               end;
+          end;
+        if (m_multi_helpers in current_settings.modeswitches) and
+           not (ssf_has_inherited in flags) and
+           assigned(classh.extendeddef) then
+          begin
+            parentclassh:=classh.childof;
+            while assigned(parentclassh) do
+              begin
+                srsymtable:=parentclassh.symtable;
+                srsym:=tsym(srsymtable.FindWithHash(hashedid));
+                if assigned(srsym) and
+                   is_visible_for_object(srsym,contextclassh) then
+                  begin
+                    if not (ssf_no_addsymref in flags) then
+                      addsymref(srsym);
+                    exit(true);
+                  end;
+                parentclassh:=parentclassh.childof;
+              end;
+            if search_objectpascal_helper(classh.extendeddef,contextclassh,s,srsym,srsymtable) then
+              exit(true);
           end;
         { now search in the extended type itself }
         { Note: the extendeddef might be Nil if we are currently parsing the

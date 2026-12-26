@@ -277,6 +277,26 @@ CASES = [
     # var F: function(A: Integer): Integer := ... inside a statement.
     ('inline-procvar-type', 'inline_procvar_type.pas', [],
      ['1x', '2x', '1x 4 6 7 8 6 hello 5 6 7 8 8']),
+    # A name in a with statement and in a helper's method is the one after a point (several helpers)
+    ('helper-with-scope', 'helper_with_scope.pas', [], [
+        'record: place-first integer 14 integer 14 ok',
+        'record, anonymous: place-first integer 14 ok',
+        'class: first-parent first-parent base-first base-second ok',
+        'property: integer 3 integer 5 integer 2 ok',
+        'anonymous: first-parent integer 3 ok',
+        'two targets: place-first first-parent integer 3 integer 14 ok',
+        'nested: base-first integer 3 integer 14 ok',
+        'ancestor: base-first single integer 5 ok',
+        'class reference: first-parent made ok',
+        'class method: base-first integer 5 base-second ok',
+        'descendant method: base-first integer 3 first-parent ok',
+        'ancestor helper method: base-first integer 5 ok',
+        'helper with a parent: first-parent integer 3 base-first ok',
+        'helper method: first-parent integer 3 integer 5 ok',
+        'helper with self: first-parent integer 3 ok',
+        'record helper method: place-first integer 14 ok',
+        'integer-first integer-first',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

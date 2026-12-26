@@ -4255,7 +4255,9 @@ implementation
                  (m_composable_records in current_settings.modeswitches) and
                  (sym.typ in [fieldvarsym,procsym,propertysym]) and
                  assigned(sym.owner) and assigned(sym.owner.defowner) and
-                 (sym.owner.defowner<>tdef(hdef)) then
+                 (sym.owner.defowner<>tdef(hdef)) and
+                 { a helper's member belongs to the target itself }
+                 not is_objectpascal_helper(tdef(sym.owner.defowner)) then
                 begin
                   if compose_lookup_walk(tabstractrecorddef(hdef),
                        sym.name,p1) then

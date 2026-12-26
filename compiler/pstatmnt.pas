@@ -3749,6 +3749,17 @@ implementation
                 symtablestack.push(st);
                 withsymtablelist.add(st);
               end;
+            { names are searched in the target as after a point, from the table
+              pushed last }
+            case p.resultdef.typ of
+              objectdef,
+              recorddef :
+                twithsymtable(st).withtargetdef:=tabstractrecorddef(p.resultdef);
+              classrefdef :
+                twithsymtable(st).withtargetdef:=tabstractrecorddef(tclassrefdef(p.resultdef).pointeddef);
+              else
+                ;
+            end;
 
             { warn when a field/method from this entry shadows the same name
               from an earlier entry in the same WITH list (inheritance inside
