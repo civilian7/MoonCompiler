@@ -1835,6 +1835,25 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/intf_guid_flag.pas](../qualification/compiler-unleashed-mode/intf_guid_flag.pas)
 
+## The own type in the body of a generic method of a generic type
+
+In `function TFluent<T>.Add<C>: TFluent<C>` the body could not use
+`TFluent<C>`: it was taken for the generic `TFluent` itself, so that a
+variable of it was refused ("Generics without specialization cannot be used as
+a type for a variable", for `TFluent<T>` too) and the result of
+`TUI.Add<C>(...)` did not fit `Result` when the parameters have constraints. A
+header with a parameter `const A: TFluent<C>` did not match its declaration.
+
+The body is parsed after the type, so the type with other parameters than its
+own is now a partial specialization there, as any other generic is; the type
+with its own parameters stays the generic. A partial specialization is equal
+to its generic also when the parameters have constraints, and the parameters
+of the two headers are compared as the result type already was.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/generic_method_own_type_body.pas](../qualification/compiler-unleashed-mode/generic_method_own_type_body.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

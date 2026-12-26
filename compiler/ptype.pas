@@ -1917,7 +1917,8 @@ implementation
                            not
                              (
                                parse_generic and
-                               (current_genericdef.typ in [recorddef,objectdef]) and
+                               { a procdef in the body of a generic method }
+                               (current_genericdef.typ in [recorddef,objectdef,procdef]) and
                                (def.typ in [recorddef,objectdef]) and
                                (
                                  { if both defs belong to the same generic (e.g. both are
@@ -1926,6 +1927,7 @@ implementation
                                  { this is needed to correctly resolve "type Foo=SomeGeneric<T>"
                                    declarations inside a generic }
                                  (
+                                   (current_genericdef.typ<>procdef) and
                                    (ttypenode(pt1).typesym<>nil) and
                                    sym_is_owned_by(ttypenode(pt1).typesym,tabstractrecorddef(current_genericdef).symtable)
                                  )

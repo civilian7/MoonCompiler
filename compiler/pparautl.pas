@@ -792,6 +792,10 @@ implementation
             fwpara,
             currpara : tsym;
           begin
+            { a type parameter without a constraint is equal to everything }
+            fwindex:=own_para_index(fwpd,fwdef);
+            if (fwindex>=0) or (own_para_index(currpd,currdef)>=0) then
+              exit(fwindex=own_para_index(currpd,currdef));
             if equal_defs(fwdef,currdef) then
               exit(true);
             { inside its own declaration the generic cannot be specialized yet:
@@ -801,9 +805,6 @@ implementation
                (df_specialization in tstoreddef(currdef).defoptions) and
                (tstoreddef(currdef).genericdef=fwdef) then
               exit(true);
-            fwindex:=own_para_index(fwpd,fwdef);
-            if fwindex>=0 then
-              exit(fwindex=own_para_index(currpd,currdef));
             result:=(df_specialization in tstoreddef(fwdef).defoptions) and
               (df_specialization in tstoreddef(currdef).defoptions) and
               (tstoreddef(fwdef).genericdef=tstoreddef(currdef).genericdef) and
@@ -819,6 +820,56 @@ implementation
                    not corresponding_defs(ttypesym(fwpara).typedef,ttypesym(currpara).typedef) then
                   exit(false);
               end;
+          end;
+
+        { the parameters of both headers one by one, as corresponding_defs
+          compares the result type: Turn<C>(const A: TFluent<C>) }
+        function corresponding_paras:boolean;
+
+          function next_para(pd:tprocdef;var index:longint):tparavarsym;
+            begin
+              result:=nil;
+              while index<pd.paras.count do
+                begin
+                  result:=tparavarsym(pd.paras[index]);
+                  inc(index);
+                  if not (vo_is_hidden_para in result.varoptions) then
+                    exit;
+                  result:=nil;
+                end;
+            end;
+
+          var
+            fwindex,
+            currindex : longint;
+            fwpara,
+            currpara : tparavarsym;
+            conv : tconverttype;
+            oppd : tprocdef;
+          begin
+            result:=false;
+            fwindex:=0;
+            currindex:=0;
+            repeat
+              fwpara:=next_para(fwpd,fwindex);
+              currpara:=next_para(currpd,currindex);
+              if assigned(fwpara)<>assigned(currpara) then
+                exit;
+              if not assigned(fwpara) then
+                break;
+              if fwpara.varspez<>currpara.varspez then
+                exit;
+              conv:=tc_none;
+              oppd:=nil;
+              if (compare_defs_ext(fwpara.vardef,currpara.vardef,nothingn,conv,oppd,
+                   [cdo_allow_variant,cdo_strict_undefined_check])<>te_exact) and
+                 not equal_genfunc_paradefs(fwpara.vardef,currpara.vardef,fwpd.parast,currpd.parast) and
+                 not((fwpara.vardef.typ in [recorddef,objectdef]) and
+                     (currpara.vardef.typ=fwpara.vardef.typ) and
+                     corresponding_defs(fwpara.vardef,currpara.vardef)) then
+                exit;
+            until false;
+            result:=true;
           end;
 
         begin
@@ -867,7 +918,8 @@ implementation
                     exit;
                 end;
             end;
-          if compare_paras(fwpd.paras,currpd.paras,cp_none,[cpo_ignorehidden,cpo_openequalisexact,cpo_ignoreuniv,cpo_generic])<>te_exact then
+          if (compare_paras(fwpd.paras,currpd.paras,cp_none,[cpo_ignorehidden,cpo_openequalisexact,cpo_ignoreuniv,cpo_generic])<>te_exact) and
+             not corresponding_paras then
             exit;
           sameparas:=true;
           if (df_specialization in tstoreddef(fwpd.returndef).defoptions) and (df_specialization in tstoreddef(currpd.returndef).defoptions) then

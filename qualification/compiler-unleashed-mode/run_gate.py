@@ -245,6 +245,9 @@ CASES = [
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),
+    # The body of a generic method of a generic type names that type with the method's own parameter.
+    ('generic-method-own-type-body', 'generic_method_own_type_body.pas', [],
+     ['root/leaf TLeaf', 'root/item TItem', 'root', 'root/leaf!', 'TRUE root', 'root/leaf! TRUE']),
 ]
 
 

@@ -574,7 +574,10 @@ implementation
                  symfrom:=tsym(def_generic.genericparas[i]);
                  if symfrom.typ<>typesym then
                    internalerror(2014052307);
-                 if ttypesym(symfrom).typedef.typ<>undefineddef then
+                 { a parameter with a constraint has the type of the
+                   constraint }
+                 if (ttypesym(symfrom).typedef.typ<>undefineddef) and
+                    not assigned(tstoreddef(ttypesym(symfrom).typedef).genconstraintdata) then
                    diff:=true;
                  if diff then
                    break;

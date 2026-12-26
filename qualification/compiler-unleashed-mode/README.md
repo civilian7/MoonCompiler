@@ -24,6 +24,7 @@ python qualification/compiler-unleashed-mode/run_gate.py \
 | `nested-param-in-anonymous`, `-o2`, `-o3` | A routine nested in an anonymous function reads the function's `const` record and array parameters, which stay in its frame: with `-O2` their address was kept in a register and the compiler ended with internal error 200409241. The values are those of Delphi 13 Win64 |
 | `if-expression-set`, `-o3` | An `if` expression whose values are bracket lists is a set where a set is asked for (assignment, argument, result, field, next to a set operand, right of `in`), nested expressions and empty lists included; it was always a dynamic array and did not compile. The values are those of Delphi 13 Win64 |
 | `interface-guid-flag` | The RTTI of an interface has `ifHasGuid` only when the interface declares a GUID, as in Delphi; it was set for every interface, with a GUID of zeros |
+| `generic-method-own-type-body` | In the body of a generic method of a generic record or class, that type with the method's own parameter (`TFluent<C>` in `TFluent<T>.Add<C>`) is a specialization and can be the type of a variable, of a parameter and of a call result assigned to `Result`. The values are those of Delphi 13 Win64 |
 
 Expected values are Unicode code points (U+C608 = 50696, U+D55C = 54620, ...),
 not the current compiler's output.

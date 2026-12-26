@@ -1932,6 +1932,19 @@ uses
             end;
           end;
 
+        { Foo<T> inside of Foo<T> }
+        function generic_with_own_paras:boolean;
+          var
+            i : longint;
+          begin
+            result:=false;
+            for i:=0 to genericdef.genericparas.count-1 do
+              if tobject(context.paramlist[i])<>tobject(genericdef.genericparas[i]) then
+                exit;
+            result:=true;
+          end;
+
+
         function find_in_hierarchy(def:tdef;generictypelist:tfphashobjectlist):tdef;
           var
             paramdef1,
@@ -2200,7 +2213,18 @@ uses
             if def=genericdef then
               result:=def
             else if assigned(current_genericdef) then
-              result:=find_in_hierarchy(current_genericdef,generictypelist);
+              begin
+                result:=find_in_hierarchy(current_genericdef,generictypelist);
+                { the body of a generic method is parsed after its class or
+                  record: that type with other parameters, the method's own
+                  among them, is a specialization there }
+                if (result=genericdef) and
+                   (current_genericdef.typ=procdef) and
+                   assigned(current_procinfo) and
+                   assigned(genericdef.generictokenbuf) and
+                   not generic_with_own_paras then
+                  result:=nil;
+              end;
             if not assigned(result) and assigned(current_specializedef) then
               result:=find_in_hierarchy(current_specializedef,generictypelist);
           end;
