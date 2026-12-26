@@ -255,6 +255,13 @@ implementation
          if codegenerror then
           exit;
 
+         if is_literal_expression(right) then
+          begin
+            literal_expression_to_set(right,nil);
+            if codegenerror then
+             exit;
+          end;
+
          { Convert array constructor first to set }
          if is_array_constructor(right.resultdef) then
           begin

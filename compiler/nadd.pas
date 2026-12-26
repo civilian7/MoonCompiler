@@ -3158,6 +3158,14 @@ const
          { allow operator overloading }
          hp:=self;
 
+         { an if expression of bracket lists next to a set is a set }
+         if (left.resultdef.typ=setdef) and is_literal_expression(right) then
+           literal_expression_to_set(right,nil)
+         else if (right.resultdef.typ=setdef) and is_literal_expression(left) then
+           literal_expression_to_set(left,nil);
+         if codegenerror then
+           exit;
+
          if is_array_constructor(left.resultdef) or is_array_constructor(right.resultdef) then
            begin
              { check whether there is a suitable operator for the array constructor

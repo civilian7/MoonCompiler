@@ -221,7 +221,26 @@ implementation
 
 
     function branch_type(olddef, branchdef: tdef): tdef;
+
+      function is_empty_list(def: tdef): boolean;
+        begin
+          result:=is_array_constructor(def) and
+            (not assigned(tarraydef(def).elementdef) or (tarraydef(def).elementdef=voidtype));
+        end;
+
       begin
+        { an empty list has the type of the other branch, and a list next to a
+          set is a set }
+        if assigned(olddef) and assigned(branchdef) then
+          begin
+            if is_empty_list(olddef) then
+              exit(constructor_to_dynarray(branchdef));
+            if is_empty_list(branchdef) then
+              exit(constructor_to_dynarray(olddef));
+            if (branchdef.typ=setdef) and
+               (is_array_constructor(olddef) or is_dynamic_array(olddef)) then
+              exit(branchdef);
+          end;
         olddef:=constructor_to_dynarray(olddef);
         branchdef:=constructor_to_dynarray(branchdef);
         { Handle promotion of string and char types for expression results.
@@ -314,6 +333,7 @@ implementation
          ));
          addstatement(statements,ctempdeletenode.create_normal_temp(resultvar));
          addstatement(statements,ctemprefnode.create(resultvar));
+         tblocknode(result).keep_literal;
       end;
 
     { creates a block (list) of statements, til the next END token }
@@ -628,6 +648,7 @@ implementation
          addstatement(statements,casenode);
          addstatement(statements,ctempdeletenode.create_normal_temp(resultvar));
          addstatement(statements,ctemprefnode.create(resultvar));
+         tblocknode(result).keep_literal;
       end;
 
 
@@ -994,6 +1015,7 @@ implementation
                 addstatement(exprstatements,ifchain);
                 addstatement(exprstatements,ctempdeletenode.create_normal_temp(resultvar));
                 addstatement(exprstatements,ctemprefnode.create(resultvar));
+                tblocknode(result).keep_literal;
               end;
           end;
       end;
@@ -4002,6 +4024,7 @@ implementation
          addstatement(statements,trynode);
          addstatement(statements,ctempdeletenode.create_normal_temp(resultvar));
          addstatement(statements,ctemprefnode.create(resultvar));
+         tblocknode(result).keep_literal;
       end;
 
 

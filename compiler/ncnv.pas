@@ -339,6 +339,11 @@ interface
     procedure inserttypeconv(var p:tnode;def:tdef);
     procedure inserttypeconv_explicit(var p:tnode;def:tdef);
     procedure inserttypeconv_internal(var p:tnode;def:tdef);
+    { p is an if, case, match or try expression of bracket lists }
+    function is_literal_expression(p : tnode) : boolean;
+    { such an expression as a set; def=nil takes the type of its lists }
+    procedure literal_expression_to_set(var p : tnode;def : tdef);
+
     procedure arrayconstructor_to_set(var p : tnode);inline;
     function arrayconstructor_to_set(p:tnode;freep:boolean):tnode;
     function arrayconstructor_can_be_set(p:tnode):boolean;
@@ -350,7 +355,7 @@ interface
 implementation
 
    uses
-      globtype,systems,constexp,compinnr,
+      cclasses,globtype,systems,constexp,compinnr,
       cutils,verbose,globals,widestr,ppu,
       symconst,symdef,symsym,symcpu,symtable,
       ncon,ncal,nset,nadd,nmem,nmat,nbas,nutils,ninl,nflw,ntextplan,
@@ -634,6 +639,41 @@ implementation
 {*****************************************************************************
                     Array constructor to Set Conversion
 *****************************************************************************}
+
+    function is_literal_expression(p : tnode) : boolean;
+      begin
+        result:=(p.nodetype=blockn) and assigned(tblocknode(p).literal);
+      end;
+
+
+    procedure literal_expression_to_set(var p : tnode;def : tdef);
+      var
+        values : TFPList;
+        i : longint;
+        hp : tnode;
+      begin
+        if not assigned(def) then
+          begin
+            values:=TFPList.create;
+            tblocknode(p).literal_values(values);
+            for i:=0 to values.count-1 do
+              if (i=values.count-1) or
+                 not tarrayconstructornode(values[i]).isempty then
+                begin
+                  hp:=arrayconstructor_to_set(tnode(values[i]).getcopy,true);
+                  typecheckpass(hp);
+                  def:=hp.resultdef;
+                  hp.free;
+                  break;
+                end;
+            values.free;
+          end;
+        hp:=p;
+        p:=tblocknode(hp).take_literal_as_set(def);
+        hp.free;
+        typecheckpass(p);
+      end;
+
 
     procedure arrayconstructor_to_set(var p : tnode);
       begin
@@ -3446,6 +3486,15 @@ implementation
         typecheckpass(left);
         if codegenerror then
          exit;
+
+        { an if expression of bracket lists is an array unless a set is
+          asked for, as a bracket list itself }
+        if (resultdef.typ=setdef) and is_literal_expression(left) then
+          begin
+            literal_expression_to_set(left,resultdef);
+            if codegenerror then
+              exit;
+          end;
 
         { When absolute force tc_equal }
         if (nf_absolute in flags) then

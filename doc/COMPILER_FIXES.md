@@ -1805,6 +1805,23 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/nested_param_in_anonymous.pas](../qualification/compiler-unleashed-mode/nested_param_in_anonymous.pas)
 
+## An if expression of bracket lists where a set is asked for
+
+`S := if B then [x] else []` did not compile: the expression took the type of
+its lists as a dynamic array before its target was known. The block of an
+`if`, `case`, `match` or `try` expression whose values are all bracket lists
+now also keeps its untyped form until then, and a conversion to a set, a set
+as the other operand, `in` and a set parameter use that form with a set as the
+type of the result. Without such a target it stays a dynamic array. An empty
+list takes the type of the other branch, and a list next to a set is a set.
+
+`(if B then [x] else []) + [y]`, where no operand is a set, is still an array
+concatenation; Delphi makes it a set.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/if_expression_set.pas](../qualification/compiler-unleashed-mode/if_expression_set.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

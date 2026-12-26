@@ -3234,6 +3234,8 @@ implementation
         pdtemp,
         pdoper   : tprocdef;
         releasecurrpt, check_valid_var : boolean;
+        values : TFPList;
+        i : longint;
         cdoptions : tcompare_defs_options;
         n : tnode;
 
@@ -3532,6 +3534,23 @@ implementation
                    eq:=compare_defs_ext(n.resultdef,def_to,n.nodetype,convtype,pdoper,cdoptions);
                    n.free;
                    n := nil;
+                 end
+               { an if expression of bracket lists goes where a list goes }
+               else if assigned(def_to) and (def_to.typ=setdef) and is_literal_expression(currpt.left) then
+                 begin
+                   values:=TFPList.create;
+                   tblocknode(currpt.left).literal_values(values);
+                   eq:=te_exact;
+                   for i:=0 to values.count-1 do
+                     begin
+                       n:=arrayconstructor_to_set(tnode(values[i]).getcopy,true);
+                       mineq:=compare_defs_ext(n.resultdef,def_to,n.nodetype,convtype,pdoper,cdoptions);
+                       if mineq<eq then
+                         eq:=mineq;
+                       n.free;
+                       n := nil;
+                     end;
+                   values.free;
                  end
               else if is_open_array(def_to) and
                       is_class_or_interface_or_dispinterface_or_objc_or_java(tarraydef(def_to).elementdef) and

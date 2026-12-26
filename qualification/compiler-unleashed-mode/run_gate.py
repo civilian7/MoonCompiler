@@ -237,6 +237,11 @@ CASES = [
      ['697 32', '3904 32', '612 32', '620', '2', '3', '3 2 1']),
     ('nested-param-in-anonymous-o3', 'nested_param_in_anonymous.pas', ['-O3'],
      ['697 32', '3904 32', '612 32', '620', '2', '3', '3 2 1']),
+    # An if expression of bracket lists is a set where a set is asked for.
+    ('if-expression-set', 'if_expression_set.pas', [],
+     ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
+    ('if-expression-set-o3', 'if_expression_set.pas', ['-O3'],
+     ['1;', ';', '2 3;', '2 3;', '1;', '1;', '2;', '2;', 'set 1;', '1 3;', '3;', 'TRUE FALSE TRUE', '1;', '1 2', '1 3;', ';', '0 1 2;', '0;', '2 3;', '2;', '1 3;', '0;', '1 2;', '3;', '2 3;', '2 700', '2 2']),
 ]
 
 

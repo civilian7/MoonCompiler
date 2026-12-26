@@ -26,7 +26,7 @@ unit nbas;
 interface
 
     uses
-       globtype,
+       globtype,cclasses,
        cgbase,cgutils,
        aasmtai,aasmdata,aasmcpu,
        node,
@@ -181,6 +181,11 @@ interface
        tblocknode = class(tunarynode)
           blocknodeflags : TBlockNodeFlags;
           blocksymtable : tblocksymtable;
+          { The block of an if, case, match or try expression whose values are
+            all bracket lists is an array; this is the same block before its
+            typecheck, for a target that is a set (keep_literal). It exists
+            in memory only. }
+          literal : tblocknode;
           constructor create(l : tnode);virtual;
           destructor destroy; override;
           constructor ppuload(t:tnodetype;ppufile:tcompilerppufile);override;
@@ -195,6 +200,13 @@ interface
 {$ifdef DEBUG_NODE_XML}
           procedure XMLPrintNodeInfo(var T: Text); override;
 {$endif DEBUG_NODE_XML}
+          { keeps the untyped form when every value of the expression is a
+            bracket list }
+          procedure keep_literal;
+          { the bracket lists the expression chooses from (not owned) }
+          procedure literal_values(list : TFPList);
+          { the expression as a set of the given type; can be called once }
+          function take_literal_as_set(def : tdef) : tnode;
           property statements : tnode read left write left;
        end;
        tblocknodeclass = class of tblocknode;
@@ -896,6 +908,7 @@ implementation
          inherited create(blockn,l);
          blocknodeflags:=[];
          blocksymtable:=nil;
+         literal:=nil;
       end;
 
     destructor tblocknode.destroy;
@@ -912,7 +925,169 @@ implementation
             hp.free;
             hp := next;
           end;
+        literal.free;
+        literal := nil;
         inherited destroy;
+      end;
+
+
+    type
+      tliteralvaluesarg = record
+        temp : ptempinfo;
+        values : TFPList;
+        { false if a value is no bracket list }
+        valid : boolean;
+      end;
+      pliteralvaluesarg = ^tliteralvaluesarg;
+
+
+    { the temp an expression block returns }
+    function block_value_temp(block : tblocknode) : ptempinfo;
+      var
+        hp : tstatementnode;
+      begin
+        hp:=tstatementnode(block.left);
+        while assigned(hp.right) do
+          hp:=tstatementnode(hp.right);
+        if hp.left.nodetype<>temprefn then
+          internalerror(2026122601);
+        result:=ttemprefnode(hp.left).tempinfo;
+      end;
+
+
+    { collects the bracket lists and the expression blocks assigned to the
+      temp, not what is inside of a condition }
+    function collect_literal_values(var n : tnode; arg : pointer) : foreachnoderesult;
+      var
+        valuesarg : pliteralvaluesarg absolute arg;
+        value : tnode;
+      begin
+        result:=fen_false;
+        if (n.nodetype<>assignn) or
+           (tassignmentnode(n).left.nodetype<>temprefn) or
+           (ttemprefnode(tassignmentnode(n).left).tempinfo<>valuesarg^.temp) then
+          exit;
+        result:=fen_norecurse_false;
+        value:=tassignmentnode(n).right;
+        if value.nodetype in [arrayconstructorn,blockn] then
+          valuesarg^.values.add(value)
+        else
+          valuesarg^.valid:=false;
+      end;
+
+
+    procedure tblocknode.keep_literal;
+      var
+        valuesarg : tliteralvaluesarg;
+        blocks : TFPList;
+        i : longint;
+        value : tnode;
+
+      { puts the untyped form of the nested expressions in their place, and
+        back }
+      procedure exchange_forms;
+        var
+          j : longint;
+          block : tblocknode;
+          hp : tnode;
+        begin
+          for j:=0 to blocks.count-1 do
+            begin
+              block:=tblocknode(blocks[j]);
+              hp:=block.left;
+              block.left:=block.literal.left;
+              block.literal.left:=hp;
+            end;
+        end;
+
+      begin
+        valuesarg.temp:=block_value_temp(self);
+        valuesarg.values:=TFPList.create;
+        valuesarg.valid:=true;
+        blocks:=TFPList.create;
+        foreachnodestatic(left,@collect_literal_values,@valuesarg);
+        for i:=0 to valuesarg.values.count-1 do
+          begin
+            value:=tnode(valuesarg.values[i]);
+            if value.nodetype=blockn then
+              if assigned(tblocknode(value).literal) then
+                blocks.add(value)
+              else
+                valuesarg.valid:=false;
+          end;
+        if valuesarg.valid and (valuesarg.values.count>0) then
+          begin
+            exchange_forms;
+            { the copy must not take the typed forms along }
+            for i:=0 to blocks.count-1 do
+              begin
+                valuesarg.values[i]:=tblocknode(blocks[i]).literal;
+                tblocknode(blocks[i]).literal:=nil;
+              end;
+            literal:=tblocknode(getcopy);
+            for i:=0 to blocks.count-1 do
+              tblocknode(blocks[i]).literal:=tblocknode(valuesarg.values[i]);
+            exchange_forms;
+            { a nested expression is typed with this one from now on }
+            for i:=0 to blocks.count-1 do
+              begin
+                tblocknode(blocks[i]).literal.free;
+                tblocknode(blocks[i]).literal:=nil;
+              end;
+          end;
+        blocks.free;
+        valuesarg.values.free;
+      end;
+
+
+    procedure tblocknode.literal_values(list : TFPList);
+
+      procedure add_values(block : tblocknode);
+        var
+          valuesarg : tliteralvaluesarg;
+          i : longint;
+        begin
+          valuesarg.temp:=block_value_temp(block);
+          valuesarg.values:=TFPList.create;
+          valuesarg.valid:=true;
+          foreachnodestatic(block.left,@collect_literal_values,@valuesarg);
+          for i:=0 to valuesarg.values.count-1 do
+            if tnode(valuesarg.values[i]).nodetype=blockn then
+              add_values(tblocknode(valuesarg.values[i]))
+            else
+              list.add(valuesarg.values[i]);
+          valuesarg.values.free;
+        end;
+
+      begin
+        add_values(literal);
+      end;
+
+
+    function tblocknode.take_literal_as_set(def : tdef) : tnode;
+
+      procedure change_type(block : tblocknode);
+        var
+          valuesarg : tliteralvaluesarg;
+          i : longint;
+        begin
+          block.resultdef:=nil;
+          valuesarg.temp:=block_value_temp(block);
+          valuesarg.temp^.typedef:=def;
+          valuesarg.temp^.owner.size:=def.size;
+          valuesarg.values:=TFPList.create;
+          valuesarg.valid:=true;
+          foreachnodestatic(block.left,@collect_literal_values,@valuesarg);
+          for i:=0 to valuesarg.values.count-1 do
+            if tnode(valuesarg.values[i]).nodetype=blockn then
+              change_type(tblocknode(valuesarg.values[i]));
+          valuesarg.values.free;
+        end;
+
+      begin
+        result:=literal;
+        literal:=nil;
+        change_type(tblocknode(result));
       end;
 
 
@@ -921,6 +1096,7 @@ implementation
         inherited ppuload(t,ppufile);
         ppufile.getset(tppuset1(blocknodeflags));
         blocksymtable:=nil;
+        literal:=nil;
       end;
 
 
@@ -936,6 +1112,10 @@ implementation
         Result:=inherited dogetcopy;
         TBlockNode(Result).blocknodeflags:=blocknodeflags;
         TBlockNode(Result).blocksymtable:=nil;
+        if assigned(literal) then
+          TBlockNode(Result).literal:=TBlockNode(literal.getcopy)
+        else
+          TBlockNode(Result).literal:=nil;
       end;
 
 
