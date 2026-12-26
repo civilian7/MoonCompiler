@@ -391,6 +391,12 @@ CASES = [
         'generic_constructor_constraint_reject.pas(27,13) Error: Type parameter "T" must have one public parameterless constructor',
         'generic_constructor_constraint_reject.pas(28,13) Error: Class type expected',
     ]),
+    # A specialization as an operand.
+    ('generic-operand', 'generic_operand.pas', [], [
+        'TRUE TRUE TRUE FALSE FALSE TRUE',
+        'FALSE TRUE TRUE TRUE TRUE',
+        '-4 4 -5 20 13 12 21',
+    ]),
     # The RTTI flag ifHasGuid of interfaces with and without a GUID of their own.
     ('interface-guid-flag', 'intf_guid_flag.pas', [],
      ['INone FALSE', 'IOwn TRUE', 'IKid FALSE', 'TRef FALSE', 'IGen FALSE', 'IGenOwn TRUE', 'IInterface TRUE']),

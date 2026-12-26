@@ -2132,6 +2132,14 @@ as in Delphi. A constructor whose parameters all have defaults is called; Delphi
 calls the one of `TObject` instead.
 Gates: `generic-constructor-constraint`, `generic-constructor-constraint-reject`.
 
+## A specialization as an operand
+
+The `<` of `TInfo<Integer>.Limit` was read as a comparison when the generic was
+on the right of `=`, `<>`, `>`, `>=` or `<=`, or behind a sign, and an operator
+that binds tighter could not follow one on the right of `+` or `<`. All of these
+were syntax errors; the values are those of Delphi 13 now.
+Gate: `generic-operand`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

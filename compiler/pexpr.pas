@@ -6654,6 +6654,10 @@ implementation
                begin
                  consume(_PLUS);
                  p1:=factor(false,[]);
+                 if (p1.nodetype=specializen) and
+                     (current_scanner.token in [_LT,_LSHARPBRACKET]) and
+                     (m_implicit_generics in current_settings.modeswitches) then
+                   p1:=sub_expr(oppower,[ef_resolve_specialization],p1);
                  p1:=cunaryplusnode.create(p1);
                end;
 
@@ -6689,9 +6693,9 @@ implementation
                  else
                    begin
                      if m_isolike_unary_minus in current_settings.modeswitches then
-                       p1:=sub_expr(opmultiply,[],nil)
+                       p1:=sub_expr(opmultiply,[ef_resolve_specialization],nil)
                      else
-                       p1:=sub_expr(oppower,[],nil);
+                       p1:=sub_expr(oppower,[ef_resolve_specialization],nil);
 
                      p1:=cunaryminusnode.create(p1);
                    end;
@@ -7219,6 +7223,9 @@ implementation
                { only the operand itself: when it turns out to name a type,
                  the test is complete and what follows belongs to its result }
                p2:=factor(false,[])
+             else if oldt in [_EQ,_NE,_GT,_GTE,_LTE] then
+               { a "<" after a generic cannot be a second comparison }
+               p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal,ef_resolve_specialization],nil)
              else
                p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],nil);
              { a generic specialization on the right of a binary operator is
@@ -7235,7 +7242,10 @@ implementation
                begin
                  consume(current_scanner.token);
                  ptmp:=factor(false,[]);
-                 maybe_handle_specialization(p2,ptmp,p2.fileinfo);
+                 { the operators that bind tighter follow it }
+                 if maybe_handle_specialization(p2,ptmp,p2.fileinfo) and
+                    (pred_level<>highest_precedence) then
+                   p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
                end;
              case oldt of
                _PLUS :
@@ -7252,6 +7262,8 @@ implementation
                  p1:=caddnode.create(gtn,p1,p2);
                _LT :
                  begin
+                   { p2 can become the result of a specialization itself }
+                   dummyagain:=p2.nodetype=specializen;
                    if maybe_handle_specialization(p1,p2,filepos) then
                      begin
                        { p1 now holds the resolved specialization; we are in
@@ -7264,6 +7276,8 @@ implementation
                    else
                      begin
                        { this is a normal "<" comparison }
+                       if dummyagain and (p2.nodetype<>specializen) then
+                         p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
 
                        { potential generic types that are followed by a "<": }
 
