@@ -137,8 +137,6 @@ interface
 
        tarrayconstructornode = class(tbinarynode)
           arrayconstructornodeflags : TArrayConstructorNodeFlags;
-         private
-          function has_range_node:boolean;
          protected
           procedure wrapmanagedvarrec(var n : tnode);virtual;abstract;
          public
@@ -152,6 +150,7 @@ interface
           procedure force_type(def:tdef);
           procedure insert_typeconvs;
           function isempty : boolean;
+          function has_range_node:boolean;
 {$ifdef DEBUG_NODE_XML}
           procedure XMLPrintNodeInfo(var t : text);override;
 {$endif DEBUG_NODE_XML}

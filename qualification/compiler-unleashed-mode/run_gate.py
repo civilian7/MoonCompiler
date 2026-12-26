@@ -211,6 +211,16 @@ CASES = [
     # which is an error, as in Delphi.
     ('is-class-ref-operand', 'is_class_ref_operand.pas', [], None,
      ['Operator is not overloaded: "Class Of TObject" and "Boolean"']),
+    # A bracket list in a for-in loop is an array: every value in its order, none cut to the 0..255
+    # of a set; a list with a range is a set; lists in the list are dynamic arrays. Delphi 13 Win64's
+    # output, in unleashed and in Delphi mode.
+    ('forin-literal', 'forin_literal.pas', ['-Munleashed', '-FcUTF8'],
+     ['tests 154 fails 0']),
+    ('forin-literal-o3', 'forin_literal.pas', ['-Munleashed', '-FcUTF8', '-O3'],
+     ['tests 154 fails 0']),
+    ('forin-literal-delphi', 'forin_literal.pas',
+     ['-Mdelphiunicode', '-Minlinevars', '-Manonymousfunctions', '-Mfunctionreferences', '-FcUTF8'],
+     ['tests 154 fails 0']),
 ]
 
 

@@ -1307,6 +1307,164 @@ implementation
         end;
       end;
 
+    { true if the mode reads a bracket list in a for-in loop as Delphi does: an
+      array of the listed values in their order, unless it contains a range }
+    function for_in_literal_is_array: boolean;
+      begin
+        result:=[m_delphi,m_unleashed]*current_settings.modeswitches<>[];
+      end;
+
+
+    { the type an inferred for-in loop variable gets from two elements of a
+      bracket list with the types a and b }
+    function common_literal_elemdef(a, b: tdef): tdef;
+
+      function is_text(def: tdef): boolean;
+        begin
+          result:=(def.typ=stringdef) or is_char(def) or is_widechar(def) or
+            is_conststring_array(def) or is_chararray(def) or is_widechararray(def);
+        end;
+
+      begin
+        result:=a;
+        if equal_defs(a,b) then
+          exit;
+        if is_integer(a) and is_integer(b) then
+          begin
+            if is_64bitint(a) and not is_signed(a) then
+              exit;
+            if is_64bitint(b) and not is_signed(b) then
+              exit(b);
+            result:=get_common_intdef(torddef(a),torddef(b),true);
+            if result.size<4 then
+              result:=s32inttype;
+          end
+        else if is_text(a) and is_text(b) then
+          begin
+            if m_default_unicodestring in current_settings.modeswitches then
+              result:=cunicodestringtype
+            else if m_default_ansistring in current_settings.modeswitches then
+              result:=getansistringdef
+            else
+              result:=cshortstringtype;
+          end
+        else if (a.typ=floatdef) and (b.typ=floatdef) then
+          result:=s64floattype
+        else if (a.typ=floatdef) and is_integer(b) then
+          result:=a
+        else if is_integer(a) and (b.typ=floatdef) then
+          result:=b
+        else if is_class(a) and is_class(b) then
+          begin
+            while assigned(result) and not def_is_related(b,result) do
+              result:=tobjectdef(result).childof;
+            if not assigned(result) then
+              result:=a;
+          end
+        else if (a.typ=setdef) and (b.typ=setdef) and
+                assigned(tsetdef(a).elementdef) and assigned(tsetdef(b).elementdef) and
+                (compare_defs(tsetdef(a).elementdef,tsetdef(b).elementdef,nothingn)>te_incompatible) then
+          begin
+            if (tsetdef(b).setbase<tsetdef(a).setbase) or (tsetdef(b).setmax>tsetdef(a).setmax) then
+              result:=csetdef.create(tsetdef(a).elementdef,min(tsetdef(a).setbase,tsetdef(b).setbase),
+                max(tsetdef(a).setmax,tsetdef(b).setmax),true);
+          end;
+      end;
+
+
+    { The type of the elements of the typechecked bracket lists `literals`, for
+      an inferred for-in loop variable; nil if nothing determines it. As in
+      Delphi, elements of one type keep it, integers of different types (and
+      small constants) give an Integer or the wider type, characters mixed with
+      strings give a string. Lists in the list are dynamic arrays of one type. }
+    function infer_literals_elemdef(literals: TFPObjectList): tdef;
+      var
+        hp       : tarrayconstructornode;
+        el       : tnode;
+        eldef    : tdef;
+        inner    : TFPObjectList;
+        innerdef : tarraydef;
+        lo,hi    : tconstexprint;
+        hasnil   : boolean;
+        i        : longint;
+      begin
+        result:=nil;
+        hasnil:=false;
+        inner:=TFPObjectList.create(false);
+        for i:=0 to literals.count-1 do
+          begin
+            hp:=tarrayconstructornode(literals[i]);
+            while assigned(hp) and assigned(hp.left) do
+              begin
+                el:=hp.left;
+                { the type check of the list has widened small integers }
+                while (el.nodetype=typeconvn) and not(nf_explicit in el.flags) and
+                      is_integer(el.resultdef) and is_integer(ttypeconvnode(el).left.resultdef) do
+                  el:=ttypeconvnode(el).left;
+                eldef:=el.resultdef;
+                if el.nodetype=arrayconstructorn then
+                  inner.add(el)
+                else if el.nodetype=niln then
+                  hasnil:=true
+                else if assigned(eldef) then
+                  begin
+                    if (eldef.typ=procdef) and (po_anonymous in tprocdef(eldef).procoptions) then
+                      eldef:=funcref_for_procdef(tprocdef(eldef),el.fileinfo)
+                    else if el.nodetype=ordconstn then
+                      begin
+                        if is_integer(eldef) and (eldef.size<4) then
+                          eldef:=s32inttype
+                        else if is_char(eldef) and not(nf_explicit in el.flags) and
+                                (m_default_unicodestring in current_settings.modeswitches) then
+                          eldef:=cwidechartype;
+                      end
+                    else if (el.nodetype=realconstn) and not(nf_explicit in el.flags) then
+                      begin
+                        { 1.5 is a Single constant, as it is exact in one }
+                        if is_single(eldef) then
+                          eldef:=s64floattype;
+                      end
+                    else if is_conststring_array(eldef) or is_chararray(eldef) or is_widechararray(eldef) then
+                      eldef:=common_literal_elemdef(cansichartype,eldef);
+                    eldef:=unleashed_infer_natural_intdef(el,eldef);
+                    if assigned(result) then
+                      result:=common_literal_elemdef(result,eldef)
+                    else
+                      result:=eldef;
+                  end;
+                hp:=tarrayconstructornode(hp.right);
+              end;
+          end;
+        if not assigned(result) and (inner.count>0) then
+          begin
+            eldef:=infer_literals_elemdef(inner);
+            if assigned(eldef) then
+              begin
+                innerdef:=carraydef.create(0,-1,sizesinttype);
+                include(innerdef.arrayoptions,ado_IsDynamicArray);
+                innerdef.elementdef:=eldef;
+                result:=innerdef;
+              end;
+          end
+        else if assigned(result) and (inner.count>0) and (result.typ=setdef) and
+                assigned(tsetdef(result).elementdef) then
+          begin
+            { sets and lists: the lists are sets too, make sure that the type
+              takes every element ([1..3] alone is a set of 1..3) }
+            getrange(tsetdef(result).elementdef,lo,hi);
+            if lo<0 then
+              lo:=0;
+            if hi>255 then
+              hi:=255;
+            if (tsetdef(result).setbase>lo) or (tsetdef(result).setmax<hi) then
+              result:=csetdef.create(tsetdef(result).elementdef,lo.svalue,hi.svalue,true);
+          end
+        else if not assigned(result) and hasnil then
+          result:=voidpointertype;
+        inner.free;
+      end;
+
+
     function for_statement : tnode;
 
         procedure check_range(hp:tnode; fordef: tdef);
@@ -1512,7 +1670,7 @@ implementation
               else
                 loopvarsym:=nil;
 
-              expr:=comp_expr([ef_accept_equal]);
+              expr:=comp_expr([ef_accept_equal,ef_for_in]);
               do_typecheckpass(expr);
               if assigned(expr.resultdef) and is_flexible_array(expr.resultdef) then
                 begin
@@ -1550,10 +1708,21 @@ implementation
               helperdef: tobjectdef;
               current: tpropertysym;
               hp: tarrayconstructornode;
+              literals: TFPObjectList;
             begin
               result := nil;
               if not assigned(expr.resultdef) then
                 exit;
+
+              if (expr.nodetype = arrayconstructorn) and for_in_literal_is_array then
+                begin
+                  literals := TFPObjectList.create(false);
+                  literals.add(expr);
+                  result := infer_literals_elemdef(literals);
+                  literals.free;
+                  if assigned(result) then
+                    exit;
+                end;
 
               if expr.nodetype = typen then
                 begin
@@ -1641,7 +1810,7 @@ implementation
             begin
               include(loopvs.varoptions, vo_is_loop_counter);
 
-              expr := comp_expr([ef_accept_equal]);
+              expr := comp_expr([ef_accept_equal,ef_for_in]);
               do_typecheckpass(expr);
 
               if assigned(expr.resultdef) and is_flexible_array(expr.resultdef) then
@@ -1659,8 +1828,10 @@ implementation
               { a literal of string constants: its elements are strings (as
                 for `var s := 'abc'`), not constant char arrays or ShortStrings }
               if assigned(elemdef) and assigned(expr.resultdef) and (expr.resultdef.typ=arraydef) and
+                 not((expr.nodetype=arrayconstructorn) and for_in_literal_is_array) and
                  (ado_IsConstructor in tarraydef(expr.resultdef).arrayoptions) and
-                 (is_conststring_array(elemdef) or is_chararray(elemdef) or is_widechararray(elemdef) or                  (elemdef.typ=stringdef) or is_char(elemdef) or is_widechar(elemdef)) then
+                 (is_conststring_array(elemdef) or is_chararray(elemdef) or is_widechararray(elemdef) or
+                  (elemdef.typ=stringdef) or is_char(elemdef) or is_widechar(elemdef)) then
                 begin
                   if m_default_unicodestring in current_settings.modeswitches then
                     elemdef:=cunicodestringtype
@@ -1847,7 +2018,7 @@ implementation
               consume(_RKLAMMER);
               consume(_IN);
 
-              collexpr := comp_expr([ef_accept_equal]);
+              collexpr := comp_expr([ef_accept_equal,ef_for_in]);
               do_typecheckpass(collexpr);
               elemdef := get_for_in_element_type(collexpr);
               if not assigned(elemdef) or (elemdef = generrordef) or

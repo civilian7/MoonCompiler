@@ -47,7 +47,10 @@ interface
           patterns, format spec, array index const, named params, ...) get
           a proper "Identifier not found" instead of a silently created
           label that swallows the `:` and confuses the parser }
-        ef_allow_lazy_label
+        ef_allow_lazy_label,
+        { the expression is what a for-in loop runs over: a sum of bracket
+          lists is one list (see join_for_in_literals) }
+        ef_for_in
       );
       texprflags = set of texprflag;
 
@@ -7475,6 +7478,75 @@ implementation
       end;
 
 
+    { `for X in [A]+[B]` loops over the joined list, as Delphi does. The type
+      check of the sum would build a set, whose elements are 0..255 at most.
+      A sum with a range is a set. }
+    procedure join_for_in_literals(var expr: tnode);
+
+      function only_literals(n: tnode): boolean;
+        begin
+          case n.nodetype of
+            addn:
+              result:=only_literals(tbinarynode(n).left) and only_literals(tbinarynode(n).right);
+            arrayconstructorn:
+              result:=(acnf_allow_array_constructor in tarrayconstructornode(n).arrayconstructornodeflags) and
+                not tarrayconstructornode(n).has_range_node;
+            else
+              result:=false;
+          end;
+        end;
+
+      procedure append(n: tnode; var first,last: tarrayconstructornode);
+        var
+          hp : tarrayconstructornode;
+        begin
+          if n.nodetype=addn then
+            begin
+              append(tbinarynode(n).left,first,last);
+              append(tbinarynode(n).right,first,last);
+              exit;
+            end;
+          hp:=tarrayconstructornode(n.getcopy);
+          if not assigned(first) or first.isempty then
+            begin
+              first.free;
+              first:=hp;
+            end
+          else if hp.isempty then
+            begin
+              hp.free;
+              exit;
+            end
+          else
+            last.right:=hp;
+          last:=hp;
+          while assigned(last.right) do
+            last:=tarrayconstructornode(last.right);
+        end;
+
+      var
+        first,last : tarrayconstructornode;
+      begin
+        if ([m_delphi,m_unleashed]*current_settings.modeswitches=[]) or
+           (expr.nodetype<>addn) then
+          exit;
+        if not only_literals(expr) then
+          begin
+            { [A]+[B]+DynArray }
+            join_for_in_literals(tbinarynode(expr).left);
+            join_for_in_literals(tbinarynode(expr).right);
+            exit;
+          end;
+        first:=nil;
+        last:=nil;
+        append(expr,first,last);
+        { its type check may have run for the first list alone }
+        first.resultdef:=nil;
+        expr.free;
+        expr:=first;
+      end;
+
+
     function comp_expr(flags:texprflags):tnode;
       var
          oldafterassignment : boolean;
@@ -7483,6 +7555,8 @@ implementation
          oldafterassignment:=afterassignment;
          afterassignment:=true;
          p1:=sub_expr(opcompare,flags,nil);
+         if ef_for_in in flags then
+           join_for_in_literals(p1);
          { get the resultdef for this expression }
          if not assigned(p1.resultdef) then
           do_typecheckpass(p1);

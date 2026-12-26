@@ -1739,6 +1739,40 @@ Permanent regression tests (the values are those of Delphi 13 Win64):
 - [qualification/compiler-unleashed-mode/is_type_operand.pas](../qualification/compiler-unleashed-mode/is_type_operand.pas)
 - [qualification/compiler-unleashed-mode/is_class_ref_operand.pas](../qualification/compiler-unleashed-mode/is_class_ref_operand.pas)
 
+## A bracket list in a for-in loop is an array
+
+`for X in [A, B]` looped over a set whenever the elements were ordinals. A
+set holds 0..255, so an `Int64` or `Integer` element was cut to its lowest
+byte without a message: -11000 and 600 came as 8 and 88. Duplicates were
+dropped and the values came in ascending order. In Delphi such a list is an
+array. It is one now in Delphi and unleashed mode, for integers, enumerations,
+characters and Booleans, constant or not: every value in the order in which it
+is written, evaluated once before the loop. The rules, measured with Delphi 13
+Win64:
+
+- A list with a range (`[3..6]`, `[8, 3..6, 1]`) is a set. A variable next to
+  a range of another integer type (`[By, 3..5]`) no longer gives "Type conflict
+  between set elements", also outside a loop.
+- `[A] + [B]` and `[A] + [B] + DynArray` are joined arrays; a sum with a range
+  or a set variable is a set.
+- An inferred loop variable takes the type of the elements when they all have
+  the same (`Byte`, `Word`, a subrange, `AnsiChar`, `UTF8String`), otherwise a
+  type that holds all of them: at least `Integer` for integers, `string` for
+  characters with strings. `for var C in ['a', 'b']` gives a `Char` (it was a
+  `string`). Classes give their common ancestor.
+- Lists in the list are dynamic arrays (sets, when they have ranges).
+  `for var Args in [['a', 'b'], ['c']]` ended with internal error 200205105.
+  Delphi's own compiler fails on it with an internal error too; with a declared
+  type (`for var Args: TArray<string> in ...`) both accept it.
+
+FPC and ObjFPC mode keep the set. A constant range beyond 255 is a warning
+here and an error in Delphi; an element beyond 255 in a set constructor is cut
+to its lowest byte, where Delphi leaves it out.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/forin_literal.pas](../qualification/compiler-unleashed-mode/forin_literal.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

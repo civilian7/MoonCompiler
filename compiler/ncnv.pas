@@ -826,7 +826,8 @@ implementation
                           inserttypeconv(p3,u8bitdef);
                         end;
                        }
-                       if assigned(hdef) and not(equal_defs(hdef,p3.resultdef)) then
+                       if assigned(hdef) and not(equal_defs(hdef,p3.resultdef)) and
+                          not(is_integer(hdef) and is_integer(p3.resultdef)) then
                          begin
                             CGMessagePos(p3.fileinfo,type_e_typeconflict_in_set);
                          end
@@ -923,6 +924,9 @@ implementation
             end;
           if (hdef=nil) then
             hdef:=u8inttype;
+          { nothing but empty constant ranges ([5..4]) }
+          if constsetlo>constsethi then
+            constsetlo:=constsethi;
          end
         else
          begin
