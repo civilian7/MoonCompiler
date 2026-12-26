@@ -248,6 +248,11 @@ CASES = [
     # The body of a generic method of a generic type names that type with the method's own parameter.
     ('generic-method-own-type-body', 'generic_method_own_type_body.pas', [],
      ['root/leaf TLeaf', 'root/item TItem', 'root', 'root/leaf!', 'TRUE root', 'root/leaf! TRUE']),
+    # Constant expressions of Currency constants in declarations and in code.
+    ('currency-const', 'currency_const.pas', [],
+     ['0.035450000000 1.500000000000 5.000000000000 5.000000000000', '0.333333333333 0.333333333333 1.0000', '6.0000 6.0000 2.2500 -1.5000 2.500000000000', '1.2500 1.250000000000 7.0000 3.5000 21.0000', '6.0000 1.500000000000', '6.0000 6.0000 1.500000000000 -2.5000 7.0000', '2.8956 -2.8956', '36.0000 3.5000', 'FALSE TRUE 6']),
+    ('currency-const-o3', 'currency_const.pas', ['-O3'],
+     ['0.035450000000 1.500000000000 5.000000000000 5.000000000000', '0.333333333333 0.333333333333 1.0000', '6.0000 6.0000 2.2500 -1.5000 2.500000000000', '1.2500 1.250000000000 7.0000 3.5000 21.0000', '6.0000 1.500000000000', '6.0000 6.0000 1.500000000000 -2.5000 7.0000', '2.8956 -2.8956', '36.0000 3.5000', 'FALSE TRUE 6']),
 ]
 
 

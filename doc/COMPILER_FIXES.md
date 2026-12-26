@@ -1854,6 +1854,25 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/generic_method_own_type_body.pas](../qualification/compiler-unleashed-mode/generic_method_own_type_body.pas)
 
+## Constant expressions of Currency constants
+
+`Currency(3) * 2` was 60000, in code as well as in declarations: the folded
+scaled value took the smallest integer type that holds it and so became an
+integer. The product of two `Currency` constants, a quotient in a declaration
+and a negated constant were not constants at all, and a `Currency` constant
+was refused as the value of a typed `Double` or `Currency` constant ("got
+Currency expected Currency").
+
+The product now stays a `Currency`, and two `Currency` constants are
+multiplied at compile time with the rounding of `fpc_mul_currency`. In a
+constant declaration a quotient is the real quotient, rounded when it is
+stored. The typed constant builder takes the scaled value of a `Currency`
+constant. `Round(Currency(2.5))` is still no constant expression.
+
+Permanent regression test:
+
+- [qualification/compiler-unleashed-mode/currency_const.pas](../qualification/compiler-unleashed-mode/currency_const.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

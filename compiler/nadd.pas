@@ -649,6 +649,31 @@ const
       end;
 
 
+    { the product of two scaled Currency constants, as fpc_mul_currency
+      computes it; false if it does not fit }
+    function currency_const_product(a,b : int64;out product : int64) : boolean;
+      var
+        v,
+        rest : tconstexprint;
+      begin
+        product:=0;
+        v:=a;
+        v:=v*tconstexprint(b);
+        result:=not v.overflow and
+          (v>=torddef(s64inttype).low) and (v<=torddef(s64inttype).high);
+        if not result then
+          exit;
+        rest:=v mod 10000;
+        v:=v div 10000;
+        { to nearest, ties to even }
+        if (rest>5000) or ((rest=5000) and odd(v.svalue)) then
+          v:=v+1
+        else if (rest<-5000) or ((rest=-5000) and odd(v.svalue)) then
+          v:=v-1;
+        product:=v.svalue;
+      end;
+
+
     function taddnode.simplify(forinline : boolean) : tnode;
 
       type
@@ -1212,6 +1237,10 @@ const
                      end
                    else if arithmeticfold=afr_runtime_trap then
                      exit
+                   else if is_currency(hdef) then
+                     { the smallest integer type that holds the scaled value
+                       would make it an integer again }
+                     t := cordconstnode.create(v,hdef,true)
                    else
                      t := create_simplified_ord_const(v,hdef,
                        forinline or wrapped,
@@ -3007,6 +3036,7 @@ const
         b,
         intdivisor,
         intdividend : boolean;
+        product : int64;
         lt,rt       : tnodetype;
         ot          : tnodetype;
 {$ifdef state_tracking}
@@ -3543,6 +3573,16 @@ const
                     Currency by integer is a Currency that real arithmetic
                     takes unrounded, Currency by Currency is a real number.
                     Stored in a Currency both are this exact quotient }
+                  { a declaration needs a constant, not the call }
+                  if (left.nodetype=ordconstn) and (right.nodetype=ordconstn) and
+                     (tordconstnode(right).value<>0) and
+                     (blocktype in [bt_type,bt_const,bt_const_type]) then
+                    begin
+                      result:=crealconstnode.create(
+                        double(tordconstnode(left).value.svalue)/double(tordconstnode(right).value.svalue),
+                        s64floattype);
+                      exit;
+                    end;
                   if not(intdivisor or intdividend) and
                      not((left.nodetype=ordconstn) and (right.nodetype=ordconstn)) then
                     begin
@@ -4799,8 +4839,11 @@ const
                     end
                   else
                     begin
+                      if (left.nodetype=ordconstn) and (right.nodetype=ordconstn) and
+                         currency_const_product(tordconstnode(left).value.svalue,tordconstnode(right).value.svalue,product) then
+                        hp:=cordconstnode.create(product,resultdef,false)
                       { if left is a currency integer constant, we can get rid of the factor 10000 }
-                      if (left.nodetype=ordconstn) and (is_currency(left.resultdef)) and ((tordconstnode(left).value mod 10000)=0) then
+                      else if (left.nodetype=ordconstn) and (is_currency(left.resultdef)) and ((tordconstnode(left).value mod 10000)=0) then
                         tordconstnode(left).value:=tordconstnode(left).value div 10000
                       { or if right is an integer constant, we can get rid of its factor 10000 }
                       else if (right.nodetype=ordconstn) and (is_currency(right.resultdef)) and ((tordconstnode(right).value mod 10000)=0) then

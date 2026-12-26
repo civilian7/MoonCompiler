@@ -1428,6 +1428,12 @@ implementation
                end;
              exit;
           end;
+        if (left.nodetype=ordconstn) and is_currency(left.resultdef) and
+           (tordconstnode(left).value<>torddef(s64inttype).low) then
+          begin
+            result:=cordconstnode.create(-tordconstnode(left).value,left.resultdef,false);
+            exit;
+          end;
         if is_constrealnode(left) then
           begin
              trealconstnode(left).value_real:=-trealconstnode(left).value_real;

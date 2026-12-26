@@ -757,6 +757,8 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
              begin
                 if is_constintnode(node) then
                   intvalue:=tordconstnode(node).value*10000
+                else if (node.nodetype=ordconstn) and is_currency(node.resultdef) then
+                  intvalue:=tordconstnode(node).value
                 { allow bootstrapping }
                 else if is_constrealnode(node) then
                   intvalue:=PInt64(@trealconstnode(node).value_currency)^
@@ -780,6 +782,9 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         value:=0.0;
         if is_constrealnode(node) then
           value:=trealconstnode(node).value_real
+        { a Currency constant holds the scaled value }
+        else if (node.nodetype=ordconstn) and is_currency(node.resultdef) then
+          value:=tordconstnode(node).value.svalue/10000.0
         else if is_constintnode(node) then
           case def.floattype of
             s32real:
