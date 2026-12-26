@@ -11,6 +11,7 @@ See `unleashed/docs/uses-export.md`.
 |---|---|
 | `uses-export` | `uses export ReexpA, ReexpB;` in a unit's interface: a program using that unit sees ReexpA and ReexpB, the unit's own names win (`Who`), a passed-on unit is reachable by its qualified name (`ReexpA.Who`) |
 | `uses-export-item`, `uses-export-item-only` | `uses ReexpA, export ReexpB;`: only the marked unit is passed on; a type of the other one is unknown to the users |
+| `uses-export-generic` | A specialization of a generic takes the name of the bundle, not the one of a unit the bundle passes on, like the unit the generic is declared in |
 | `uses-export-implementation` | `export` in the implementation uses clause is an error (03448) |
 | `uses-export-no-unused-hint` | A unit used only for the names it passes on gets no "unit not used" hint (`-vh`) |
 | `uses-export-recompile` | A unit that names only the bundle is compiled again when the interface of a passed-on unit changes |

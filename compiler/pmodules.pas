@@ -1078,7 +1078,7 @@ implementation
          before m: m's own names win. They are used units of _module, so its
          ppu records their crc and a change of their interface recompiles it;
          a unit symbol makes the qualified names (UI.Forms.TForm) work. }
-       procedure connectreexports(m: tmodule);
+       procedure connectreexports(m: tmodule; mu: tused_unit);
          var
            rp,np : tused_unit;
          begin
@@ -1090,8 +1090,12 @@ implementation
                   assigned(rp.u.globalsymtable) and
                   not assigned(_module.findusedunit(rp.u)) then
                  begin
-                   connectreexports(rp.u);
+                   connectreexports(rp.u,mu);
                    np:=_module.addusedunit(rp.u,false,nil);
+                   { before m in the list as well: specialization_init builds
+                     its symtable stack from the list }
+                   _module.used_units.remove(np);
+                   _module.used_units.insertbefore(np,mu);
                    np.via_reexport:=true;
                    np.checksum:=rp.u.crc;
                    np.interface_checksum:=rp.u.interface_crc;
@@ -1184,7 +1188,7 @@ implementation
                  end;
              end;
            { what it re-exports first, so that its own names win }
-           connectreexports(pu.u);
+           connectreexports(pu.u,pu);
            { add to symtable stack }
            // Writeln('Adding used unit symtable ',pu.u.globalsymtable.name^,' (',pu.u.globalsymtable.DefList.Count, ' defs) to stack');
            pushsymtable(pu.u);

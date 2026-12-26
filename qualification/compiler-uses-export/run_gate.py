@@ -32,6 +32,9 @@ CASES = [
     # ReexpPartial). ReexpA, used there and not passed on, is.
     ('uses-export-no-unused-hint', 'reexp_partial.pas', ['-vh'],
      ['B']),
+    # The names of a unit win over those it passes on in a specialization too.
+    ('uses-export-generic', 'reexp_generic.pas', [],
+     ['bundle bundle bundle bundle bundle']),
     # --project-uses: a uses clause for every unit and program.
     ('project-uses', 'projuses_main.pas', ['--project-uses=ReexpBundle'],
      ['bundleonlyA1 bundle']),

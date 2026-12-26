@@ -1873,6 +1873,21 @@ Permanent regression test:
 
 - [qualification/compiler-unleashed-mode/currency_const.pas](../qualification/compiler-unleashed-mode/currency_const.pas)
 
+## A re-exported name in the specialization of a generic
+
+A unit's own names win over the names it passes on (`uses export`), but not in
+a specialization: there the passed-on unit won. The units passed on were
+appended to the list of used units, and the symbol tables for a
+specialization are stacked in the order of that list. With a type of the same
+name in both units a parameter of a specialized method had another type than
+in the generic's own unit ("Got TControl, expected TWinControl"); with a
+routine the other routine was called without a message. A unit passed on now
+stands before the unit that passes it on, in the list too.
+
+Permanent regression test:
+
+- [qualification/compiler-uses-export/reexp_generic.pas](../qualification/compiler-uses-export/reexp_generic.pas)
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
