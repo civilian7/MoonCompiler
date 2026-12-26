@@ -58,6 +58,10 @@ uses
     function finalize_specialization(var pd:tprocdef;spezcontext:tspecializationcontext):boolean;
 
     procedure generate_specialization_procs;
+    { the attributes of a generic type belong to its specializations: for those
+      made before the attributes were read (in the type itself, or while it was
+      only declared forward) }
+    procedure copy_attributes_to_specializations(genericdef:tstoreddef);
     procedure generate_specializations_for_forwarddef(def:tdef);
     procedure maybe_add_pending_specialization(def:tdef;unnamed_syms:tfplist);
     function determine_generic_def(const name:tidstring):tstoreddef;
@@ -79,7 +83,7 @@ uses
   { modules }
   fmodule,
   { node }
-  nobj,ncon,ncal,
+  pass_1,nobj,ncon,ncal,nld,nmem,
   { parser }
   scanner,
   pbase,pexpr,pdecsub,ptype,psub,pparautl,pdecl,procdefutil;
@@ -89,6 +93,9 @@ uses
   const
     tgeneric_param_const_types : tdeftypeset = [orddef,stringdef,floatdef,setdef,pointerdef,enumdef];
     tgeneric_param_nodes : tnodetypeset = [typen,ordconstn,stringconstn,realconstn,setconstn,niln];
+
+    { def, a specialization of genericdef, has the attributes of genericdef }
+    procedure copy_generic_attributes(genericdef,def:tstoreddef);forward;
 
     { the nearest routine around pi (pi itself excluded) that is a generic
       definition, or nil }
@@ -2698,7 +2705,10 @@ uses
             { procdefs are only added once we know which overload we use }
             if not parse_generic and (result.typ<>procdef) and
               not tstoreddef(result).has_generic_paras then
+                begin
                   current_module.pendingspecializations.add(result.typename,result);
+                  copy_generic_attributes(genericdef,tstoreddef(result));
+                end;
           end;
 
         generictypelist.free;
@@ -3524,6 +3534,65 @@ uses
         readdlist := nil;
         list.free;
         list := nil;
+      end;
+
+
+    procedure copy_generic_attributes(genericdef,def:tstoreddef);
+      var
+        list : trtti_attribute_list;
+        attr : trtti_attribute;
+        call,
+        para : tnode;
+        paras : array of tnode;
+        i,j : longint;
+      begin
+        if assigned(def.rtti_attribute_list) or
+           not assigned(genericdef.rtti_attribute_list) or
+           def.has_generic_paras or
+           { the second declaration may have more of them }
+           ((genericdef.typ=objectdef) and
+            (oo_is_forward in tobjectdef(genericdef).objectoptions)) then
+          exit;
+        list:=trtti_attribute_list.create;
+        for i:=0 to genericdef.rtti_attribute_list.get_attribute_count-1 do
+          begin
+            attr:=trtti_attribute(genericdef.rtti_attribute_list.rtti_attributes[i]);
+            setlength(paras,length(attr.paras));
+            for j:=0 to high(paras) do
+              paras[j]:=attr.paras[j].getcopy;
+            if assigned(attr.constructorcall) then
+              call:=attr.constructorcall.getcopy
+            else
+              begin
+                { the generic comes from a PPU, which has only the arguments }
+                para:=nil;
+                for j:=0 to high(paras) do
+                  para:=ccallparanode.create(paras[j].getcopy,para);
+                call:=ccallnode.create(para,tprocsym(tprocdef(attr.typeconstr).procsym),
+                  tprocdef(attr.typeconstr).procsym.owner,
+                  cloadvmtaddrnode.create(ctypenode.create(ttypesym(attr.typesym).typedef)),
+                  [cnf_no_convert_procvar],nil);
+                typecheckpass(call);
+              end;
+            list.addattribute(attr.typesym,attr.typeconstr,call,paras);
+          end;
+        trtti_attribute_list.bind(list,def.rtti_attribute_list);
+      end;
+
+
+    procedure copy_attributes_to_specializations(genericdef:tstoreddef);
+      var
+        i : longint;
+        def : tstoreddef;
+      begin
+        if not assigned(genericdef.rtti_attribute_list) then
+          exit;
+        for i:=0 to current_module.pendingspecializations.count-1 do
+          begin
+            def:=tstoreddef(current_module.pendingspecializations[i]);
+            if def.genericdef=genericdef then
+              copy_generic_attributes(genericdef,def);
+          end;
       end;
 
 

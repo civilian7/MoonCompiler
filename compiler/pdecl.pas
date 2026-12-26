@@ -1831,8 +1831,11 @@ implementation
                 trtti_attribute_list.bind(rtti_attrs_def,tstoreddef(hdef).rtti_attribute_list);
 
               if df_generic in hdef.defoptions then
-                { flag parent symtables that they now contain a generic }
-                hdef.owner.includeoption(sto_has_generic);
+                begin
+                  { flag parent symtables that they now contain a generic }
+                  hdef.owner.includeoption(sto_has_generic);
+                  copy_attributes_to_specializations(tstoreddef(hdef));
+                end;
             end;
 
            if assigned(hdef) and (hdef is tstoreddef) and

@@ -2025,6 +2025,19 @@ point. In a helper's method the helper itself and its parent helpers come
 first, then what `Self.Name` finds. The warnings 5103 and 5104 are reported
 for these names too. Gate: `helper-with-scope`.
 
+## Attributes on a forward declaration, and on a generic type
+
+`[Mark] TThing = class;` ended with internal error 2019071001 when the class was
+completed: the attributes were bound to the type once for each declaration. The
+type now has the attributes of both, those of the completing declaration first
+and none merged or dropped, as in Delphi 13. The same holds for interfaces,
+nested types and generic types.
+
+The attributes of a generic type were lost in its specializations
+(`TypeInfo(TGen<Integer>)` had none). A specialization now gets them, also when
+the generic type comes from a PPU or was specialized before its attributes were
+read. Gate: `qualification/compiler-type-attributes`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
