@@ -14,6 +14,7 @@ The gate writes its sources into the output folder.
 | `moved*` | The whole folder, ppus included, copied elsewhere: the sources of the new place count |
 | `order-*` | The file beside the source goes before one of the current folder, that one before the unit path |
 | `plain-and-full` | A file name without a folder, and a full path |
+| `extension-*` | `X.pas` and `X.pp` in one folder: the one written is compiled; the other only when that one is missing |
 | `include*` | A uses clause in an include file: from the folder of that file, else of the unit's source |
 | `by-name` | A unit uses another by its name that only the program gives a file |
 | `package-*` | `contains X in 'file'`, with a dotted name, beside a unit found by its name (a package takes units that are compiled already); a missing file is an error at its line |

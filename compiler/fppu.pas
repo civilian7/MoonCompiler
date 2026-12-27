@@ -591,6 +591,28 @@ var
       end;
 
 
+    { the source of a unit named with a file: the file as it is written, else
+      one of the name with an extension a unit has }
+    function findwrittensource(const fn:TPathStr;out foundfile:TPathStr):boolean;
+
+      function exists(const name:TPathStr):boolean;
+        begin
+          if CheckVerbosity(V_Tried) then
+            Message1(unit_t_unitsearch,name);
+          result:=FindFile(name,'',true,foundfile);
+        end;
+
+      begin
+        result:=
+          exists(fn) or
+          exists(ChangeFileExt(fn,sourceext)) or
+          exists(ChangeFileExt(fn,pasext)) or
+          (((m_mac in current_settings.modeswitches) or
+            (tf_p_ext_support in target_info.flags)) and
+           exists(ChangeFileExt(fn,pext)));
+      end;
+
+
     function tppumodule.search_unit(loaded_from : tmodule; onlysource,shortname:boolean):TAvailableUnitFiles;
       var
          singlepathstring,
@@ -849,28 +871,9 @@ var
           begin
             { the full filename is specified so we can't use here the
               searchpath (PFV) }
-            if CheckVerbosity(V_Tried) then
-              Message1(unit_t_unitsearch,ChangeFileExt(sourcefn,sourceext));
-            if FindFile(ChangeFileExt(sourcefn,sourceext),'',true,hs) then
-              include(fnd,auSrc);
-            if (fnd=[]) then
+            if findwrittensource(sourcefn,hs) then
              begin
-               if CheckVerbosity(V_Tried) then
-                 Message1(unit_t_unitsearch,ChangeFileExt(sourcefn,pasext));
-               if FindFile(ChangeFileExt(sourcefn,pasext),'',true,hs) then
-                 include(fnd,auSrc);
-             end;
-            if (fnd=[]) and
-               ((m_mac in current_settings.modeswitches) or
-                (tf_p_ext_support in target_info.flags)) then
-             begin
-               if CheckVerbosity(V_Tried) then
-                 Message1(unit_t_unitsearch,ChangeFileExt(sourcefn,pext));
-               if FindFile(ChangeFileExt(sourcefn,pext),'',true,hs) then
-                include(fnd,auSrc)
-             end;
-            if [auSrc]=fnd then
-             begin
+               include(fnd,auSrc);
                sources_avail:=true;
                {$IFDEF DEBUG_PPU_CYCLES}
                writeln('PPUALGO tppumodule.search_unit only sources, no ppu -> ',modulename^,' old=',state,' new=',ms_compile);
@@ -3208,13 +3211,7 @@ var
           hs:=fn
         else
           hs:=basedir+fn;
-        { the extensions are those search_unit tries }
-        result:=
-          FindFile(ChangeFileExt(hs,sourceext),'',true,found) or
-          FindFile(ChangeFileExt(hs,pasext),'',true,found) or
-          (((m_mac in current_settings.modeswitches) or
-            (tf_p_ext_support in target_info.flags)) and
-           FindFile(ChangeFileExt(hs,pext),'',true,found));
+        result:=findwrittensource(hs,found);
         if not result then
           exit;
         { one name for one file, in messages and debug information }

@@ -152,6 +152,20 @@ def main():
     unit(work / 'full' / 'FullU.pas', "'full'")
     gate.built('plain-and-full', work, work / 'src' / 'Main.pas', ['beside', 'full'])
 
+    # the file with the extension written, beside others of the name; another
+    # extension only where the written file is missing
+    work = gate.folder('extension')
+    for used, written in (('.pas', "'sub\\ExtU.pas'"), ('.pp', "'sub\\ExtU.pp'")):
+        (work / used[1:]).mkdir()
+        program(work / 'src' / 'Main.pas', f'uses ExtU in {written};', 'ExtU')
+        unit(work / 'src' / 'sub' / 'ExtU.pas', "'pas'")
+        unit(work / 'src' / 'sub' / 'ExtU.pp', "'pp'")
+        gate.built('extension-' + used[1:], work, work / 'src' / 'Main.pas', [used[1:]], out=work / used[1:])
+        (work / 'src' / 'sub' / ('ExtU' + used)).unlink()
+        other = 'pp' if used == '.pas' else 'pas'
+        (work / ('no-' + used[1:])).mkdir()
+        gate.built('extension-no-' + used[1:], work, work / 'src' / 'Main.pas', [other], out=work / ('no-' + used[1:]))
+
     # a uses clause in an include file: from its folder, else from the
     # folder of the unit
     work = gate.folder('include')

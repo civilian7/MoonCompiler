@@ -2612,6 +2612,9 @@ A unit loaded from its ppu looked for the units it uses by name alone, and
 missed a change in one that is on no path. The ppu now keeps the text of the
 `in` (relative, so a moved folder stays valid): PPU payload version 52.
 
+The file is the one written: `in 'X.pas'` compiled `X.pp` when both were there.
+The other extensions are tried only when the written file is missing.
+
 The `contains` clause of a package takes `in` as well. A unit named with its file
 there is known to the other contained units, which use it by name.
 
