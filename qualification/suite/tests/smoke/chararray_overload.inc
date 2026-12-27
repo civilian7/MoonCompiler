@@ -53,6 +53,9 @@ function Counted(Value: PWideChar; Count: Integer): Integer; overload; begin Res
 function Signed(Value: PWideChar; Count: Integer): Integer; overload; begin Result := 1; end;
 function Signed(const Value: string; Count: Cardinal): Integer; overload; begin Result := 2; end;
 
+function Large(Value: PWideChar; Count: Int64): Integer; overload; begin Result := 1; end;
+function Large(const Value: string; Count: UInt64): Integer; overload; begin Result := 2; end;
+
 function SignedAnsi(Value: PAnsiChar; Count: Integer): Integer; overload; begin Result := 1; end;
 function SignedAnsi(const Value: AnsiString; Count: Cardinal): Integer; overload; begin Result := 2; end;
 
@@ -121,6 +124,14 @@ begin
   Check('Integer or Cardinal: Integer', Signed(ShortText, Number), 1);
   Check('Integer or Cardinal: Cardinal', Signed(ShortText, Unsigned), 2);
   Check('Integer or Cardinal: PWideChar', Signed(PWideChar(@ShortText[0]), Small), 1);
+  Check('Int64 or UInt64: Byte', Large(ShortText, Small), 2);
+  Check('Int64 or UInt64: Word', Large(ShortText, Medium), 2);
+  Check('Int64 or UInt64: Cardinal', Large(ShortText, Unsigned), 2);
+  Check('Int64 or UInt64: Int64', Large(ShortText, Int64(Number)), 1);
+  Check('Int64 or UInt64: UInt64', Large(ShortText, UInt64(Number)), 2);
+  { these two keep the choice made before; Delphi calls string, UInt64 }
+  Check('Int64 or UInt64: Integer', Large(ShortText, Number), 1);
+  Check('Int64 or UInt64: 5', Large(ShortText, 5), 1);
   Check('Integer or Cardinal, AnsiChar: Byte', SignedAnsi(LongAnsi, Small), 2);
   Check('Integer or Cardinal, AnsiChar: Word', SignedAnsi(LongAnsi, Medium), 2);
   Check('Integer or Cardinal, short AnsiChar', SignedAnsi(ShortAnsi, Small), 1);
