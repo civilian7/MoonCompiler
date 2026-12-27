@@ -1,4 +1,4 @@
-"""Check "uses X in 'file'": the file counts from the
+"""Check "uses X in 'file'" and "contains X in 'file'": the file counts from the
 folder of the source it is written in, whatever folder the compiler runs in,
 also when the ppu of the unit using X is loaded; what was found from the
 current folder or by name before still is.
@@ -170,6 +170,24 @@ def main():
     unit(work / 'src' / 'a' / 'AskU.pas', "'ask' + AnswerUSays", 'uses AnswerU;')
     unit(work / 'src' / 'b' / 'AnswerU.pas', "'answer'")
     gate.built('by-name', work, work / 'src' / 'Main.pas', ['askanswer'])
+
+    # a package
+    work = gate.folder('package')
+    write(work / 'src' / 'Pack.pas', "package Pack;\n\ncontains\n  AskU in 'a\\AskU.pas',\n  Dotted.AnswerU in 'b\\Dotted.AnswerU.pas',\n"
+                                     "  ByPathU;\n\nend.\n")
+    unit(work / 'src' / 'a' / 'AskU.pas', "'ask' + ByPathUSays", 'uses Dotted.AnswerU, ByPathU;')
+    write(work / 'src' / 'b' / 'Dotted.AnswerU.pas', 'unit Dotted.AnswerU;\ninterface\nimplementation\nend.\n')
+    unit(work / 'path' / 'ByPathU.pas', "'path'")
+    # a package takes its units compiled: by a program naming them so
+    program(work / 'src' / 'Main.pas', "uses AskU in 'a\\AskU.pas', Dotted.AnswerU in 'b\\Dotted.AnswerU.pas', ByPathU;", 'AskU')
+    path = [f'-Fu{work / "path"}']
+    gate.built('package-units', work, work / 'src' / 'Main.pas', ['askpath'], options=path)
+    code, log = gate.compile(work, work / 'src' / 'Pack.pas', options=path)
+    made = [p.name for p in (work / 'out').iterdir()]
+    gate.check('package-contains', code == 0 and any(n.lower().startswith('pack') and n.lower().endswith(('.fpl', '.bpl', '.dll', '.so')) for n in made), (made, log))
+    write(work / 'src' / 'Pack.pas', "package Pack;\ncontains GoneU in 'a\\GoneU.pas';\nend.\n")
+    code, log = gate.compile(work, work / 'src' / 'Pack.pas')
+    gate.check('package-missing', code != 0 and 'GoneU' in log and '(2,' in log, log)
 
     print(f'NAMED_UNITS_GATE {"OK" if not gate.failures else "FAIL"} cases={gate.cases} failures={len(gate.failures)}')
     for failure in gate.failures:

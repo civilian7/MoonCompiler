@@ -187,7 +187,7 @@ implementation
         CheckResourcesUsed:=found;
       end;
 
-    { "in 'file'" after the name of a unit in a uses clause. A
+    { "in 'file'" after the name of a unit in a uses or contains clause. A
       relative file counts from the folder of the source it is written in (an
       include file: its own, then that of the unit's source). Where there is no
       such file, sourcefile is the text as written, which the search for the unit
@@ -214,7 +214,7 @@ implementation
       end;
 
 
-    function AddUnit(curr : tmodule; const s:string; addasused:boolean = true): tppumodule;
+    function AddUnit(curr : tmodule; const s:string; addasused:boolean = true; const fn: TPathStr = ''; const infile: TPathStr = ''): tppumodule;
       var
         hp : tppumodule;
         unitsym : tunitsym;
@@ -223,7 +223,8 @@ implementation
 
       begin
         { load unit }
-        hp:=registerunit(curr,s,'',isnew);
+        hp:=registerunit(curr,s,fn,isnew);
+        hp.namedpos:=current_filepos;
         if isnew then
           usedunits.concat(tused_unit.create(hp,true,addasused,nil));
         hp.adddependency(curr,curr.in_interface); { adddependency before loadppu for invalid cycle test }
@@ -245,6 +246,7 @@ implementation
           { add to used units }
           uu:=curr.addusedunit(hp,false,unitsym);
           uu.dependent_added:=true;
+          uu.infile:=infile;
         end;
         result:=hp;
       end;
@@ -2521,7 +2523,17 @@ type
         feature : tfeature;
         load_ok : boolean;
         autoload_names,autoload_name : string;
+        contained : array of record
+          name : string;
+          sourcefile,
+          infile : TPathStr;
+          filepos : tfileposinfo;
+        end;
+        oldfilepos : tfileposinfo;
+        isnew : boolean;
+        i : longint;
       begin
+         contained:=nil;
          Result:=True;
          Status.IsPackage:=true;
          Status.IsExe:=true;
@@ -2708,11 +2720,22 @@ type
                          module_name:=module_name+'.'+current_scanner.orgpattern;
                          consume(_ID);
                        end;
-                     hp:=AddUnit(curr,module_name);
-                     if (hp.modulename^='SYSTEM') and not assigned(systemunit) then
+                     setlength(contained,length(contained)+1);
+                     with contained[high(contained)] do
                        begin
-                         systemunit:=tglobalsymtable(hp.globalsymtable);
-                         load_intern_types;
+                         name:=module_name;
+                         filepos:=current_tokenpos;
+                         { "X in 'file'" as in a uses clause }
+                         if not(m_tp7 in current_settings.modeswitches) and
+                            try_to_consume(_OP_IN) then
+                           begin
+                             parse_unit_file(curr,sourcefile,infile);
+                             { known before the first unit is loaded: that one
+                               may use this one by its name alone }
+                             hp:=registerunit(curr,name,sourcefile,isnew);
+                             if isnew then
+                               usedunits.concat(tused_unit.create(hp,true,true,nil));
+                           end;
                        end;
                    end
                  else
@@ -2722,6 +2745,18 @@ type
                  else break;
                end;
              consume(_SEMICOLON);
+             oldfilepos:=current_filepos;
+             for i:=0 to high(contained) do
+               begin
+                 current_filepos:=contained[i].filepos;
+                 hp:=AddUnit(curr,contained[i].name,true,contained[i].sourcefile,contained[i].infile);
+                 if (hp.modulename^='SYSTEM') and not assigned(systemunit) then
+                   begin
+                     systemunit:=tglobalsymtable(hp.globalsymtable);
+                     load_intern_types;
+                   end;
+               end;
+             current_filepos:=oldfilepos;
            end;
 
          { -Fa: units the build adds (lumi's unit registering the package's form classes) are contained units too,

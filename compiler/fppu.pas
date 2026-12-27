@@ -50,6 +50,7 @@ interface
        tppumodule = class(tmodule)
           ppufile    : tcompilerppufile; { the PPU file }
           sourcefn   : TPathStr; { Source specified with "uses .. in '..'" }
+          namedpos   : tfileposinfo; { where AddUnit was told to load it }
           pinnedsource : boolean; { source selected by --pinned-unit }
           comments   : TCmdStrList;
           nsprefix   : TCmdStr; { Namespace prefix the unit was found with }
@@ -2832,7 +2833,10 @@ var
                   if assigned(pu) and assigned(pu.unitsym) then
                     MessagePos2(pu.unitsym.fileinfo,unit_f_cant_find_ppu,realmodulename^,loadedfrommodule.realmodulename^)
                   else
-                    Message2(unit_f_cant_find_ppu,realmodulename^,loadedfrommodule.realmodulename^);
+                    if namedpos.line<>0 then
+                      MessagePos2(namedpos,unit_f_cant_find_ppu,realmodulename^,loadedfrommodule.realmodulename^)
+                    else
+                      Message2(unit_f_cant_find_ppu,realmodulename^,loadedfrommodule.realmodulename^);
                 end
               else
                 Message1(unit_f_cant_compile_unit,realmodulename^);

@@ -2598,7 +2598,7 @@ one-byte element type on the register the element had already been widened to.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/charset_small_include.pas](../qualification/suite/tests/smoke/charset_small_include.pas)
 
-## The file of a unit in a uses clause
+## The file of a unit in a uses or contains clause
 
 `uses X in 'below\X.pas'` took the file from the folder the compiler ran in, so
 a program was built only from its own folder and a unit in another folder could
@@ -2611,6 +2611,9 @@ second, so with a file in both places the one beside the source is taken.
 A unit loaded from its ppu looked for the units it uses by name alone, and
 missed a change in one that is on no path. The ppu now keeps the text of the
 `in` (relative, so a moved folder stays valid): PPU payload version 52.
+
+The `contains` clause of a package takes `in` as well. A unit named with its file
+there is known to the other contained units, which use it by name.
 
 Permanent regression test:
 [qualification/compiler-named-units](../qualification/compiler-named-units/README.md)
