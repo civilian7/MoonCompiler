@@ -2559,7 +2559,15 @@ implementation
     function ttypeconvnode.typecheck_variant_to_enum : tnode;
 
       begin
-        result := ctypeconvnode.create_internal(left,sinttype);
+        { an explicit cast takes the bits of an Integer, as Byte(V) does; an
+          assignment does not accept what the enumeration cannot hold }
+        if nf_explicit in flags then
+          result := ctypeconvnode.create_internal(left,s32inttype)
+        else
+          result := ccallnode.createintern('fpc_variant_to_enum',
+            ccallparanode.create(cordconstnode.create(tenumdef(resultdef).max,s32inttype,false),
+            ccallparanode.create(cordconstnode.create(tenumdef(resultdef).min,s32inttype,false),
+            ccallparanode.create(left,nil))));
         result := ctypeconvnode.create_internal(result,resultdef);
         typecheckpass(result);
         { left is reused }

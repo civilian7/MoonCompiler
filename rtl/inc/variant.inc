@@ -110,6 +110,15 @@ function fpc_variant_to_dynarray(const v : variant;typeinfo : pointer) : fpc_stu
   end;
 
 
+{ a Variant assigned to an enumeration }
+function fpc_variant_to_enum(const v : variant;lowest,highest : longint) : longint;compilerproc;
+  begin
+    result:=variantmanager.vartoint(v);
+    if (result<lowest) or (result>highest) then
+      HandleErrorAddrFrameInd(201,get_pc_addr,get_frame);
+  end;
+
+
 function fpc_dynarray_to_variant(dynarr : pointer;typeinfo : pointer) : variant;compilerproc;
   begin
     variantmanager.varfromdynarray(result,dynarr,typeinfo);
@@ -362,28 +371,101 @@ operator :=(const source : terror) dest : variant;{$ifdef SYSTEMINLINE}inline;{$
 
 { Integer }
 
-operator :=(const source : variant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+{ What a type shorter than Integer cannot hold is an error, never its low bits.
+  The cast of the variant manager raises it, and makes the 255 of True. }
+function variant_cast_ordinal(const source : variant;vartype : longint) : longint;
+  var
+    converted : variant;
+  begin
+    variantmanager.varcast(converted,source,vartype);
+    case vartype of
+      varbyte:
+        result:=tvardata(converted).vbyte;
+      varshortint:
+        result:=tvardata(converted).vshortint;
+      varword:
+        result:=tvardata(converted).vword;
+      else
+        result:=tvardata(converted).vsmallint;
+    end;
+  end;
 
-begin
-  dest:=variantmanager.vartoint(source);
-end;
+
+function variant_to_ordinal(const source : variant;lowest,highest,vartype : longint) : longint;
+  begin
+    result:=variantmanager.vartoint(source);
+    if (result<lowest) or (result>highest) then
+      result:=variant_cast_ordinal(source,vartype);
+  end;
+
+
+operator :=(const source : variant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(byte)) and
+       (tvardata(source).vinteger<=high(byte)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(source,low(byte),high(byte),varbyte);
+  end;
 
 
 operator :=(const source : variant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(source);
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(shortint)) and
+       (tvardata(source).vinteger<=high(shortint)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(source,low(shortint),high(shortint),varshortint);
   end;
 
 
 operator :=(const source : variant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(source);
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(word)) and
+       (tvardata(source).vinteger<=high(word)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(source,low(word),high(word),varword);
   end;
 
 
 operator :=(const source : variant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(source);
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(smallint)) and
+       (tvardata(source).vinteger<=high(smallint)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(source,low(smallint),high(smallint),varsmallint);
+  end;
+
+
+{ An explicit cast, Byte(V), keeps the low bits }
+
+operator explicit(const source : variant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=byte(variantmanager.vartoint(source));
+  end;
+
+
+operator explicit(const source : variant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=shortint(variantmanager.vartoint(source));
+  end;
+
+
+operator explicit(const source : variant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=word(variantmanager.vartoint(source));
+  end;
+
+
+operator explicit(const source : variant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=smallint(variantmanager.vartoint(source));
   end;
 
 
@@ -469,7 +551,9 @@ Var
 begin
   VariantManager.VarToPStr(S,Source);
   If Length(S)>0 then
-    Dest:=S[1];
+    Dest:=S[1]
+  else
+    Dest:=#0;
 end;
 
 
@@ -479,7 +563,9 @@ Var
 begin
   VariantManager.vartowstr(S,Source);
   If Length(S)>0 then
-    Dest:=S[1];
+    Dest:=S[1]
+  else
+    Dest:=#0;
 end;
 
 
@@ -787,25 +873,69 @@ operator :=(const source : olevariant) dest : byte;{$ifdef SYSTEMINLINE}inline;{
   begin
     { cast away olevar to var conversion and avoid
       endless recursion }
-    dest:=variantmanager.vartoint(variant(tvardata(source)));
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(byte)) and
+       (tvardata(source).vinteger<=high(byte)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(variant(tvardata(source)),low(byte),high(byte),varbyte);
   end;
 
 
 operator :=(const source : olevariant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(variant(tvardata(source)));
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(shortint)) and
+       (tvardata(source).vinteger<=high(shortint)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(variant(tvardata(source)),low(shortint),high(shortint),varshortint);
   end;
 
 
 operator :=(const source : olevariant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(variant(tvardata(source)));
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(word)) and
+       (tvardata(source).vinteger<=high(word)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(variant(tvardata(source)),low(word),high(word),varword);
   end;
 
 
 operator :=(const source : olevariant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
   begin
-    dest:=variantmanager.vartoint(variant(tvardata(source)));
+    if (tvardata(source).vtype=varinteger) and
+       (tvardata(source).vinteger>=low(smallint)) and
+       (tvardata(source).vinteger<=high(smallint)) then
+      dest:=tvardata(source).vinteger
+    else
+      dest:=variant_to_ordinal(variant(tvardata(source)),low(smallint),high(smallint),varsmallint);
+  end;
+
+
+operator explicit(const source : olevariant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=byte(variantmanager.vartoint(variant(tvardata(source))));
+  end;
+
+
+operator explicit(const source : olevariant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=shortint(variantmanager.vartoint(variant(tvardata(source))));
+  end;
+
+
+operator explicit(const source : olevariant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=word(variantmanager.vartoint(variant(tvardata(source))));
+  end;
+
+
+operator explicit(const source : olevariant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
+  begin
+    dest:=smallint(variantmanager.vartoint(variant(tvardata(source))));
   end;
 
 

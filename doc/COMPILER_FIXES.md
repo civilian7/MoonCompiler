@@ -2667,6 +2667,39 @@ pointer. `{$WARN SUSPICIOUS_TYPECAST OFF}` switches it.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/suspicious_typecast.pas](../qualification/suite/tests/smoke/suspicious_typecast.pas)
 
+## A Variant assigned to a type that cannot hold its value
+
+A `Variant` or `OleVariant` assigned or passed to a `Byte`, `ShortInt`, `Word` or
+`SmallInt` lost what did not fit: 300 became the byte 44, -1 the word 65535. It
+raises now, `EVariantOverflowError` with the unit `Variants`. Delphi takes the low
+bits; losing a value without a word is not wanted here. Not changed: 32 bits
+without a sign (an `HRESULT`, an OLE color) arrive as a negative `Integer` and
+keep their bits in a `Cardinal`; `True` is 255 as a `Byte`.
+
+An explicit cast, `Byte(V)`, keeps the low bits: `System` has `operator Explicit`
+for these types beside `operator :=`. A `for` loop to a Variant, a parameter, a
+result and a subrange are assignments; `V = B` compares Variants.
+
+The operators read an `Integer` themselves and ask the variant manager for its
+integer otherwise. Only a value out of range goes to the manager's `VarCast`,
+which raises: with a unit of variants whose cast keeps the low bits, nothing is
+different from before. The casts to these types in `Variants` raise too, as in
+Delphi.
+
+An enumeration took the low bits as well (5000000000 was the first value). A value
+outside `Low` to `High` is a range check error (`ERangeError`), whatever `$R` is;
+the cast `TEnum(V)` takes the bits of an `Integer`.
+
+An empty text assigned to an `AnsiChar` or `WideChar` left the result
+unset. It is `#0`, as it was for an `OleVariant`.
+
+Permanent regression tests, part of `run_service_regressions_gate`:
+
+- [qualification/suite/tests/smoke/variant_narrow.inc](../qualification/suite/tests/smoke/variant_narrow.inc)
+  (with and without range checks)
+- [qualification/suite/tests/smoke/variant_narrow_system.pas](../qualification/suite/tests/smoke/variant_narrow_system.pas)
+  (a variant manager alone)
+
 ## A package with nothing to relocate
 
 A package or library whose code holds no absolute address was linked with the

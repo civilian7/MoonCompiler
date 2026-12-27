@@ -309,6 +309,10 @@ operator :=(const source : variant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$en
 operator :=(const source : variant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : variant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : variant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : variant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : variant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : variant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : variant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : variant) dest : dword;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : variant) dest : longint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : variant) dest : qword;{$ifdef SYSTEMINLINE}inline;{$endif}
@@ -401,6 +405,10 @@ operator :=(const source : olevariant) dest : byte;{$ifdef SYSTEMINLINE}inline;{
 operator :=(const source : olevariant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : olevariant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : olevariant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : olevariant) dest : byte;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : olevariant) dest : shortint;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : olevariant) dest : word;{$ifdef SYSTEMINLINE}inline;{$endif}
+operator explicit(const source : olevariant) dest : smallint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : olevariant) dest : dword;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : olevariant) dest : longint;{$ifdef SYSTEMINLINE}inline;{$endif}
 operator :=(const source : olevariant) dest : qword;{$ifdef SYSTEMINLINE}inline;{$endif}

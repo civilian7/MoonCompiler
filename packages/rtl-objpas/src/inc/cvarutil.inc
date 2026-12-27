@@ -95,194 +95,6 @@ end;
     OS-independent functions not present in Windows
   ---------------------------------------------------------------------}
 
-{--- SmallInt ---}
-
-Function WStrToSmallInt(p: Pointer) : SmallInt;
-var
-  Error : Word;
-begin
-  Val(WideString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varOleStr, varSmallInt);
-end;
-
-Function LStrToSmallInt(p: Pointer) : SmallInt;
-var
-  Error : Word;
-begin
-  Val(AnsiString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varString, varSmallInt);
-end;
-
-function UStrToSmallInt(p: Pointer): SmallInt;
-var
-  Error: Word;
-begin
-  Val(UnicodeString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varUString, varSmallInt);
-end;
-
-Function VariantToSmallInt(const VargSrc : TVarData) : SmallInt;
-begin
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  DumpVariant('VariantToSmallInt', VargSrc);
-  end; {$ENDIF}
-
-  with VargSrc do
-    case vType and not varTypeMask of
-      0: case vType of
-        varEmpty    : Result := 0;
-        varSmallInt : Result := vSmallInt;
-        varShortInt : Result := vShortInt;
-        varInteger  : Result := smallint(vInteger);
-{$ifndef FPUNONE}
-        varSingle   : Result := smallint(Round(vSingle));
-        varDouble   : Result := smallint(Round(vDouble));
-        varDate     : Result := smallint(Round(vDate));
-{$endif}
-        varCurrency : Result := smallint(Round(vCurrency));
-        varBoolean  : Result := smallint(SmallInt(vBoolean));
-        varVariant  : Result := VariantToSmallInt(PVarData(vPointer)^);
-        varByte     : Result := vByte;
-        varWord     : Result := smallint(vWord);
-        varLongWord : Result := smallint(vLongWord);
-        varInt64    : Result := smallint(vInt64);
-        varQword    : Result := smallint(vQWord);
-        varOleStr   : Result := WStrToSmallInt(vOleStr);
-        varString   : Result := LStrToSmallInt(vString);
-        varUString  : Result := UStrToSmallInt(vString);
-      else
-        VariantTypeMismatch(vType, varSmallInt);
-      end;
-      varByRef: if Assigned(vPointer) then case vType and varTypeMask of
-        varSmallInt : Result := PSmallInt(vPointer)^;
-        varShortInt : Result := PShortInt(vPointer)^;
-        varInteger  : Result := smallint(PInteger(vPointer)^);
-{$ifndef FPUNONE}
-        varSingle   : Result := smallint(Round(PSingle(vPointer)^));
-        varDouble   : Result := smallint(Round(PDouble(vPointer)^));
-        varDate     : Result := smallint(Round(PDate(vPointer)^));
-{$endif}
-        varCurrency : Result := smallint(Round(PCurrency(vPointer)^));
-        varBoolean  : Result := SmallInt(PWordBool(vPointer)^);
-        varVariant  : Result := VariantToSmallInt(PVarData(vPointer)^);
-        varByte     : Result := PByte(vPointer)^;
-        varWord     : Result := smallint(PWord(vPointer)^);
-        varLongWord : Result := smallint(PLongWord(vPointer)^);
-        varInt64    : Result := smallint(PInt64(vPointer)^);
-        varQword    : Result := smallint(PQWord(vPointer)^);
-        varOleStr   : Result := WStrToSmallInt(PPointer(vPointer)^);
-        varString   : Result := LStrToSmallInt(PPointer(vPointer)^);
-        varUString  : Result := UStrToSmallInt(PPointer(vPointer)^);
-      else { other vtype }
-        VariantTypeMismatch(vType, varSmallInt);
-      end else { pointer is nil }
-        VariantTypeMismatch(vType, varSmallInt);
-    else { array or something like that }
-      VariantTypeMismatch(vType, varSmallInt);
-    end;
-
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  WriteLn('VariantToSmallInt -> ', Result);
-  end; {$ENDIF}
-end;
-
-{--- ShortInt ---}
-
-Function WStrToShortInt(p: Pointer) : ShortInt;
-var
-  Error : Word;
-begin
-  Val(WideString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varOleStr, varShortInt);
-end;
-
-Function LStrToShortInt(p: Pointer) : ShortInt;
-var
-  Error : Word;
-begin
-  Val(AnsiString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varString, varShortInt);
-end;
-
-Function UStrToShortInt(p: Pointer) : ShortInt;
-var
-  Error : Word;
-begin
-  Val(UnicodeString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varUString, varShortInt);
-end;
-
-Function VariantToShortInt(const VargSrc : TVarData) : ShortInt;
-begin
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  DumpVariant('VariantToShortInt', VargSrc);
-  end; {$ENDIF}
-
-  with VargSrc do
-    case vType and not varTypeMask of
-      0: case vType of
-        varEmpty    : Result := 0;
-        varSmallInt : Result := shortint(vSmallInt);
-        varShortInt : Result := vShortInt;
-        varInteger  : Result := shortint(vInteger);
-{$ifndef FPUNONE}
-        varSingle   : Result := shortint(Round(vSingle));
-        varDouble   : Result := shortint(Round(vDouble));
-        varDate     : Result := shortint(Round(vDate));
-{$endif}
-        varCurrency : Result := shortint(Round(vCurrency));
-        varBoolean  : Result := shortint(vBoolean);
-        varVariant  : Result := VariantToShortInt(PVarData(vPointer)^);
-        varByte     : Result := shortint(vByte);
-        varWord     : Result := shortint(vWord);
-        varLongWord : Result := shortint(vLongWord);
-        varInt64    : Result := shortint(vInt64);
-        varQword    : Result := shortint(vQWord);
-        varOleStr   : Result := WStrToShortInt(vOleStr);
-        varString   : Result := LStrToShortInt(vString);
-        varUString  : Result := UStrToShortInt(vString);
-      else
-        VariantTypeMismatch(vType, varShortInt);
-      end;
-      varByRef: if Assigned(vPointer) then case vType and varTypeMask of
-        varSmallInt : Result := shortint(PSmallInt(vPointer)^);
-        varShortInt : Result := PShortInt(vPointer)^;
-        varInteger  : Result := shortint(PInteger(vPointer)^);
-{$ifndef FPUNONE}
-        varSingle   : Result := shortint(Round(PSingle(vPointer)^));
-        varDouble   : Result := shortint(Round(PDouble(vPointer)^));
-        varDate     : Result := shortint(Round(PDate(vPointer)^));
-{$endif}
-        varCurrency : Result := shortint(Round(PCurrency(vPointer)^));
-        varBoolean  : Result := SmallInt(PWordBool(vPointer)^);
-        varVariant  : Result := VariantToShortInt(PVarData(vPointer)^);
-        varByte     : Result := shortint(PByte(vPointer)^);
-        varWord     : Result := shortint(PWord(vPointer)^);
-        varLongWord : Result := shortint(PLongWord(vPointer)^);
-        varInt64    : Result := shortint(PInt64(vPointer)^);
-        varQword    : Result := shortint(PQWord(vPointer)^);
-        varOleStr   : Result := WStrToShortInt(PPointer(vPointer)^);
-        varString   : Result := LStrToShortInt(PPointer(vPointer)^);
-        varUString  : Result := UStrToShortInt(PPointer(vPointer)^);
-      else { other vtype }
-        VariantTypeMismatch(vType, varShortInt);
-      end else { pointer is nil }
-        VariantTypeMismatch(vType, varShortInt);
-    else { array or something like that }
-      VariantTypeMismatch(vType, varShortInt);
-    end;
-
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  WriteLn('VariantToShortInt -> ', Result);
-  end; {$ENDIF}
-end;
-
 {--- LongInt ---}
 
 Function CheckedLongInt(const Value: Int64): LongInt;
@@ -403,6 +215,53 @@ begin
   {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
   WriteLn('VariantToLongInt -> ', Result);
   end; {$ENDIF}
+end;
+
+{--- SmallInt, ShortInt, Byte, Word ---}
+
+{ whether a Boolean is behind the references }
+Function VariantIsBoolean(const VargSrc : TVarData) : Boolean;
+begin
+  case VargSrc.vType of
+    varBoolean, varBoolean or varByRef:
+      Result := True;
+    varVariant, varVariant or varByRef:
+      Result := VariantIsBoolean(PVarData(VargSrc.vPointer)^);
+  else
+    Result := False;
+  end;
+end;
+
+{ An integer type shorter than Integer: what does not fit is an error, never its
+  low bits. True is -1, all bits set: 255 as a Byte, 65535 as a Word. }
+Function VariantToNarrowInt(const VargSrc : TVarData; Lowest, Highest : LongInt) : LongInt;
+begin
+  Result := VariantToLongInt(VargSrc);
+  if (Result < Lowest) or (Result > Highest) then
+    if (Result = -1) and VariantIsBoolean(VargSrc) then
+      Result := Highest
+    else
+      VariantOverflow;
+end;
+
+Function VariantToSmallInt(const VargSrc : TVarData) : SmallInt;
+begin
+  Result := VariantToNarrowInt(VargSrc, Low(SmallInt), High(SmallInt));
+end;
+
+Function VariantToShortInt(const VargSrc : TVarData) : ShortInt;
+begin
+  Result := VariantToNarrowInt(VargSrc, Low(ShortInt), High(ShortInt));
+end;
+
+Function VariantToByte(const VargSrc : TVarData) : Byte;
+begin
+  Result := VariantToNarrowInt(VargSrc, Low(Byte), High(Byte));
+end;
+
+Function VariantToWord(const VargSrc : TVarData) : Word;
+begin
+  Result := VariantToNarrowInt(VargSrc, Low(Word), High(Word));
 end;
 
 {--- Cardinal ---}
@@ -1134,100 +993,6 @@ begin
 
   {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
   WriteLn('VariantToBoolean -> ', Result);
-  end; {$ENDIF}
-end;
-
-{--- Byte ---}
-
-Function WStrToByte(p: Pointer) : Byte;
-var
-  Error : Word;
-begin
-  Val(WideString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varOleStr, varByte);
-end;
-
-Function LStrToByte(p: Pointer) : Byte;
-var
-  Error : Word;
-begin
-  Val(AnsiString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varString, varByte);
-end;
-
-Function UStrToByte(p: Pointer) : Byte;
-var
-  Error : Word;
-begin
-  Val(UnicodeString(p), Result, Error);
-  if Error <> 0 then
-    VariantTypeMismatch(varUString, varByte);
-end;
-
-Function VariantToByte(const VargSrc : TVarData) : Byte;
-begin
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  DumpVariant('VariantToByte', VargSrc);
-  end; {$ENDIF}
-
-  with VargSrc do
-    case vType and not varTypeMask of
-      0: case vType of
-        varEmpty    : Result := 0;
-        varSmallInt : Result := byte(vSmallInt);
-        varShortInt : Result := byte(vShortInt);
-        varInteger  : Result := byte(vInteger);
-{$ifndef FPUNONE}
-        varSingle   : Result := byte(Round(vSingle));
-        varDouble   : Result := byte(Round(vDouble));
-        varCurrency : Result := byte(Round(vCurrency));
-        varDate     : Result := byte(Round(vDate));
-{$endif}
-        varBoolean  : Result := byte(SmallInt(vBoolean));
-        varVariant  : Result := VariantToByte(PVarData(vPointer)^);
-        varByte     : Result := vByte;
-        varWord     : Result := byte(vWord);
-        varLongWord : Result := byte(vLongWord);
-        varInt64    : Result := byte(vInt64);
-        varQword    : Result := byte(vQWord);
-        varOleStr   : Result := WStrToByte(vOleStr);
-        varString   : Result := LStrToByte(vString);
-        varUString  : Result := UStrToByte(vString);
-      else
-        VariantTypeMismatch(vType, varByte);
-      end;
-      varByRef: if Assigned(vPointer) then case vType and varTypeMask of
-        varSmallInt : Result := byte(PSmallInt(vPointer)^);
-        varShortInt : Result := byte(PShortInt(vPointer)^);
-        varInteger  : Result := byte(PInteger(vPointer)^);
-{$ifndef FPUNONE}
-        varSingle   : Result := byte(Round(PSingle(vPointer)^));
-        varDouble   : Result := byte(Round(PDouble(vPointer)^));
-        varCurrency : Result := byte(Round(PCurrency(vPointer)^));
-        varDate     : Result := byte(Round(PDate(vPointer)^));
-{$endif}
-        varBoolean  : Result := byte(SmallInt(PWordBool(vPointer)^));
-        varVariant  : Result := byte(VariantToByte(PVarData(vPointer)^));
-        varByte     : Result := PByte(vPointer)^;
-        varWord     : Result := byte(PWord(vPointer)^);
-        varLongWord : Result := byte(PLongWord(vPointer)^);
-        varInt64    : Result := byte(PInt64(vPointer)^);
-        varQword    : Result := byte(PQWord(vPointer)^);
-        varOleStr   : Result := WStrToByte(PPointer(vPointer)^);
-        varString   : Result := LStrToByte(PPointer(vPointer)^);
-        varUString  : Result := UStrToByte(PPointer(vPointer)^);
-      else { other vtype }
-        VariantTypeMismatch(vType, varByte);
-      end else { pointer is nil }
-        VariantTypeMismatch(vType, varByte);
-    else { array or something like that }
-      VariantTypeMismatch(vType, varByte);
-    end;
-
-  {$IFDEF DEBUG_VARUTILS} if __DEBUG_VARUTILS then begin
-  WriteLn('VariantToByte -> ', Result);
   end; {$ENDIF}
 end;
 

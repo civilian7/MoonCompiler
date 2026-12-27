@@ -2891,39 +2891,43 @@ begin
       if (vType = varNull) and NullStrictConvert then
         VarCastError(varNull, aVarType);
 
-      case aVarType of
-        varEmpty, varNull: begin
-          DoVarClearIfComplex(aDest);
-          aDest.vType := aVarType;
-        end;
-        varSmallInt: SysVarFromInt(Variant(aDest), VariantToSmallInt(aSource), -2);
-        varInteger:  SysVarFromInt(Variant(aDest), VariantToLongInt(aSource), -4);
+      try
+        case aVarType of
+          varEmpty, varNull: begin
+            DoVarClearIfComplex(aDest);
+            aDest.vType := aVarType;
+          end;
+          varSmallInt: SysVarFromInt(Variant(aDest), VariantToSmallInt(aSource), -2);
+          varInteger:  SysVarFromInt(Variant(aDest), VariantToLongInt(aSource), -4);
 {$ifndef FPUNONE}
-        varSingle:   SysVarFromSingle(Variant(aDest), VariantToSingle(aSource));
-        varDouble:   SysVarFromDouble(Variant(aDest), VariantToDouble(aSource));
-        varCurrency: SysVarFromCurr(Variant(aDest), VariantToCurrency(aSource));
-        varDate:     SysVarFromTDateTime(Variant(aDest), VariantToDate(aSource));
+          varSingle:   SysVarFromSingle(Variant(aDest), VariantToSingle(aSource));
+          varDouble:   SysVarFromDouble(Variant(aDest), VariantToDouble(aSource));
+          varCurrency: SysVarFromCurr(Variant(aDest), VariantToCurrency(aSource));
+          varDate:     SysVarFromTDateTime(Variant(aDest), VariantToDate(aSource));
 {$endif}
-        varOleStr:   DoVarCastWStr(aDest, aSource);
-        varUString:  begin
-          DoVarClearIfComplex(aDest);
-          aDest.vType := aVarType;
-          UnicodeString(aDest.vustring) := VariantToUnicodeString(aSource);
-        end;
-        varBoolean:  SysVarFromBool(Variant(aDest), VariantToBoolean(aSource));
-        varShortInt: SysVarFromInt(Variant(aDest), VariantToShortInt(aSource), -1);
-        varByte:     SysVarFromInt(Variant(aDest), VariantToByte(aSource), 1);
-        varWord:     SysVarFromInt(Variant(aDest), VariantToLongInt(aSource), 2);
-        varLongWord: SysVarFromInt(Variant(aDest), Integer(VariantToCardinal(aSource)), 4);
-        varInt64:    SysVarFromInt64(Variant(aDest), VariantToInt64(aSource));
-        varQWord:    SysVarFromWord64(Variant(aDest), VariantToQWord(aSource));
+          varOleStr:   DoVarCastWStr(aDest, aSource);
+          varUString:  begin
+            DoVarClearIfComplex(aDest);
+            aDest.vType := aVarType;
+            UnicodeString(aDest.vustring) := VariantToUnicodeString(aSource);
+          end;
+          varBoolean:  SysVarFromBool(Variant(aDest), VariantToBoolean(aSource));
+          varShortInt: SysVarFromInt(Variant(aDest), VariantToShortInt(aSource), -1);
+          varByte:     SysVarFromInt(Variant(aDest), VariantToByte(aSource), 1);
+          varWord:     SysVarFromInt(Variant(aDest), VariantToWord(aSource), 2);
+          varLongWord: SysVarFromInt(Variant(aDest), Integer(VariantToCardinal(aSource)), 4);
+          varInt64:    SysVarFromInt64(Variant(aDest), VariantToInt64(aSource));
+          varQWord:    SysVarFromWord64(Variant(aDest), VariantToQWord(aSource));
 
-        varDispatch: DoVarCastDispatch(aDest, aSource);
-        varUnknown:  DoVarCastInterface(aDest, aSource);
-        varString:   DoVarCastLStr(aDest, aSource);
-        varAny:      VarCastError(vType, varAny);
-        else
-          DoVarCastComplex(aDest, aSource, aVarType);
+          varDispatch: DoVarCastDispatch(aDest, aSource);
+          varUnknown:  DoVarCastInterface(aDest, aSource);
+          varString:   DoVarCastLStr(aDest, aSource);
+          varAny:      VarCastError(vType, varAny);
+          else
+            DoVarCastComplex(aDest, aSource, aVarType);
+        end;
+      except
+        HandleConversionException(vType, aVarType);
       end;
     end;
 

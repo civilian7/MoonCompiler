@@ -67,6 +67,7 @@ function VariantToDate(const VargSrc : TVarData) : TDateTime;
 function VariantToCurrency(const VargSrc : TVarData) : Currency;
 function VariantToBoolean(const VargSrc : TVarData) : Boolean;
 function VariantToByte(const VargSrc : TVarData) : Byte;
+function VariantToWord(const VargSrc : TVarData) : Word;
 function VariantToInt64(const VargSrc : TVarData ) : Int64;
 function VariantToQWord(const VargSrc : TVarData ) : Qword;
 function VariantToWideString(const VargSrc : TVarData) : WideString;

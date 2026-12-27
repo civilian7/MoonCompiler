@@ -357,6 +357,9 @@ run_case inline_empty_set INLINE_EMPTY_SET_OK plain
 run_case inline_empty_set_checked INLINE_EMPTY_SET_OK plain
 run_case widechar_range_delphi WIDECHAR_RANGE_OK plain
 run_case widechar_range_unleashed WIDECHAR_RANGE_OK plain
+run_case variant_narrow VARIANT_NARROW_OK plain
+run_case variant_narrow_checked VARIANT_NARROW_OK plain
+run_case variant_narrow_system VARIANT_NARROW_SYSTEM_OK plain
 run_warned suspicious_typecast 4143
 run_case charset_elements_unleashed CHARSET_ELEMENTS_OK plain
 run_case charset_elements_delphi CHARSET_ELEMENTS_OK plain
@@ -478,6 +481,10 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/widechar_range_delphi.pas" \
     "$ROOT/tests/smoke/widechar_range_unleashed.pas" \
     "$ROOT/tests/smoke/suspicious_typecast.pas" \
+    "$ROOT/tests/smoke/variant_narrow.inc" \
+    "$ROOT/tests/smoke/variant_narrow.pas" \
+    "$ROOT/tests/smoke/variant_narrow_checked.pas" \
+    "$ROOT/tests/smoke/variant_narrow_system.pas" \
     "$ROOT/tests/smoke/charset_elements_unleashed.pas" \
     "$ROOT/tests/smoke/charset_elements_delphi.pas" \
     "$ROOT/tests/smoke/charset_elements.inc" \
@@ -515,4 +522,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=53 warned=1 negative=16 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=56 warned=1 negative=16 modes=3"
