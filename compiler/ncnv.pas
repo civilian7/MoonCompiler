@@ -2656,7 +2656,9 @@ implementation
               is_emptyset(left)
             then
           begin
-            result:=cnilnode.create;
+            { keeps its type: as the actual of an inlined routine it is what
+              High, Length and an index are applied to }
+            result:=ctypeconvnode.create_internal(cnilnode.create,totypedef);
             exit;
           end;
 

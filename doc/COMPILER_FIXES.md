@@ -2618,6 +2618,18 @@ there is known to the other contained units, which use it by name.
 Permanent regression test:
 [qualification/compiler-named-units](../qualification/compiler-named-units/README.md)
 
+## nil and [] for a dynamic array of an inlined routine
+
+An inlined routine that indexes its dynamic array parameter stopped the compiler
+when it was given `nil` (internal error 2002032219) or `[]` (2019050512 for
+`High`): the constant takes the place of the parameter, and the code generator
+knew no constant there, or `[]` had lost its array type. An element of it is now
+read as of a `nil` variable: a range error with range checks, else an access
+violation.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/inline_empty_actuals.pas](../qualification/suite/tests/smoke/inline_empty_actuals.pas)
+
 ## A package with nothing to relocate
 
 A package or library whose code holds no absolute address was linked with the

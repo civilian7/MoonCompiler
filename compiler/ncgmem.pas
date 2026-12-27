@@ -956,6 +956,10 @@ implementation
                      hlcg.a_load_ref_reg(current_asmdata.CurrAsmList,left.resultdef,left.resultdef,
                       left.location.reference,location.reference.base);
                   end;
+                { nil, as the actual of an inlined routine: like an element of
+                  a nil variable }
+                LOC_CONSTANT:
+                  hlcg.reference_reset_base(location.reference,left.resultdef,NR_NO,left.location.value,ctempposinvalid,location.reference.alignment,[]);
                 else
                   internalerror(2002032219);
               end;
