@@ -3588,6 +3588,55 @@ implementation
         end;
 
 
+      { Include or Exclude with a WideChar element that is not a constant: the
+        element counts by its value, and there is nothing to do for one that
+        the set cannot have }
+      function include_exclude_wide: tnode;
+        var
+          setpara, elepara: tcallparanode;
+          newstatement: tstatementnode;
+          settemp, eletemp: ttempcreatenode;
+          setnode, offset: tnode;
+          low, high: aint;
+        begin
+          low:=tsetdef(left.resultdef).setlow;
+          high:=tsetdef(left.resultdef).setmax;
+          setpara:=tcallparanode(left);
+          elepara:=tcallparanode(setpara.right);
+          setnode:=setpara.left;
+          result:=internalstatements(newstatement);
+          settemp:=nil;
+          { the set is still evaluated when the element is left out }
+          if might_have_sideeffects(setnode,[]) then
+            begin
+              settemp:=ctempcreatenode.create(cpointerdef.getreusable(setnode.resultdef),voidpointertype.size,tt_persistent,true);
+              addstatement(newstatement,settemp);
+              addstatement(newstatement,cassignmentnode.create_internal(
+                ctemprefnode.create(settemp),caddrnode.create_internal(setnode)));
+              setnode:=cderefnode.create(ctemprefnode.create(settemp));
+            end;
+          setpara.left:=nil;
+          eletemp:=ctempcreatenode.create(u32inttype,u32inttype.size,tt_persistent,true);
+          addstatement(newstatement,eletemp);
+          addstatement(newstatement,cassignmentnode.create_internal(
+            ctemprefnode.create(eletemp),ctypeconvnode.create_internal(elepara.left,u32inttype)));
+          elepara.left:=nil;
+          offset:=ctemprefnode.create(eletemp);
+          if low<>0 then
+            offset:=ctypeconvnode.create_internal(
+              caddnode.create_internal(subn,offset,cordconstnode.create(low,u32inttype,false)),u32inttype);
+          addstatement(newstatement,cifnode.create_internal(
+            caddnode.create_internal(lten,offset,cordconstnode.create(high-low,u32inttype,false)),
+            cinlinenode.createintern(inlinenumber,false,
+              ccallparanode.create(setnode,
+              ccallparanode.create(ctypeconvnode.create_internal(ctemprefnode.create(eletemp),cansichartype),nil))),
+            nil));
+          addstatement(newstatement,ctempdeletenode.create(eletemp));
+          if assigned(settemp) then
+            addstatement(newstatement,ctempdeletenode.create(settemp));
+        end;
+
+
       procedure handle_pack_unpack;
         var
           source, target, index: tcallparanode;
@@ -4259,8 +4308,13 @@ implementation
                       { insert a type conversion       }
                       { to the type of the set elements  }
                       set_varstate(tcallparanode(tcallparanode(left).right).left,vs_read,[vsf_must_be_valid]);
-                      inserttypeconv(tcallparanode(tcallparanode(left).right).left,
-                        tsetdef(left.resultdef).elementdef);
+                      if assigned(tsetdef(left.resultdef).elementdef) and
+                         is_char(tsetdef(left.resultdef).elementdef) and
+                         take_wide_set_element(tcallparanode(tcallparanode(left).right).left) then
+                        result:=include_exclude_wide
+                      else
+                        inserttypeconv(tcallparanode(tcallparanode(left).right).left,
+                          tsetdef(left.resultdef).elementdef);
                     end
                   else if left.resultdef.typ<>undefineddef then
                     CGMessage(type_e_mismatch);

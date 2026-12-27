@@ -2542,7 +2542,7 @@ Permanent regression test, part of `run_service_regressions_gate`:
 - [qualification/suite/tests/smoke/safecall_managed_result.pas](../qualification/suite/tests/smoke/safecall_managed_result.pas)
   (against a hand-made COM object and against a class of ours)
 
-## Unicode character constants in sets
+## Unicode characters in sets
 
 A Pascal set has at most 256 elements, so a character constant in one stands
 for its ordinal value. Delphi mode took a `WideChar` constant up to `#255` as
@@ -2560,14 +2560,33 @@ and `['a'..'가']` was empty.
 Both modes now take a constant up to `#255` by its value and reject one above
 it. `in` and `CharInSet` compare the Unicode value: `#$E9` in a set is U+00E9
 and nothing else. Array constructors are not affected, and the FPC modes keep
-their conversion. So does an element that is not a constant (`[C]`), in all
-modes.
+their conversion.
+
+An element that is not a constant (`[C]`, `[C..D]`, `Include(S, C)`,
+`Exclude(S, C)`) was converted through the active code page as well: with `C`
+= `é` the set got `e`, with `가` it got `?`, so `C in [C, 'a']` was false for
+`é` and `'?' in [C]` true for `가`. `Include(S, 'é')` had the same fault. Both
+modes now take the ordinal value here too, without a call. Above `#255`:
+
+- a constant is an error;
+- with range checks on, a variable raises `ERangeError`, as an integer element
+  above 255 does;
+- with range checks off, the element is left out, and a range ends at `#255`.
+  An integer keeps its low byte there (`[I]` with `I` = 300 is `[44]`), which
+  is what truncating a number means. Of a character the low byte is another
+  character (`#$012C` would be `,`), the fault this repairs.
+
+So without range checks `C in [X, Y]` is false for a `C` above `#255` even when
+`X` is the same character: write `(C = X) or (C = Y)` for such characters.
+An `AnsiChar` element compiles to the same code as before.
 
 Permanent regression tests, part of `run_service_regressions_gate`:
 
 - [qualification/suite/tests/smoke/charset_constants.inc](../qualification/suite/tests/smoke/charset_constants.inc)
   (in both modes, over all UTF-16 code units)
 - [qualification/suite/tests/smoke/charset_constants_rejected.pas](../qualification/suite/tests/smoke/charset_constants_rejected.pas)
+- [qualification/suite/tests/smoke/charset_elements.inc](../qualification/suite/tests/smoke/charset_elements.inc)
+  (elements that are not constants, in both modes, with and without range checks)
 
 ## Include and Exclude in a small set of characters
 

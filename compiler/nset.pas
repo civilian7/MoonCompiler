@@ -73,10 +73,14 @@ interface
           statement  : tnode;
        end;
 
+       { An element or, with right, a range of elements to add to a set. A bound
+         that is a WideChar counts by its value, and what is above #255 is left
+         out (see take_wide_set_element); has_wide_bound tells of one. }
        tsetelementnode = class(tbinarynode)
           constructor create(l,r : tnode);virtual;
           function pass_typecheck:tnode;override;
           function pass_1 : tnode;override;
+          function has_wide_bound : boolean;
        end;
        tsetelementnodeclass = class of tsetelementnode;
 
@@ -188,7 +192,18 @@ implementation
          if codegenerror then
           exit;
 
-         resultdef:=left.resultdef;
+         if has_wide_bound then
+           resultdef:=cansichartype
+         else
+           resultdef:=left.resultdef;
+      end;
+
+
+    function tsetelementnode.has_wide_bound : boolean;
+      begin
+        result:=
+          is_widechar(left.resultdef) or
+          (assigned(right) and is_widechar(right.resultdef));
       end;
 
 
@@ -403,6 +418,8 @@ implementation
            (tsetconstnode(taddnode(right).left).elements=0) and
            (taddnode(right).right.nodetype=setelementn) and
            (tsetelementnode(taddnode(right).right).right=nil) and
+           { a WideChar above #255 is not in the set }
+           not tsetelementnode(taddnode(right).right).has_wide_bound and
            ((tsetelementnode(taddnode(right).right).left.isequal(left)) or
             (
               (tsetelementnode(taddnode(right).right).left.nodetype=typeconvn) and

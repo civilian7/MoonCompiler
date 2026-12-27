@@ -2,7 +2,7 @@ program charset_constants_rejected;
 {$mode unleashed}{$codepage utf8}
 { A character above #255 is no element of a set, which has at most 256.  Each
   form below is an error of its own; none may put "?" or the low byte into the
-  set instead.  The test expects exactly seven errors. }
+  set instead.  The test expects exactly nine errors. }
 uses
   SysUtils;
 
@@ -27,4 +27,6 @@ begin
     WriteLn('charinset');
   if C in ['a'..'가'] then
     WriteLn('in');
+  Include(Chars, '가');
+  Exclude(Chars, Later);
 end.

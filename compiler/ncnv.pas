@@ -347,6 +347,11 @@ interface
     procedure arrayconstructor_to_set(var p : tnode);inline;
     function arrayconstructor_to_set(p:tnode;freep:boolean):tnode;
     function arrayconstructor_can_be_set(p:tnode):boolean;
+    { Takes a WideChar that is to be an element of an 8-bit character set by
+      its ordinal value, whatever the code page. Afterwards n is an AnsiChar,
+      or true is returned: n is still the WideChar, and whoever adds it to
+      the set leaves it out when it is above #255. }
+    function take_wide_set_element(var n:tnode):boolean;
     procedure insert_varargstypeconv(var p : tnode; iscvarargs: boolean);
 
     function maybe_global_proc_to_nested(var fromnode: tnode; todef: tdef): boolean;
@@ -675,6 +680,40 @@ implementation
       end;
 
 
+    function take_wide_set_element(var n:tnode):boolean;
+      begin
+        result:=false;
+        if (current_settings.modeswitches*[m_delphi,m_unleashed]=[]) or
+           not(m_default_unicodestring in current_settings.modeswitches) or
+           not is_widechar(n.resultdef) then
+          exit;
+        if n.nodetype=ordconstn then
+          begin
+            { A character above #255 is no element of any such set. Converting
+              it, here or when it is adapted to the elements before it, would
+              put another character into the set ("?" or #0). }
+            if tordconstnode(n).value.uvalue>255 then
+              begin
+                MessagePos(n.fileinfo,parser_e_illegal_set_expr);
+                tordconstnode(n).value:=255;
+              end;
+            tordconstnode(n).changecharactertype(cansichartype);
+          end
+        else if block_type<>bt_const then
+          begin
+            if cs_check_range in current_settings.localswitches then
+              begin
+                { a range check error above #255, as for an integer element }
+                inserttypeconv_internal(n,u16inttype);
+                inserttypeconv(n,u8inttype);
+                inserttypeconv_internal(n,cansichartype);
+              end
+            else
+              result:=true;
+          end;
+      end;
+
+
     procedure arrayconstructor_to_set(var p : tnode);
       begin
         p:=arrayconstructor_to_set(p,true);
@@ -688,6 +727,8 @@ implementation
         constset    : Pconstset;
         constsetlo,
         constsethi  : TConstExprInt;
+        widelo,
+        widehi      : boolean;
 
         procedure update_constsethi(def:tdef; maybetruncenumrange: boolean);
           begin
@@ -744,6 +785,21 @@ implementation
               end;
           end;
 
+        { n is an AnsiChar, or a WideChar that is taken by its value when the
+          set is built and must not be converted }
+        procedure take_char_bound(var n:tnode;wide:boolean);
+          begin
+            update_constsethi(cansichartype,false);
+            if not is_char(hdef) then
+              begin
+                if wide then
+                  inserttypeconv(n,cansichartype);
+                inserttypeconv(n,hdef);
+              end
+            else if not wide then
+              inserttypeconv(n,hdef);
+          end;
+
         procedure do_set(pos : longint);
           begin
             if (pos and not $ff)<>0 then
@@ -760,28 +816,6 @@ implementation
                (current_settings.modeswitches*[m_delphi,m_unleashed]=[]) then
               Message(parser_e_illegal_set_expr);
             include(constset^,pos);
-          end;
-
-        { A Unicode character constant in an 8-bit Pascal set stands for its
-          ordinal value, whatever the code page: up to #255 it becomes the
-          AnsiChar of that value, before the set type is inferred. A later one
-          is no element of any such set. Converting it, here or when it is
-          adapted to the elements before it, would put another character into
-          the set ("?" or #0). }
-        function take_byte_char(n: tnode): boolean;
-          begin
-            result:=
-              (current_settings.modeswitches*[m_delphi,m_unleashed]<>[]) and
-              (m_default_unicodestring in current_settings.modeswitches) and
-              (n.nodetype=ordconstn);
-            if not result then
-              exit;
-            if tordconstnode(n).value.uvalue>255 then
-              begin
-                MessagePos(n.fileinfo,parser_e_illegal_set_expr);
-                tordconstnode(n).value:=255;
-              end;
-            tordconstnode(n).changecharactertype(cansichartype);
           end;
 
       var
@@ -813,6 +847,8 @@ implementation
            while assigned(hp) do
             begin
               p4:=nil; { will contain the tree to create the set }
+              widelo:=false;
+              widehi:=false;
               { split a range into p2 and p3 }
               if hp.left.nodetype=arrayconstructorrangen then
                begin
@@ -845,7 +881,9 @@ implementation
                     { widechars are not yet supported }
                     if is_widechar(p2.resultdef) then
                       begin
-                        if not take_byte_char(p2) and
+                        widelo:=take_wide_set_element(p2);
+                        if not widelo and
+                           (p2.nodetype<>ordconstn) and
                            (block_type<>bt_const) then
                           inserttypeconv(p2,cansichartype);
                         if (p2.nodetype<>ordconstn) and not (m_default_unicodestring in current_settings.modeswitches) then
@@ -857,9 +895,11 @@ implementation
                      begin
                        if is_widechar(p3.resultdef) then
                          begin
-                            if not take_byte_char(p3) and
-                               (block_type<>bt_const) then
-                              inserttypeconv(p3,cansichartype);
+                           widehi:=take_wide_set_element(p3);
+                           if not widehi and
+                              (p3.nodetype<>ordconstn) and
+                              (block_type<>bt_const) then
+                             inserttypeconv(p3,cansichartype);
                            if (p3.nodetype<>ordconstn) and not (m_default_unicodestring in current_settings.modeswitches) then
                              begin
                                current_filepos:=p3.fileinfo;
@@ -876,7 +916,15 @@ implementation
                           inserttypeconv(p3,u8bitdef);
                         end;
                        }
-                       if assigned(hdef) and not(equal_defs(hdef,p3.resultdef)) and
+                       if (widelo or widehi) and
+                          (widelo or is_char(p2.resultdef)) and
+                          (widehi or is_char(p3.resultdef)) then
+                         begin
+                           take_char_bound(p2,widelo);
+                           take_char_bound(p3,widehi);
+                           p4:=csetelementnode.create(p2,p3);
+                         end
+                       else if assigned(hdef) and not(equal_defs(hdef,p3.resultdef)) and
                           not(is_integer(hdef) and is_integer(p3.resultdef)) then
                          begin
                             CGMessagePos(p3.fileinfo,type_e_typeconflict_in_set);
@@ -941,6 +989,11 @@ implementation
                           do_set(tordconstnode(p2).value.svalue);
                           p2.free;
                           p2 := nil;
+                        end
+                       else if widelo then
+                        begin
+                          take_char_bound(p2,true);
+                          p4:=csetelementnode.create(p2,nil);
                         end
                        else
                         begin

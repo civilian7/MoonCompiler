@@ -5266,6 +5266,98 @@ const
         newstatement : tstatementnode;
         temp    : ttempcreatenode;
         no_temp: Boolean;
+
+      { left + [element] or left + [lo..hi] with a WideChar bound }
+      procedure add_wide_element;
+        var
+          dest: tnode;
+          elem: tsetelementnode;
+          lotemp,
+          hitemp: ttempcreatenode;
+
+        function new_bound(var n: tnode): ttempcreatenode;
+          begin
+            result:=ctempcreatenode.create(u32inttype,u32inttype.size,tt_persistent,true);
+            addstatement(newstatement,result);
+            addstatement(newstatement,cassignmentnode.create_internal(
+              ctemprefnode.create(result),
+              ctypeconvnode.create_internal(n,u32inttype)));
+            n:=nil;
+          end;
+
+        function set_offset(t: ttempcreatenode): tnode;
+          begin
+            result:=caddnode.create_internal(subn,
+              ctypeconvnode.create_internal(ctemprefnode.create(t),sinttype),
+              cordconstnode.create(tsetdef(resultdef).setbase,sinttype,false));
+          end;
+
+        begin
+          elem:=tsetelementnode(right);
+          temp:=nil;
+          hitemp:=nil;
+          { The elements before this one are evaluated before it, and the
+            assignee may be read by any of them. }
+          if no_temp and
+             not(left.isequal(aktassignmentnode.left)) and
+             not((left.nodetype=setconstn) and equal_defs(left.resultdef,resultdef)) then
+            no_temp:=false;
+
+          result:=internalstatements(newstatement);
+          if no_temp then
+            dest:=aktassignmentnode.left
+          else
+            begin
+              temp:=ctempcreatenode.create(resultdef,resultdef.size,tt_persistent,true);
+              addstatement(newstatement,temp);
+              addstatement(newstatement,cassignmentnode.create_internal(ctemprefnode.create(temp),left));
+              left:=nil;
+              dest:=ctemprefnode.create(temp);
+            end;
+          lotemp:=new_bound(elem.left);
+          if assigned(elem.right) then
+            hitemp:=new_bound(elem.right);
+          if no_temp and not(left.isequal(dest)) then
+            begin
+              addstatement(newstatement,cassignmentnode.create_internal(dest.getcopy,left));
+              left:=nil;
+            end;
+
+          if not assigned(hitemp) then
+            addstatement(newstatement,cifnode.create_internal(
+              caddnode.create_internal(lten,ctemprefnode.create(lotemp),cordconstnode.create(255,u32inttype,false)),
+              cinlinenode.createintern(in_include_x_y,false,
+                ccallparanode.create(dest.getcopy,
+                ccallparanode.create(ctypeconvnode.create_internal(ctemprefnode.create(lotemp),tsetdef(resultdef).elementdef),nil))),
+              nil))
+          else
+            begin
+              addstatement(newstatement,cifnode.create_internal(
+                caddnode.create_internal(gtn,ctemprefnode.create(hitemp),cordconstnode.create(255,u32inttype,false)),
+                cassignmentnode.create_internal(ctemprefnode.create(hitemp),cordconstnode.create(255,u32inttype,false)),
+                nil));
+              { nothing for an empty range, which one from above #255 now is }
+              addstatement(newstatement,ccallnode.createintern('fpc_varset_set_range',
+                ccallparanode.create(cordconstnode.create(resultdef.size,sinttype,false),
+                ccallparanode.create(set_offset(hitemp),
+                ccallparanode.create(set_offset(lotemp),
+                ccallparanode.create(dest.getcopy,
+                ccallparanode.create(dest.getcopy,nil)))))));
+              addstatement(newstatement,ctempdeletenode.create(hitemp));
+            end;
+          addstatement(newstatement,ctempdeletenode.create(lotemp));
+
+          if no_temp then
+            include(aktassignmentnode.assignmentnodeflags,anf_assign_done_in_right)
+          else
+            begin
+              dest.free;
+              { the value of the block, see below }
+              addstatement(newstatement,ctempdeletenode.create_normal_temp(temp));
+              addstatement(newstatement,ctemprefnode.create(temp));
+            end;
+        end;
+
       begin
         result:=nil;
 
@@ -5308,8 +5400,11 @@ const
                 (aktassignmentnode.left.resultdef=self.resultdef) and
                 valid_for_var(aktassignmentnode.left,false);
 
-              { optimize first loading of a set }
               if (right.nodetype=setelementn) and
+                  tsetelementnode(right).has_wide_bound then
+                add_wide_element
+              { optimize first loading of a set }
+              else if (right.nodetype=setelementn) and
                   not(assigned(tsetelementnode(right).right)) and
                   is_emptyset(left) then
                 begin
