@@ -323,6 +323,9 @@ Invoke-Case funcref_value_units FUNCREF_VALUE_UNITS_OK
 # a safecall routine written in assembler is wrapped like any safecall routine
 Invoke-Case safecall_assembler SAFECALL_ASSEMBLER_OK
 Invoke-Case safecall_managed_result SAFECALL_MANAGED_RESULT_OK
+Invoke-Case charset_constants_unleashed CHARSET_CONSTANTS_OK
+Invoke-Case charset_constants_delphi CHARSET_CONSTANTS_OK
+Invoke-Rejected charset_constants_rejected 'There were 7 errors'
 Invoke-Rejected safecall_nostackframe_rejected 'Procedure directive "NOSTACKFRAME" cannot be used with "SAFECALL"'
 # an anonymous function held by a reference type written inside a generic
 Invoke-Case generic_inline_funcref GENERIC_INLINE_FUNCREF_OK
@@ -422,6 +425,10 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\funcref_value_units_user_unit.pas'),
   (Join-Path $Root 'tests\smoke\safecall_assembler.pas'),
   (Join-Path $Root 'tests\smoke\safecall_managed_result.pas'),
+  (Join-Path $Root 'tests\smoke\charset_constants_unleashed.pas'),
+  (Join-Path $Root 'tests\smoke\charset_constants_delphi.pas'),
+  (Join-Path $Root 'tests\smoke\charset_constants.inc'),
+  (Join-Path $Root 'tests\smoke\charset_constants_rejected.pas'),
   (Join-Path $Root 'tests\smoke\safecall_nostackframe_rejected.pas'),
   (Join-Path $Root 'tests\smoke\generic_inline_funcref.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers.pas'),
@@ -457,6 +464,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=40 negative=15 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=42 negative=16 modes=3'
 
 exit 0

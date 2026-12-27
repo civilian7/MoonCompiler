@@ -762,6 +762,28 @@ implementation
             include(constset^,pos);
           end;
 
+        { A Unicode character constant in an 8-bit Pascal set stands for its
+          ordinal value, whatever the code page: up to #255 it becomes the
+          AnsiChar of that value, before the set type is inferred. A later one
+          is no element of any such set. Converting it, here or when it is
+          adapted to the elements before it, would put another character into
+          the set ("?" or #0). }
+        function take_byte_char(n: tnode): boolean;
+          begin
+            result:=
+              (current_settings.modeswitches*[m_delphi,m_unleashed]<>[]) and
+              (m_default_unicodestring in current_settings.modeswitches) and
+              (n.nodetype=ordconstn);
+            if not result then
+              exit;
+            if tordconstnode(n).value.uvalue>255 then
+              begin
+                MessagePos(n.fileinfo,parser_e_illegal_set_expr);
+                tordconstnode(n).value:=255;
+              end;
+            tordconstnode(n).changecharactertype(cansichartype);
+          end;
+
       var
         l : Longint;
         lr,hr : TConstExprInt;
@@ -823,16 +845,8 @@ implementation
                     { widechars are not yet supported }
                     if is_widechar(p2.resultdef) then
                       begin
-                        { A Delphi Unicode character literal still has to be
-                          contextually usable in an 8-bit Pascal set. Sets are
-                          limited to 256 ordinal values, so normalize a fitting
-                          constant before inferring the constructor's set type. }
-                        if (m_delphi in current_settings.modeswitches) and
-                           (m_default_unicodestring in current_settings.modeswitches) and
-                           (p2.nodetype=ordconstn) and
-                           (tordconstnode(p2).value.uvalue<=255) then
-                          tordconstnode(p2).changecharactertype(cansichartype)
-                        else if block_type<>bt_const then
+                        if not take_byte_char(p2) and
+                           (block_type<>bt_const) then
                           inserttypeconv(p2,cansichartype);
                         if (p2.nodetype<>ordconstn) and not (m_default_unicodestring in current_settings.modeswitches) then
                           incompatibletypes(cwidechartype,cansichartype);
@@ -843,12 +857,8 @@ implementation
                      begin
                        if is_widechar(p3.resultdef) then
                          begin
-                            if (m_delphi in current_settings.modeswitches) and
-                               (m_default_unicodestring in current_settings.modeswitches) and
-                               (p3.nodetype=ordconstn) and
-                               (tordconstnode(p3).value.uvalue<=255) then
-                              tordconstnode(p3).changecharactertype(cansichartype)
-                            else if block_type<>bt_const then
+                            if not take_byte_char(p3) and
+                               (block_type<>bt_const) then
                               inserttypeconv(p3,cansichartype);
                            if (p3.nodetype<>ordconstn) and not (m_default_unicodestring in current_settings.modeswitches) then
                              begin

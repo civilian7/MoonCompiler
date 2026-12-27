@@ -2542,6 +2542,33 @@ Permanent regression test, part of `run_service_regressions_gate`:
 - [qualification/suite/tests/smoke/safecall_managed_result.pas](../qualification/suite/tests/smoke/safecall_managed_result.pas)
   (against a hand-made COM object and against a class of ours)
 
+## Unicode character constants in sets
+
+A Pascal set has at most 256 elements, so a character constant in one stands
+for its ordinal value. Delphi mode took a `WideChar` constant up to `#255` as
+the `AnsiChar` of that value; unleashed mode did not:
+
+- `const Alphabet = [W('a')..W('z')]` with `W = WideChar` was a set of
+  `WideChar`, which no `TSysCharSet` parameter such as that of `CharInSet` took.
+- `['a', 'é']` was converted through a code page: the set got `e`, or `#0` in
+  a constant declaration, and `C in ['a', 'é']` was false for `é`.
+
+A character above `#255` was an error only as the first element. After another
+one it was converted too, in both modes: `['a', '가']` had `?` (or `#0`) in it,
+and `['a'..'가']` was empty.
+
+Both modes now take a constant up to `#255` by its value and reject one above
+it. `in` and `CharInSet` compare the Unicode value: `#$E9` in a set is U+00E9
+and nothing else. Array constructors are not affected, and the FPC modes keep
+their conversion. So does an element that is not a constant (`[C]`), in all
+modes.
+
+Permanent regression tests, part of `run_service_regressions_gate`:
+
+- [qualification/suite/tests/smoke/charset_constants.inc](../qualification/suite/tests/smoke/charset_constants.inc)
+  (in both modes, over all UTF-16 code units)
+- [qualification/suite/tests/smoke/charset_constants_rejected.pas](../qualification/suite/tests/smoke/charset_constants_rejected.pas)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a
