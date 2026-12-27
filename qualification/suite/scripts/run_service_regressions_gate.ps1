@@ -329,6 +329,9 @@ Invoke-Case charset_small_include CHARSET_SMALL_INCLUDE_OK
 Invoke-Case charset_elements_unleashed CHARSET_ELEMENTS_OK
 Invoke-Case charset_elements_delphi CHARSET_ELEMENTS_OK
 Invoke-Rejected charset_constants_rejected 'There were 9 errors'
+Invoke-Case chararray_overload_delphi CHARARRAY_OVERLOAD_OK
+Invoke-Case chararray_overload_unleashed CHARARRAY_OVERLOAD_OK
+Invoke-Rejected chararray_overload_rejected "Can't determine which overloaded function to call"
 Invoke-Rejected safecall_nostackframe_rejected 'Procedure directive "NOSTACKFRAME" cannot be used with "SAFECALL"'
 # an anonymous function held by a reference type written inside a generic
 Invoke-Case generic_inline_funcref GENERIC_INLINE_FUNCREF_OK
@@ -437,6 +440,10 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\charset_elements_delphi.pas'),
   (Join-Path $Root 'tests\smoke\charset_elements.inc'),
   (Join-Path $Root 'tests\smoke\charset_elements_forms.inc'),
+  (Join-Path $Root 'tests\smoke\chararray_overload.inc'),
+  (Join-Path $Root 'tests\smoke\chararray_overload_delphi.pas'),
+  (Join-Path $Root 'tests\smoke\chararray_overload_unleashed.pas'),
+  (Join-Path $Root 'tests\smoke\chararray_overload_rejected.pas'),
   (Join-Path $Root 'tests\smoke\safecall_nostackframe_rejected.pas'),
   (Join-Path $Root 'tests\smoke\generic_inline_funcref.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers.pas'),
@@ -472,6 +479,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=45 negative=16 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=47 negative=17 modes=3'
 
 exit 0

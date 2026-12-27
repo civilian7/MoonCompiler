@@ -2056,6 +2056,23 @@ mode, which is an AnsiChar constant, follows the same order after `Char` and
 `#$E9` or `AnsiChar('o')` keeps its preference for narrow text.
 Gate: `char-overload`.
 
+## A Char array for a string or a pointer
+
+`DrawText(DC, Buffer, -1, R, 0)` with `Buffer: array[0..255] of Char` was "Can't
+determine which overloaded function to call": the conversion to `string` and the
+one to `PWideChar` are equally good, and both forms are declared. In the Delphi
+modes the string of the array's width wins such a tie, a pointer to its first
+character comes after it, and `UnicodeString` comes before `WideString`; an open
+array is the same. Measured with Delphi 13 (37.0). It decides a tie only: another
+argument that converts better still picks its overload, two arguments that prefer
+different ones leave the call undecided, as in Delphi, and a call that compiled
+before calls what it called. That leaves one difference: an `array of AnsiChar` of at
+most 255 characters goes to `PAnsiChar` rather than to `AnsiString`, because its
+conversion to `AnsiString` ranks lower.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/chararray_overload.inc](../qualification/suite/tests/smoke/chararray_overload.inc)
+
 ## A generic type that names itself for another type
 
 `TGen<T> = class Other: TGen<Byte>; end` failed with a syntax error at the

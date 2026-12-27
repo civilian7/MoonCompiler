@@ -88,7 +88,7 @@ interface
         function  compare_delphi_character_argument(currpd,bestpd:pcandidate):integer;
         function  compare_delphi_contextual_uint64(currpd,bestpd:pcandidate):integer;
         function  compare_delphi_contextual_string_pair(currpd,bestpd:pcandidate):integer;
-        function  compare_delphi_same_width_integer_pair(currpd,bestpd:pcandidate):integer;
+        function  compare_delphi_tied_pair(currpd,bestpd:pcandidate):integer;
       public
         constructor init(sym:tprocsym;st:TSymtable;ppn:tnode;flags:tcallcandidatesflags;spezcontext:tspecializationcontext);
         constructor init_operator(op:ttoken;ppn:tnode);
@@ -4079,7 +4079,12 @@ implementation
       end;
 
 
-    function tcallcandidates.compare_delphi_same_width_integer_pair(currpd,bestpd:pcandidate):integer;
+    { What Delphi picks between two candidates whose conversions are equally good:
+      Integer or Cardinal by the range of the argument, and for an array of
+      characters (static or open) the string of its width before the pointer to
+      its first character, and UnicodeString before WideString. Arguments that
+      disagree leave the call undecided, as in Delphi. }
+    function tcallcandidates.compare_delphi_tied_pair(currpd,bestpd:pcandidate):integer;
       function next_visible_para(const candidate:pcandidate;var paraidx:integer):tparavarsym;
         begin
           while (paraidx>=0) and
@@ -4092,6 +4097,40 @@ implementation
               result:=tparavarsym(candidate^.data.paras[paraidx]);
               dec(paraidx);
             end;
+        end;
+
+      function chararray_preference(const source,currtarget,besttarget:tdef):integer;
+
+        function rank(const target:tdef;wide:boolean):integer;
+          begin
+            result:=0;
+            if is_unicodestring(target) then
+              result:=3
+            else if is_widestring(target) then
+              result:=2
+            else if wide then
+              result:=ord(is_pwidechar(target))
+            else if is_pchar(target) then
+              result:=-2
+            else if is_ansistring(target) then
+              result:=-1;
+          end;
+
+        var
+          currrank,
+          bestrank : integer;
+          wide : boolean;
+        begin
+          result:=0;
+          wide:=is_widechararray(source) or is_open_widechararray(source);
+          if not wide and not is_chararray(source) and not is_open_chararray(source) then
+            exit;
+          currrank:=rank(currtarget,wide);
+          bestrank:=rank(besttarget,wide);
+          { of one family only: an array of AnsiChar has no preference between
+            the wide strings and AnsiString or PAnsiChar here }
+          if currrank*bestrank>0 then
+            result:=ord(currrank>bestrank)-ord(currrank<bestrank);
         end;
 
       function pair_preference(const source,currtarget,besttarget:tdef):integer;
@@ -4150,6 +4189,8 @@ implementation
                not (bestpara.varspez in [vs_var,vs_out]) then
               begin
                 current:=pair_preference(pt.resultdef,currpara.vardef,bestpara.vardef);
+                if (current=0) and (pt.left.nodetype<>stringconstn) then
+                  current:=chararray_preference(pt.left.resultdef,currpara.vardef,bestpara.vardef);
                 if current<>0 then
                   begin
                     if preference=0 then
@@ -4165,7 +4206,7 @@ implementation
 
 
     function is_better_candidate(currpd,bestpd:pcandidate;
-      delphi_integer_pair_preference,contextual_string_preference:integer):integer;
+      delphi_tied_pair_preference,contextual_string_preference:integer):integer;
       begin
         {
           Return values:
@@ -4237,7 +4278,7 @@ implementation
           exit;
         if currpd^.ordinal_distance_lo<>bestpd^.ordinal_distance_lo then
           exit(2*ord(currpd^.ordinal_distance_lo<bestpd^.ordinal_distance_lo)-1); { 1 if currpd^.ordinal_distance_lo < bestpd^.ordinal_distance_lo, -1 if the reverse. }
-        is_better_candidate:=delphi_integer_pair_preference;
+        is_better_candidate:=delphi_tied_pair_preference;
         if is_better_candidate<>0 then
           exit;
         is_better_candidate:=int32(bestpd^.ordinal_distance_secondary)-int32(currpd^.ordinal_distance_secondary); { >0 if currpd^.ordinal_distance_secondary < bestpd^.ordinal_distance_secondary. }
@@ -4434,7 +4475,7 @@ implementation
             begin
               if not singlevariant then
                 res:=is_better_candidate(hp,besthpstart,
-                  compare_delphi_same_width_integer_pair(hp,besthpstart),
+                  compare_delphi_tied_pair(hp,besthpstart),
                        compare_delphi_contextual_string_pair(hp,besthpstart))
               else
                 res:=is_better_candidate_single_variant(hp,besthpstart);
@@ -4611,7 +4652,7 @@ implementation
                    else if hp^.invalid then res := -1
                    else if not singlevariant then
                      res:=is_better_candidate(hp,besthpstart,
-                       compare_delphi_same_width_integer_pair(hp,besthpstart),
+                       compare_delphi_tied_pair(hp,besthpstart),
                        compare_delphi_contextual_string_pair(hp,besthpstart))
                    else
                      res:=is_better_candidate_single_variant(hp,besthpstart);
