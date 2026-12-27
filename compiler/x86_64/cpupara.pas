@@ -596,11 +596,17 @@ unit cpupara;
             begin
               { Possibly an HFA of Doubles }
 
-              if TAbstractRecordDef(def).symtable.symlist.count = 0 then
+              { Get the information and position of the last field; methods,
+                class vars and other symbols can follow it }
+              vs:=nil;
+              for i:=TAbstractRecordDef(def).symtable.symlist.count-1 downto 0 do
+                if is_normal_fieldvarsym(tsym(TAbstractRecordDef(def).symtable.symlist[i])) then
+                  begin
+                    vs:=TFieldVarSym(TAbstractRecordDef(def).symtable.symlist[i]);
+                    break;
+                  end;
+              if not assigned(vs) then
                 Exit(0);
-
-              { Get the information and position on the last entry }
-              vs:=TFieldVarSym(TAbstractRecordDef(def).symtable.symlist[TAbstractRecordDef(def).symtable.symlist.count - 1]);
               //size:=vs.vardef.size;
 
               checkalignment:=true;

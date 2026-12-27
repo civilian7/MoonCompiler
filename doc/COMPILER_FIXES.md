@@ -2184,6 +2184,37 @@ declaration.
 Gates: `generic-nested-generic`, `generic-nested-generic-units`,
 `generic-nested-generic-reject`.
 
+## Class vars are not fields of the record
+
+A `class var` stays in the symbol table of its record as a field without an
+offset (-1), next to the variable that holds it. Code that walks the fields has
+to leave it out (`is_normal_fieldvarsym`), and some places did not:
+
+- Asking whether a value runs user code when it dies followed the class var to
+  its type. `class var FZero: TSpan` in `TSpan` led back to `TSpan`, without end:
+  internal error 1026 where a record with a managed field next to a `TSpan` is
+  assigned from a function result.
+- A property over the class var of an `embed` record read four bytes before the
+  record and wrote there, in silence.
+- `var (A, B) := Rec` counted the class var as a value and read it at offset -1.
+- A flexible array member followed by a class var was not recognized, so the
+  record could be a field or an array element.
+- `[TRec.ClassVar]` in an assembler block was the offset -1; it is an error now,
+  as are `OffsetOf`, a record constant and `stored` with a class var.
+- A `vectorcall` aggregate of floats looked at the last symbol of the record:
+  with a class var or a method there the compiler stopped with an access
+  violation.
+
+A class property with a path (`class property B: Integer read Inner.B`) used only
+the first name of the path.
+
+Whether a record is managed was remembered when it was first asked. A field of
+the type `reference to function(const X: TRec)` asks while `TRec` is still being
+read, so a record whose only managed field is that one was never finalized.
+Returning a small `TRec` from such a reference inside its own declaration is
+still refused ("Incompatible types"), as its size is not known there.
+Gates: `static-field-value`, `static-field-access`, `static-field-reject`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

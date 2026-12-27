@@ -215,7 +215,7 @@ implementation
     uses
       cutils,cclasses,verbose,globtype,globals,systems,constexp,compinnr,
       ppu,
-      symtable,
+      symutil,symtable,
       defutil,defcmp,
       cpuinfo,
       htypechk,pass_1,procinfo,paramgr,
@@ -1166,7 +1166,7 @@ implementation
         for i:=0 to st.SymList.Count-1 do
           begin
             sym:=tsym(st.SymList[i]);
-            if (sym.typ=fieldvarsym) and has_custom_value_lifetime(tfieldvarsym(sym).vardef) then
+            if is_normal_fieldvarsym(sym) and has_custom_value_lifetime(tfieldvarsym(sym).vardef) then
               exit(true);
           end;
       end;

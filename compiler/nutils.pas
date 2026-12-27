@@ -136,6 +136,8 @@ interface
     function has_no_code(n : tnode) : boolean;
 
     procedure propaccesslist_to_node(var p1:tnode;st:TSymtable;pl:tpropaccesslist);
+    { the access of a property whose list starts with a field or a class var }
+    procedure property_field_to_node(var p1:tnode;st:TSymtable;pl:tpropaccesslist);
     function node_to_propaccesslist(p1:tnode):tpropaccesslist;
 
     { checks whether sym is a static field and if so, translates the access
@@ -1354,11 +1356,8 @@ implementation
       end;
 
 
-    procedure propaccesslist_to_node(var p1:tnode;st:TSymtable;pl:tpropaccesslist);
-      var
-        plist : ppropaccesslistitem;
+    procedure propaccessitems_to_node(var p1:tnode;st:TSymtable;plist:ppropaccesslistitem);
       begin
-        plist:=pl.firstsym;
         while assigned(plist) do
          begin
            case plist^.sltype of
@@ -1413,6 +1412,12 @@ implementation
            end;
            plist:=plist^.next;
          end;
+      end;
+
+
+    procedure propaccesslist_to_node(var p1:tnode;st:TSymtable;pl:tpropaccesslist);
+      begin
+        propaccessitems_to_node(p1,st,pl.firstsym);
       end;
 
 
@@ -1521,6 +1526,16 @@ implementation
             { static syms are always stored as absolutevarsym to handle scope and storage properly }
             propaccesslist_to_node(p1,nil,tabsolutevarsym(sym).ref);
           end;
+      end;
+
+
+    procedure property_field_to_node(var p1:tnode;st:TSymtable;pl:tpropaccesslist);
+      begin
+        if handle_staticfield_access(pl.firstsym^.sym,p1) then
+          { "read FClassVar.X" }
+          propaccessitems_to_node(p1,nil,pl.firstsym^.next)
+        else
+          propaccesslist_to_node(p1,st,pl);
       end;
 
 

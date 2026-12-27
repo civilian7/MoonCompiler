@@ -990,6 +990,12 @@ Begin
   case sym.typ of
     fieldvarsym :
       begin
+        { a class var has no offset in the record }
+        if sp_static in sym.symoptions then
+          begin
+            Message(asmr_e_unsupported_symbol_type);
+            exit;
+          end;
         if not tabstractrecordsymtable(sym.owner).is_packed then
           setconst(absoffset+tfieldvarsym(sym).fieldoffset)
         else if tfieldvarsym(sym).fieldoffset mod 8 = 0 then
@@ -1734,6 +1740,12 @@ Begin
        fieldvarsym :
          with Tfieldvarsym(sym) do
            begin
+             { a class var has no offset in the record }
+             if sp_static in symoptions then
+               begin
+                 Message(asmr_e_unsupported_symbol_type);
+                 exit;
+               end;
              if not tabstractrecordsymtable(sym.owner).is_packed then
                inc(Offset,fieldoffset)
              else if tfieldvarsym(sym).fieldoffset mod 8 = 0 then

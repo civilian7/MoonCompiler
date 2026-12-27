@@ -52,7 +52,7 @@ implementation
        { module - current_module.localsymtable for threadstatic registration }
        fmodule,
        { symtable }
-       symconst,symbase,symtype,symdef,symsym,symtable,defutil,defcmp,
+       symconst,symbase,symtype,symdef,symsym,symutil,symtable,defutil,defcmp,
        paramgr,
        { pass 1 }
        pass_1,htypechk,
@@ -2259,7 +2259,7 @@ implementation
               for i := 0 to recdef.symtable.symlist.count-1 do
                 begin
                   sym := tsym(recdef.symtable.symlist[i]);
-                  if sym.typ = fieldvarsym then
+                  if is_normal_fieldvarsym(sym) then
                     begin
                       fieldsyms[fieldcount] := tfieldvarsym(sym);
                       inc(fieldcount);
@@ -4760,7 +4760,7 @@ implementation
             for j := 0 to recdef.symtable.symlist.count-1 do
               begin
                 sym := tsym(recdef.symtable.symlist[j]);
-                if sym.typ = fieldvarsym then
+                if is_normal_fieldvarsym(sym) then
                   begin
                     fieldsyms[fieldcount] := tfieldvarsym(sym);
                     inc(fieldcount);
@@ -5729,7 +5729,7 @@ implementation
         for i:=0 to recdef.symtable.symlist.count-1 do
           begin
             sym:=tsym(recdef.symtable.symlist[i]);
-            if sym.typ=fieldvarsym then
+            if is_normal_fieldvarsym(sym) then
               begin
                 fieldsyms[fieldcount]:=tfieldvarsym(sym);
                 inc(fieldcount);

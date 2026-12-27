@@ -1635,8 +1635,7 @@ implementation
         case sym.typ of
           fieldvarsym :
             begin
-              if not handle_staticfield_access(sym,p1) then
-                propaccesslist_to_node(p1,st,pal_r);
+              property_field_to_node(p1,st,pal_r);
               include(p1.flags,nf_isproperty);
             end;
           procsym :
@@ -1684,8 +1683,7 @@ implementation
             end;
           fieldvarsym :
             begin
-              if not handle_staticfield_access(sym,instance_for_write) then
-                propaccesslist_to_node(instance_for_write,st,pal_w);
+              property_field_to_node(instance_for_write,st,pal_w);
               include(instance_for_write.flags,nf_isproperty);
               p1:=cassignmentnode.create(instance_for_write,combined);
             end;
@@ -2177,8 +2175,7 @@ implementation
           end
         else
           begin
-            if not handle_staticfield_access(sym,instance) then
-              propaccesslist_to_node(instance,op.st,pal_w);
+            property_field_to_node(instance,op.st,pal_w);
             include(instance.flags,nf_isproperty);
             result:=cassignmentnode.create(instance,value);
           end;
@@ -2380,8 +2377,7 @@ implementation
                      fieldvarsym :
                        begin
                          { generate access code }
-                         if not handle_staticfield_access(sym,p1) then
-                           propaccesslist_to_node(p1,st,propaccesslist);
+                         property_field_to_node(p1,st,propaccesslist);
                          include(p1.flags,nf_isproperty);
                          consume(_ASSIGNMENT);
                          { read the expression }
@@ -2423,8 +2419,7 @@ implementation
                      fieldvarsym :
                        begin
                          { generate access code }
-                         if not handle_staticfield_access(sym,p1) then
-                           propaccesslist_to_node(p1,st,propaccesslist);
+                         property_field_to_node(p1,st,propaccesslist);
                          include(p1.flags,nf_isproperty);
                          { catch expressions like "(propx):=1;" }
                          include(p1.flags,nf_no_lvalue);

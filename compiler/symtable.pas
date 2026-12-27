@@ -88,6 +88,8 @@ interface
           procedure check_forwards;
           procedure checklabels;
           function  needs_init_final : boolean; virtual;
+          { the type of a symbol in it has changed }
+          procedure reset_init_final_check;
           function  has_non_trivial_init:boolean;virtual;
           function is_derefimpl_built: boolean;
           function is_deref_built: boolean;
@@ -1660,6 +1662,12 @@ implementation
            end;
       end;
 
+    procedure tstoredsymtable.reset_init_final_check;
+      begin
+        init_final_check_done:=false;
+      end;
+
+
     { returns true, if p contains data which needs init/final code }
     function tstoredsymtable.needs_init_final : boolean;
       begin
@@ -2181,7 +2189,7 @@ implementation
         for i:=0 to symlist.count-1 do
           begin
             sym:=tsym(symlist[i]);
-            if sym.typ<>fieldvarsym then
+            if not is_normal_fieldvarsym(sym) then
               continue;
             tfieldvarsym(sym).fieldoffset:=-1;
             addfield(tfieldvarsym(sym),tfieldvarsym(sym).visibility);

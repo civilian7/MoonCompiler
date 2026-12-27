@@ -146,7 +146,7 @@ uses
    SysUtils,
    systems,tokens,verbose,compinnr,
    cutils,globals,widestr,scanner,
-   symtable,
+   symutil,symtable,
    defutil,defcmp,
    { pass 1 }
    htypechk,procinfo,pass_1,
@@ -166,8 +166,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
       begin
         result:=tsym(def.symtable.SymList[symidx]);
         inc(symidx);
-        if (result.typ=fieldvarsym) and
-           not(sp_static in result.symoptions) then
+        if is_normal_fieldvarsym(result) then
           exit;
       end;
     result:=nil;
@@ -1762,7 +1761,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         begin
           result:=nil;
           if lookup_in_composition(rdef,s,found_sym,found_st,chain) and
-             assigned(found_sym) and (found_sym.typ=fieldvarsym) then
+             assigned(found_sym) and is_normal_fieldvarsym(found_sym) then
             begin
               total:=tfieldvarsym(found_sym).fieldoffset;
               if assigned(chain) then
@@ -1860,7 +1859,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
               recsym:=try_compose_field_for_aggregate(
                         tabstractrecorddef(def),s,compose_fakes);
               end;
-            if not assigned(recsym) or (recsym.typ<>fieldvarsym) then
+            if not assigned(recsym) or not is_normal_fieldvarsym(recsym) then
               begin
                 Message1(sym_e_illegal_field,sorg);
                 error := true;
@@ -2076,7 +2075,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
               end;
 
             if (srsym=nil) or
-               (srsym.typ<>fieldvarsym) then
+               not is_normal_fieldvarsym(srsym) then
               begin
                 if (srsym=nil) then
                   Message1(sym_e_id_not_found,sorg)
@@ -2294,7 +2293,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
             consume(_COLON);
             recsym := tsym(def.symtable.Find(s));
               end;
-            if not assigned(recsym) then
+            if not assigned(recsym) or not is_normal_fieldvarsym(recsym) then
               begin
                 Message1(sym_e_illegal_field,sorg);
                 error := true;
@@ -2464,7 +2463,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
               end;
 
             if (srsym=nil) or
-               (srsym.typ<>fieldvarsym) then
+               not is_normal_fieldvarsym(srsym) then
               begin
                 if (srsym=nil) then
                   Message1(sym_e_id_not_found,sorg)

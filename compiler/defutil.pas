@@ -1043,7 +1043,7 @@ implementation
          i : longint;
          st : TSymtable;
          lastfield : tfieldvarsym;
-         sym : TSymEntry;
+         sym : tsym;
       begin
          result:=false;
          if (p=nil) or (p.typ<>recorddef) then
@@ -1054,8 +1054,8 @@ implementation
          lastfield:=nil;
          for i:=0 to st.SymList.count-1 do
            begin
-             sym:=TSymEntry(st.SymList[i]);
-             if tsym(sym).typ=fieldvarsym then
+             sym:=tsym(st.SymList[i]);
+             if is_normal_fieldvarsym(sym) then
                lastfield:=tfieldvarsym(sym);
            end;
          if not assigned(lastfield) then
@@ -2566,7 +2566,8 @@ implementation
             chain:=nil;
             if (cursym=nil) and (m_composable_records in current_settings.modeswitches) then
               lookup_in_composition(cur_def,path[i],cursym,cursymtable,chain);
-            if (cursym=nil) or (cursym.typ<>fieldvarsym) then
+            { a class var has no place in the record }
+            if (cursym=nil) or not is_normal_fieldvarsym(cursym) then
               begin
                 fail_at:=i;
                 if chain<>nil then chain.free;

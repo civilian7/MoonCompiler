@@ -119,7 +119,7 @@ implementation
                       (m_composable_records in current_settings.modeswitches) and
                       lookup_in_composition(astruct,current_scanner.pattern,sym,srsymtable,carrier_chain) then
                      begin
-                       if sym.typ=fieldvarsym then
+                       if is_normal_fieldvarsym(sym) then
                          for ci:=0 to carrier_chain.count-1 do
                            begin
                              if ci=0 then
@@ -128,7 +128,8 @@ implementation
                                pl.addsym(sl_subscript,tsym(carrier_chain[ci]));
                              composed:=true;
                            end
-                       else
+                       { a class var is not stored in the carrier }
+                       else if sym.typ<>fieldvarsym then
                          { only field targets map onto a property access list }
                          sym:=nil;
                        carrier_chain.free;
@@ -847,6 +848,10 @@ implementation
                               begin
                                 if not assigned(def) then
                                   internalerror(200310073);
+                                { the RTTI of a property of an instance holds the
+                                  offset in the instance, a class var has none }
+                                if (sp_static in p.symoptions)<>(sp_static in sym.symoptions) then
+                                  Message(parser_e_ill_property_storage_sym);
                                 if (ppo_hasparameters in p.propoptions) or
                                    not(is_boolean(def)) then
                                  Message(parser_e_stored_property_must_be_boolean);
@@ -3111,7 +3116,7 @@ implementation
                      priorfields:=0;
                      for k:=0 to recst.SymList.count-1 do
                        begin
-                         if TSymEntry(recst.SymList[k]).typ<>fieldvarsym then
+                         if not is_normal_fieldvarsym(tsym(recst.SymList[k])) then
                            continue;
                          is_in_sc:=false;
                          for scidx:=0 to sc.count-1 do
@@ -3139,7 +3144,7 @@ implementation
                          for k:=0 to recst.SymList.count-1 do
                            begin
                              srsym:=tsym(recst.SymList[k]);
-                             if (srsym.typ=fieldvarsym) and (srsym<>tsym(sc[0])) and
+                             if is_normal_fieldvarsym(srsym) and (srsym<>tsym(sc[0])) and
                                 is_ordinal(tfieldvarsym(srsym).vardef) and
                                 (tfieldvarsym(srsym).vardef.size in [1,2,4,8]) then
                                tarraydef(hdef).flexcountfield:=srsym;
@@ -3158,7 +3163,7 @@ implementation
                      else
                        begin
                          srsym:=tsym(recst.Find(current_scanner.pattern));
-                         if (srsym=nil) or (srsym.typ<>fieldvarsym) then
+                         if (srsym=nil) or not is_normal_fieldvarsym(srsym) then
                            Messagepos1(current_filepos,parser_e_fam_count_unknown,current_scanner.orgpattern)
                          else if (sc.count=1) and (srsym=tsym(sc[0])) then
                            Messagepos1(current_filepos,parser_e_fam_count_after,current_scanner.orgpattern)
@@ -3339,7 +3344,9 @@ implementation
                  if parsed_custom_bitsize<>-1 then
                    fieldvs.custom_bitsize:=parsed_custom_bitsize;
                end;
-               stringdispose(deprecatedmsg);
+             { reading the type may have asked whether this record is managed }
+             recst.reset_init_final_check;
+             stringdispose(deprecatedmsg);
              { composablerecords: a `bitsize N` or `bitalign N` field forces
                the containing record into bit-packed alignment so the bit-level
                offsets are computed correctly. switching happens lazily on the
@@ -3375,13 +3382,17 @@ implementation
                        messagepos(typepos,sym_e_error_in_type_def)
                      else
                        begin
-                         if adjust_funcref(hdef,nil,nil) then
-                           { the def was changed, so update it }
-                           for i:=0 to sc.count-1 do
-                             begin
-                               fieldvs:=tfieldvarsym(sc[i]);
-                               fieldvs.vardef:=hdef;
-                             end;
+                         { this frees the def and can ask whether this record,
+                           a parameter or the result, is managed }
+                         for i:=0 to sc.count-1 do
+                           tfieldvarsym(sc[i]).vardef:=generrordef;
+                         adjust_funcref(hdef,nil,nil);
+                         for i:=0 to sc.count-1 do
+                           begin
+                             fieldvs:=tfieldvarsym(sc[i]);
+                             fieldvs.vardef:=hdef;
+                           end;
+                         recst.reset_init_final_check;
                          if current_scanner.replay_stack_depth=0 then
                            hdef.register_def;
                        end;
