@@ -2215,6 +2215,22 @@ Returning a small `TRec` from such a reference inside its own declaration is
 still refused ("Incompatible types"), as its size is not known there.
 Gates: `static-field-value`, `static-field-access`, `static-field-reject`.
 
+## Exp of the x86_64 RTL
+
+`Exp` multiplied its argument with log2(e) and took the integer part away, which
+leaves the rounding of the product in the fraction: a relative error of 1.7e-14
+for `Exp(1)`. For a negative argument the fraction could reach -1.5, where the
+approximation is off by up to 3e-9. Results above 1.4E308 became infinite and
+those below 1.1E-308 zero.
+
+The argument is now reduced by a multiple of ln(2)/128 in two parts, 2^(J/128)
+comes from a table that holds more than a double, and a short polynomial does the
+rest (published by P. T. P. Tang, 1989; table and code are our own). The error is
+0.51 ulp, 0.75 ulp for subnormal results, and the last argument with a finite
+result is 709.782712893384. It is also faster, as it no longer divides; only
+subnormal results take longer.
+Gate: `qualification/rtl-exp`.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded
