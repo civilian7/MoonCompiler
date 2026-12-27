@@ -51,6 +51,7 @@ interface
           ppufile    : tcompilerppufile; { the PPU file }
           sourcefn   : TPathStr; { Source specified with "uses .. in '..'" }
           namedpos   : tfileposinfo; { where AddUnit was told to load it }
+          recompile_cause : TPathStr; { the changed file (rr_sourcenewer) or the unit it no longer fits (rr_crcchanged) }
           pinnedsource : boolean; { source selected by --pinned-unit }
           comments   : TCmdStrList;
           nsprefix   : TCmdStr; { Namespace prefix the unit was found with }
@@ -89,6 +90,7 @@ interface
           procedure store_state;
           procedure recompile_from_sources;
           procedure check_sources_for_recompile;
+          procedure report_recompile_needed(const pos: tfileposinfo; const usedby: string);
           procedure post_load_or_compile(from_module : tmodule);
           procedure discardppu;
           procedure setdefgeneration;
@@ -109,7 +111,7 @@ interface
 
           function check_loadfrompackage: boolean;
           function  openppu(ppufiletime:longint):boolean;
-          procedure mark_recompile_needed(reason: trecompile_reason);
+          procedure mark_recompile_needed(reason: trecompile_reason; const cause: TPathStr);
           function  search_unit_files(loaded_from : tmodule; onlysource:boolean):TAvailableUnitFiles;
           function  search_unit(loaded_from : tmodule; onlysource,shortname:boolean):TAvailableUnitFiles;
           function  loadfrompackage:boolean;
@@ -1622,6 +1624,7 @@ var
                           {$ENDIF}
                           state:=ms_compile;
                           recompile_reason:=rr_sourcenewer;
+                          recompile_cause:=hs;
                           Message2(unit_u_source_modified,hs,ppufilename,@queuecomment);
                           temp:=temp+' *';
                         end;
@@ -1658,6 +1661,7 @@ var
           begin
             state:=ms_compile;
             recompile_reason:=rr_sourcenewer;
+            recompile_cause:=sourcefn;
             mainsource:=sourcefn;
             sources_avail:=true;
           end;
@@ -2419,7 +2423,7 @@ var
                     {$IFDEF DEBUG_PPU_CYCLES}
                     writeln('PPUALGO tppumodule.dependent_module_crc_mismatch ',modulename^,' used by ',BoolToStr(uu.in_interface,'interface','implementation'),' of "',m.modulename^,'" old=',m.statestr,' new=',ms_compile);
                     {$ENDIF}
-                    m.mark_recompile_needed(rr_crcchanged);
+                    m.mark_recompile_needed(rr_crcchanged,realmodulename^);
                   end;
                 uu:=tused_unit(uu.Next);
               end;
@@ -2611,7 +2615,7 @@ var
               {$IFDEF DEBUG_PPU_CYCLES}
               writeln('PPUALGO tppumodule.load_usedunits_section ',modulename^,' ',BoolToStr(in_interface,'interface','implementation'),' uses "',pu.u.modulename^,'" old=',statestr,' new=',ms_compile);
               {$ENDIF}
-              mark_recompile_needed(rr_crcchanged);
+              mark_recompile_needed(rr_crcchanged,pu.u.realmodulename^);
               exit(false);
             end;
 
@@ -2654,7 +2658,7 @@ var
             {$IFDEF DEBUG_PPU_CYCLES}
             writeln('PPUALGO tppumodule.ppu_check_used_crcs ',modulename^,' interface uses "',pu.u.modulename^,'" old=',statestr,' new=',ms_compile);
             {$ENDIF}
-            mark_recompile_needed(rr_crcchanged);
+            mark_recompile_needed(rr_crcchanged,pu.u.realmodulename^);
             exit;
           end;
         end else begin
@@ -2850,12 +2854,29 @@ var
         end;
       end;
 
-    procedure tppumodule.mark_recompile_needed(reason: trecompile_reason);
+    procedure tppumodule.report_recompile_needed(const pos: tfileposinfo; const usedby: string);
+      begin
+        case recompile_reason of
+          rr_noppu:
+            MessagePos2(pos,unit_f_compile_first_no_ppu,realmodulename^,usedby);
+          rr_sourcenewer:
+            MessagePos3(pos,unit_f_compile_first_source_changed,realmodulename^,usedby,recompile_cause);
+          rr_crcchanged:
+            MessagePos3(pos,unit_f_compile_first_unit_changed,realmodulename^,usedby,recompile_cause);
+          rr_build:
+            MessagePos2(pos,unit_f_compile_first_build_all,realmodulename^,usedby);
+          else
+            MessagePos2(pos,unit_f_compile_first,realmodulename^,usedby);
+        end;
+      end;
+
+    procedure tppumodule.mark_recompile_needed(reason: trecompile_reason; const cause: TPathStr);
       begin
         {$IFDEF DEBUG_PPU_CYCLES}
         writeln('PPUALGO tppumodule.mark_recompile_needed ',modulename^,' old=',statestr,' new=',ms_compile);
         {$ENDIF}
         recompile_reason:=reason;
+        recompile_cause:=cause;
         do_recompile:=true;
         do_reload:=true;
         state:=ms_compile;
@@ -3009,7 +3030,7 @@ var
           Result:=true;
           post_load_or_compile(loadedfrommodule);
         end else if state=ms_compile then
-          mark_recompile_needed(recompile_reason);
+          mark_recompile_needed(recompile_reason,recompile_cause);
 
         { finished or recompile: no need to store state }
         FreeAndNil(stored_state);

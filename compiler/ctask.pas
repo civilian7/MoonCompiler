@@ -227,8 +227,12 @@ begin
 end;
 
 procedure ttask_handler.finishmodule(m: tmodule);
-{ finish loading special units added by the compiler itself, e.g. variants.ppu
-  No reloads, no recompiles }
+{ finish loading special units added by the compiler itself, e.g. variants.ppu,
+  and the units a package contains.
+  No reloads, no recompiles: a unit that needs one is a fatal error }
+
+var
+  usedby: string;
 
   function find_cancontinue(root: tmodule): tmodule;
   var
@@ -243,7 +247,8 @@ procedure ttask_handler.finishmodule(m: tmodule);
       begin
         // e.g. system.ppu not found
         tppumodule(root).check_sources_for_recompile;
-        writeln('ttask_handler.finishmodule ',root.modulename^,' ',root.statestr);
+        { the source is there, but nothing here can wait for it to be compiled }
+        tppumodule(root).report_recompile_needed(tppumodule(m).namedpos,usedby);
         Internalerror(2026032615);
       end
     else if not (root.state in [ms_registered,ms_load,ms_compiled,ms_processed]) then
@@ -309,6 +314,7 @@ var
 begin
   if m.scc_finished then exit;
 
+  usedby:=current_module.realmodulename^;
   state:=nil;
   repeat
     tmodule.increase_cycle_stamp;

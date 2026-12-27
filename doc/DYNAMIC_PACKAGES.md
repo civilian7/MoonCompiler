@@ -33,6 +33,9 @@ so packages of different versions can sit side by side.
 The order is part of the contract:
 
 1. Compile the units a package contains as ordinary units, **without** `-FP`.
+   The package does not compile them: one without a PPU, or whose source or used
+   units have changed since, is an error (10077 to 10081) that names the unit and
+   the reason.
 2. Compile the package. `requires` imports from the named packages; the result
    is `<name>.fpl` plus `<name>.fcp`.
 3. Build the host with `-FP<name>` for every package it links against, e.g.

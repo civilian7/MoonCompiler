@@ -2636,6 +2636,26 @@ time missed the section the first had left out: internal error 2012072403.
 Permanent regression test:
 [qualification/compiler-package-image](../qualification/compiler-package-image/README.md)
 
+## A contained unit that has to be compiled first
+
+A package takes its units compiled, as does `-Fa`. Where one of them, or a unit
+below, had no usable PPU or an outdated one, the compiler stopped with internal
+error 2026032615. It now says which unit and why, at the place that names it:
+
+| Error | Reason |
+|---|---|
+| 10077 | no PPU was found that this compiler can use |
+| 10078 | the named source is not the one its PPU was made from |
+| 10079 | its PPU was made with another version of the named unit |
+| 10080 | `-B` asks to build all units |
+| 10081 | any other reason |
+
+A unit whose source is missing as well is reported as before (10021, 10022). That
+the package does not compile the unit itself is unchanged.
+
+Permanent regression test:
+[qualification/compiler-package-rebuild](../qualification/compiler-package-rebuild/README.md)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a

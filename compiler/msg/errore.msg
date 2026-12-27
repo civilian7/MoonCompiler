@@ -3713,7 +3713,7 @@ link_e_too_many_exports=09226_E_The library exports $1 symbols; a Windows image 
 #
 # Unit loading
 #
-# 10076 is the last used one
+# 10081 is the last used one
 #
 # BeginOfTeX
 % \section{Unit loading messages.}
@@ -3956,6 +3956,21 @@ unit_f_pinned_unit_explicit_source=10073_F_Pinned unit $1 cannot use explicit so
 unit_f_pinned_unit_already_loaded=10074_F_Pinned unit $1 was already loaded from another source
 unit_f_product_runtime_unit_not_pinned=10075_F_Product runtime unit $1 requires an exact --pinned-unit mapping; define MOONCOMPILER_VANILLA_RUNTIME to disable the product runtime prefix
 unit_f_product_runtime_memory_manager_conflict=10076_F_Unit $1 would replace the bundled product memory manager; define MOONCOMPILER_VANILLA_RUNTIME or use the Valgrind/ASan compiler mode
+unit_f_compile_first_no_ppu=10077_F_Unit $1 has to be compiled before $2: no PPU of it was found that this compiler can use
+% The units a package contains, and those named with \var{-Fa}, are only loaded from
+% their PPU files while the package or program is compiled. The source of the unit was
+% found, but it has to be compiled in a run of its own first.
+unit_f_compile_first_source_changed=10078_F_Unit $1 has to be compiled again before $2: $3 is not the source its PPU was made from
+% As 10077; the named source or include file of the unit was changed after its PPU
+% file was made.
+unit_f_compile_first_unit_changed=10079_F_Unit $1 has to be compiled again before $2: its PPU was made with another version of unit $3
+% As 10077; the unit uses another one, which was compiled again in the meantime or
+% was found in another folder than the one it was compiled with.
+unit_f_compile_first_build_all=10080_F_Unit $1 has to be compiled again before $2: all units are to be built (-B)
+% As 10077; with \var{-B} the compiler does not take the PPU of a unit whose source it
+% finds. Compile the units with \var{-B}, then the package without it.
+unit_f_compile_first=10081_F_Unit $1 has to be compiled again before $2: its PPU cannot be used as it is
+% As 10077, for any other reason.
 % \end{description}
 # EndOfTeX
 
