@@ -329,6 +329,8 @@ Invoke-Case charset_small_include CHARSET_SMALL_INCLUDE_OK
 Invoke-Case inline_empty_actuals INLINE_EMPTY_ACTUALS_OK
 Invoke-Case inline_empty_set INLINE_EMPTY_SET_OK
 Invoke-Case inline_empty_set_checked INLINE_EMPTY_SET_OK
+Invoke-Case widechar_range_delphi WIDECHAR_RANGE_OK
+Invoke-Case widechar_range_unleashed WIDECHAR_RANGE_OK
 Invoke-Case charset_elements_unleashed CHARSET_ELEMENTS_OK
 Invoke-Case charset_elements_delphi CHARSET_ELEMENTS_OK
 Invoke-Rejected charset_constants_rejected 'There were 9 errors'
@@ -440,6 +442,9 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\inline_empty_set.inc'),
   (Join-Path $Root 'tests\smoke\inline_empty_set.pas'),
   (Join-Path $Root 'tests\smoke\inline_empty_set_checked.pas'),
+  (Join-Path $Root 'tests\smoke\widechar_range.inc'),
+  (Join-Path $Root 'tests\smoke\widechar_range_delphi.pas'),
+  (Join-Path $Root 'tests\smoke\widechar_range_unleashed.pas'),
   (Join-Path $Root 'tests\smoke\charset_elements_unleashed.pas'),
   (Join-Path $Root 'tests\smoke\charset_elements_delphi.pas'),
   (Join-Path $Root 'tests\smoke\charset_elements.inc'),
@@ -479,6 +484,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=48 negative=16 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=50 negative=16 modes=3'
 
 exit 0

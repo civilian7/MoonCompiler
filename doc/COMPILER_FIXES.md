@@ -2641,6 +2641,18 @@ left side is still evaluated if that has an effect.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/inline_empty_set.inc](../qualification/suite/tests/smoke/inline_empty_set.inc)
 
+## A range of WideChar constants
+
+`'a'..'d'` in Delphi mode, and `#$AC00..#$D7A3` in every mode, was a range of the
+integers of the character values: no character could be given to a variable of
+it, and nothing to a `set of 'a'..'d'`. It is a character type now, as in Delphi.
+A set of it holds AnsiChar elements (warning 3369 as for `set of WideChar`) and is
+32 bytes, which Delphi does as well. In unleashed mode `'a'..'d'` is a range of
+AnsiChar as before.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/widechar_range.inc](../qualification/suite/tests/smoke/widechar_range.inc)
+
 ## A package with nothing to relocate
 
 A package or library whose code holds no absolute address was linked with the

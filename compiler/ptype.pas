@@ -1847,6 +1847,11 @@ implementation
                              if is_char(pt1.resultdef) then
                                def:=corddef.create(uchar,lv,hv,true)
                              else
+                               { characters as well, not the integers of
+                                 their values }
+                               if is_widechar(pt1.resultdef) then
+                                 def:=corddef.create(uwidechar,lv,hv,true)
+                             else
                                if is_boolean(pt1.resultdef) then
                                  def:=corddef.create(pasbool1,lv,hv,true)
                                else if is_signed(pt1.resultdef) then
