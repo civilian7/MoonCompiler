@@ -48,6 +48,29 @@ function Draw(Value: PWideChar; Count: Integer; Area: PBox): Integer; overload; 
 function Counted(const Value: string; Count: Byte): Integer; overload; begin Result := 1; end;
 function Counted(Value: PWideChar; Count: Integer): Integer; overload; begin Result := 2; end;
 
+{ Two integer types beside the array: the string wins before the sign of the
+  integer is looked at, in either order of the parameters. }
+function Signed(Value: PWideChar; Count: Integer): Integer; overload; begin Result := 1; end;
+function Signed(const Value: string; Count: Cardinal): Integer; overload; begin Result := 2; end;
+
+function SignedAnsi(Value: PAnsiChar; Count: Integer): Integer; overload; begin Result := 1; end;
+function SignedAnsi(const Value: AnsiString; Count: Cardinal): Integer; overload; begin Result := 2; end;
+
+function CountFirst(Count: Int64; Value: PWideChar): Integer; overload; begin Result := 1; end;
+function CountFirst(Count: UInt64; const Value: string): Integer; overload; begin Result := 2; end;
+
+function Both(First, Second: PWideChar; Count: Integer): Integer; overload; begin Result := 1; end;
+function Both(const First, Second: string; Count: Cardinal): Integer; overload; begin Result := 2; end;
+
+{$IFDEF MSWINDOWS}
+{ Delphi finds these ambiguous for a Byte; the choice made before stays. }
+function OldSigned(const Value: WideString; Count: Integer): Integer; overload; begin Result := 1; end;
+function OldSigned(const Value: string; Count: Cardinal): Integer; overload; begin Result := 2; end;
+{$ENDIF}
+
+function Crossed(First: PWideChar; const Second: string; Count: Integer): Integer; overload; begin Result := 1; end;
+function Crossed(const First: string; Second: PWideChar; Count: Cardinal): Integer; overload; begin Result := 2; end;
+
 function OpenWide(const Value: array of Char): Integer; begin Result := Wide(Value); end;
 function OpenOldWide(const Value: array of Char): Integer; begin Result := OldWide(Value); end;
 function OpenAnsi(const Value: array of AnsiChar): Integer; begin Result := Ansi(Value); end;
@@ -60,6 +83,8 @@ var
   Area: TBox;
   Number: Integer;
   Small: Byte;
+  Medium: Word;
+  Unsigned: Cardinal;
 begin
   ShortText := 'abc';
   LongText := 'abcd';
@@ -67,11 +92,16 @@ begin
   LongAnsi := 'abcd';
   Number := 1;
   Small := 1;
+  Medium := 1;
+  Unsigned := 1;
 
   Check('string or PWideChar', Wide(ShortText), 3);
   Check('string or PWideChar, long', Wide(LongText), 4);
   Check('WideString or PWideChar', OldWide(ShortText), 3);
+  {$IFDEF MSWINDOWS}
+  { elsewhere WideString is UnicodeString }
   Check('string or WideString', Strings(ShortText), 3);
+  {$ENDIF}
   Check('AnsiString or PAnsiChar, long', Ansi(LongAnsi), 4);
   Check('open array', OpenWide(ShortText), 3);
   Check('open array, WideString', OpenOldWide(ShortText), 3);
@@ -85,6 +115,23 @@ begin
 
   Check('the other argument decides: Integer', Counted(ShortText, Number), 2);
   Check('the other argument decides: Byte', Counted(ShortText, Small), 1);
+
+  Check('Integer or Cardinal: Byte', Signed(ShortText, Small), 2);
+  Check('Integer or Cardinal: Word', Signed(ShortText, Medium), 2);
+  Check('Integer or Cardinal: Integer', Signed(ShortText, Number), 1);
+  Check('Integer or Cardinal: Cardinal', Signed(ShortText, Unsigned), 2);
+  Check('Integer or Cardinal: PWideChar', Signed(PWideChar(@ShortText[0]), Small), 1);
+  Check('Integer or Cardinal, AnsiChar: Byte', SignedAnsi(LongAnsi, Small), 2);
+  Check('Integer or Cardinal, AnsiChar: Word', SignedAnsi(LongAnsi, Medium), 2);
+  Check('Integer or Cardinal, short AnsiChar', SignedAnsi(ShortAnsi, Small), 1);
+  Check('Int64 or UInt64 first: Byte', CountFirst(Small, ShortText), 2);
+  Check('Int64 or UInt64 first: Cardinal', CountFirst(Unsigned, ShortText), 2);
+  Check('two arrays: Byte', Both(ShortText, LongText, Small), 2);
+  Check('two arrays that disagree: Byte', Crossed(ShortText, ShortText, Small), 1);
+  {$IFDEF MSWINDOWS}
+  Check('two strings, Integer or Cardinal: Byte', OldSigned(ShortText, Small), 1);
+  Check('two strings, Integer or Cardinal: Word', OldSigned(ShortText, Medium), 1);
+  {$ENDIF}
 
   if Failures > 0 then
     Halt(1);
