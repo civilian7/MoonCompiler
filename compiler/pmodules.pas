@@ -187,6 +187,33 @@ implementation
         CheckResourcesUsed:=found;
       end;
 
+    { "in 'file'" after the name of a unit in a uses clause. A
+      relative file counts from the folder of the source it is written in (an
+      include file: its own, then that of the unit's source). Where there is no
+      such file, sourcefile is the text as written, which the search for the unit
+      takes from the current folder as it always did. infile is what the ppu
+      keeps. }
+    procedure parse_unit_file(curr: tmodule; out sourcefile,infile: TPathStr);
+      var
+        maindir,
+        includedir : TPathStr;
+      begin
+        maindir:=ExtractFilePath(curr.mainsource);
+        includedir:=maindir;
+        { the scanner may leave an include file with the token after the text }
+        if not current_scanner.inputfile.is_macro then
+          includedir:=current_scanner.inputfile.path;
+        infile:=FixFileName(get_stringconst);
+        if (includedir<>maindir) and findnamedsource(includedir,infile,sourcefile) then
+          begin
+            if not path_absolute(infile) then
+              infile:=ExtractRelativePath(ExpandFileName(maindir+'x'),ExpandFileName(sourcefile));
+          end
+        else if not findnamedsource(maindir,infile,sourcefile) then
+          sourcefile:=infile;
+      end;
+
+
     function AddUnit(curr : tmodule; const s:string; addasused:boolean = true): tppumodule;
       var
         hp : tppumodule;
@@ -724,7 +751,8 @@ implementation
 
       var
          s,sorg,lookupname  : ansistring;
-         fn      : string;
+         fn,
+         infile  : TPathStr;
          pu  : tused_unit;
          hp2     : tmodule;
          unitsym : tunitsym;
@@ -782,9 +810,10 @@ implementation
             end;
           { support "<unit> in '<file>'" construct, but not for tp7 }
           fn:='';
+          infile:='';
           if not(m_tp7 in current_settings.modeswitches) and
              try_to_consume(_OP_IN) then
-            fn:=FixFileName(get_stringconst);
+            parse_unit_file(curr,fn,infile);
           lookupname:=sorg;
           { an alias of the toolchain's configuration steps over the
             toolchain's own unit of the name (-UaZLib=System.ZLib: FPC's zlib
@@ -880,6 +909,7 @@ implementation
                  { the current module uses the unit hp2 }
                  pu:=curr.addusedunit(hp2,true,unitsym);
                  pu.reexport:=reexportitem and curr.in_interface;
+                 pu.infile:=infile;
                end;
            end
           else

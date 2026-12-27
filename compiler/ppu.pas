@@ -55,8 +55,9 @@ const
     49: ibreexportunits, the interface units passed on by "uses export";
     50: a RESSTRINITS entry names its resourcestring through its $indirect symbol;
     51: the caller of a safecall function releases the old value of a managed
-        result, and the function starts with an empty one. }
-  CurrentPPULongVersion = 51;
+        result, and the function starts with an empty one;
+    52: ibunitfiles, the files used units were named with ("X in 'file'"). }
+  CurrentPPULongVersion = 52;
 
 { unit flags }
   uf_big_endian          = $000004;

@@ -125,6 +125,8 @@ interface
           procedure freederefunitimportsyms;
           procedure writesourcefiles;
           procedure writeusedunit(intf:boolean);
+          procedure writeunitfiles(intf:boolean);
+          procedure readunitfiles;
           procedure writereexportunits;
           procedure readreexportunits;
           procedure writelinkcontainer(var p:tlinkcontainer;id:byte;strippath:boolean);
@@ -155,7 +157,9 @@ interface
 {$ENDIF}
        end;
 
-    function registerunit(callermodule:tmodule;const s : TIDString;const fn:string; out is_new:boolean) : tppumodule;
+    function registerunit(callermodule:tmodule;const s : TIDString;const fn:TPathStr; out is_new:boolean) : tppumodule;
+    { "X in 'fn'" of a source in the folder basedir: the file, if it is there }
+    function findnamedsource(const basedir,fn:TPathStr;out foundfile:TPathStr):boolean;
     function programunitexists(callermodule:tmodule;const s : TIDString) : boolean;
 
 
@@ -1151,6 +1155,62 @@ var
       end;
 
 
+    { The files used units were named with ("X in 'file'"): the unit's name and
+      the text. No part of the interface. Written only when there is one. }
+    procedure tppumodule.writeunitfiles(intf:boolean);
+      var
+        hp : tused_unit;
+        oldcrc,
+        any : boolean;
+      begin
+        any:=false;
+        oldcrc:=ppufile.do_crc;
+        ppufile.do_crc:=false;
+        hp:=tused_unit(used_units.first);
+        while assigned(hp) do
+          begin
+            if (hp.in_interface=intf) and (hp.infile<>'') then
+              begin
+                ppufile.putstring(hp.u.realmodulename^);
+                ppufile.putstring(hp.infile);
+                any:=true;
+              end;
+            hp:=tused_unit(hp.next);
+          end;
+        if any then
+          ppufile.writeentry(ibunitfiles);
+        ppufile.do_crc:=oldcrc;
+      end;
+
+
+    { follows ibloadunit: the units are registered and not looked for yet. A
+      file counts from this unit's source; without that source the unit is
+      looked for by its name alone. }
+    procedure tppumodule.readunitfiles;
+      var
+        hs : string;
+        infile,
+        namedfile : TPathStr;
+        hp : tused_unit;
+      begin
+        while not ppufile.endofentry do
+          begin
+            hs:=upper(ppufile.getstring);
+            infile:=ppufile.getstring;
+            hp:=tused_unit(used_units.first);
+            while assigned(hp) and (hp.u.modulename^<>hs) do
+              hp:=tused_unit(hp.next);
+            if not assigned(hp) then
+              continue;
+            hp.infile:=infile;
+            if (hp.u.state=ms_registered) and (tppumodule(hp.u).sourcefn='') and
+               sources_avail and (mainsource<>'') and
+               findnamedsource(ExtractFilePath(mainsource),SetDirSeparators(infile),namedfile) then
+              tppumodule(hp.u).sourcefn:=namedfile;
+          end;
+      end;
+
+
     { The interface units this unit passes on ("uses export"): their names, in
       uses order. Part of the interface: it changes what the users of this
       unit see, so it counts in the crc. Written only when there is one. }
@@ -1849,6 +1909,8 @@ var
 {$ENDIF}
              ibloadunit :
                readloadunit;
+             ibunitfiles :
+               readunitfiles;
              ibreexportunits :
                readreexportunits;
              iblinkunitofiles :
@@ -1906,6 +1968,8 @@ var
            case b of
              ibloadunit :
                readloadunit;
+             ibunitfiles :
+               readunitfiles;
              ibasmsymbols :
                readasmsyms;
              ibunitimportsyms:
@@ -2001,6 +2065,7 @@ var
 
          { write interface uses }
          writeusedunit(true);
+         writeunitfiles(true);
          writereexportunits;
 
          { write the objectfiles and libraries that come for this unit,
@@ -2069,6 +2134,7 @@ var
 
          { write implementation uses }
          writeusedunit(false);
+         writeunitfiles(false);
 
          { write all public assembler symbols }
          writeasmsyms(ualt_public,publicasmsyms);
@@ -3107,7 +3173,33 @@ var
       end;
 
 
-    function registerunit(callermodule:tmodule;const s : TIDString;const fn:string; out is_new:boolean) : tppumodule;
+    function findnamedsource(const basedir,fn:TPathStr;out foundfile:TPathStr):boolean;
+      var
+        hs,
+        found : TPathStr;
+      begin
+        foundfile:='';
+        if path_absolute(fn) then
+          hs:=fn
+        else
+          hs:=basedir+fn;
+        { the extensions are those search_unit tries }
+        result:=
+          FindFile(ChangeFileExt(hs,sourceext),'',true,found) or
+          FindFile(ChangeFileExt(hs,pasext),'',true,found) or
+          (((m_mac in current_settings.modeswitches) or
+            (tf_p_ext_support in target_info.flags)) and
+           FindFile(ChangeFileExt(hs,pext),'',true,found));
+        if not result then
+          exit;
+        { one name for one file, in messages and debug information }
+        if pos('.'+source_info.dirsep,hs)>0 then
+          hs:=ExpandFileName(hs);
+        foundfile:=hs;
+      end;
+
+
+    function registerunit(callermodule:tmodule;const s : TIDString;const fn:TPathStr; out is_new:boolean) : tppumodule;
 
           function FindCycle(aFile, SearchFor: tppumodule; var Cycle: TFPList): boolean;
           var
@@ -3365,7 +3457,13 @@ var
             hp:=tppumodule.create(callermodule,name,fn,true);
           hp.pinnedsource:=pinnedfn<>'';
           addloadedunit(hp);
-        end
+        end;
+        { named with its file only by a later uses clause, and not looked for
+          yet }
+        if (fn<>'') and (hp.sourcefn='') and (hp.state=ms_registered) then
+          hp.sourcefn:=fn;
+        if is_new then
+          { no cycle }
         else if callermodule.in_interface then
         begin
           { check for a cycle }

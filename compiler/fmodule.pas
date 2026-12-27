@@ -139,6 +139,9 @@ interface
         { added by --project-uses: naming it in the uses clause too is no
           duplicate, and it is not the first explicit unit }
         via_project     : boolean;
+        { the file of "X in 'file'", as written or relative to the source of
+          the unit using X; kept in the ppu of that unit }
+        infile          : TPathStr;
         constructor create(_u : tmodule;intface,inuses:boolean;usym:tunitsym);
         destructor destroy; override;
         procedure check_hints;

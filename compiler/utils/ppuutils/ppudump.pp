@@ -1156,6 +1156,17 @@ begin
 end;
 
 
+{ the files used units were named with: "X in 'file'" }
+procedure ReadUnitFiles;
+begin
+  while not ppufile.EndOfEntry do
+    begin
+      write(['Unit file: ',ppufile.getstring]);
+      writeln([' in ',ppufile.getstring]);
+    end;
+end;
+
+
 Procedure ReadDerefmap;
 var
   i,mapsize : longint;
@@ -5130,6 +5141,10 @@ begin
            if not silent then
              ReadLoadUnit;
 
+         ibunitfiles :
+           if not silent then
+             ReadUnitFiles;
+
          iblinkunitofiles :
            if not silent then
              ReadLinkContainer('Link unit object file: ');
@@ -5224,6 +5239,9 @@ begin
 
          ibloadunit :
            ReadLoadUnit;
+
+         ibunitfiles :
+           ReadUnitFiles;
 
          ibunitimportsyms :
            ReadUnitImportSyms;

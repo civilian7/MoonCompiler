@@ -2598,6 +2598,23 @@ one-byte element type on the register the element had already been widened to.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/charset_small_include.pas](../qualification/suite/tests/smoke/charset_small_include.pas)
 
+## The file of a unit in a uses clause
+
+`uses X in 'below\X.pas'` took the file from the folder the compiler ran in, so
+a program was built only from its own folder and a unit in another folder could
+name none. It now counts from the folder of the source it is written in, as in
+Delphi; in an include file from the folder of that file, then of the unit's
+source. Where there is no such file the search goes on as before: the current
+folder, then the unit's name on the unit path. The current folder now comes
+second, so with a file in both places the one beside the source is taken.
+
+A unit loaded from its ppu looked for the units it uses by name alone, and
+missed a change in one that is on no path. The ppu now keeps the text of the
+`in` (relative, so a moved folder stays valid): PPU payload version 52.
+
+Permanent regression test:
+[qualification/compiler-named-units](../qualification/compiler-named-units/README.md)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a

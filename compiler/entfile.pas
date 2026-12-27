@@ -128,6 +128,7 @@ const
   ibunitimportsyms  = 86;
   iborderedsymbols  = 87;
   ibreexportunits   = 88;
+  ibunitfiles       = 89;
 
   ibmainname       = 90;
   ibsymtableoptions = 91;
@@ -542,6 +543,7 @@ begin
   ibunitimportsyms: entry_name:='ibunitimportsyms';
   iborderedsymbols: entry_name:='iborderedsymbols';
   ibreexportunits: entry_name:='ibreexportunits';
+  ibunitfiles: entry_name:='ibunitfiles';
 
   ibmainname: entry_name:='ibmainname';
   ibsymtableoptions: entry_name:='ibsymtableoptions';
