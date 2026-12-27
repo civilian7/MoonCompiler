@@ -3595,7 +3595,11 @@ implementation
           if (is_managed_type(vardef) and
              (varspez in [vs_value,vs_out])) or
              (is_shortstring(vardef) and
-             (varspez=vs_value)) then
+             (varspez=vs_value)) or
+             { see thlcgobj.init_paras }
+             (is_managed_type(vardef) and
+             (vo_is_funcret in varoptions) and
+             current_procinfo.procdef.generate_safecall_wrapper) then
             include(current_procinfo.flags,pi_do_call);
       end;
 

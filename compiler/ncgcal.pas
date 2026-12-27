@@ -1076,6 +1076,22 @@ implementation
          if assigned(left) then
            tcallparanode(left).secondcallparan;
 
+         { The managed result of a safecall function is an [out, retval]
+           parameter of the COM method: the callee, which another compiler may
+           have built, overwrites the storage without looking at it. Release
+           the value it holds here, as for an out parameter, and not before
+           the arguments are evaluated: they can still read the variable that
+           receives the result. (location is set by the hidden parameter.) }
+         if procdefinition.generate_safecall_wrapper and
+            is_managed_type(resultdef) and
+            paramanager.ret_in_param(resultdef,procdefinition) and
+            not(target_info.system in systems_garbage_collected_managed_types) then
+           begin
+             if location.loc<>LOC_REFERENCE then
+               internalerror(2026122701);
+             hlcg.g_finalize(current_asmdata.CurrAsmList,resultdef,location.reference);
+           end;
+
          { procedure variable or normal function call ? }
          if (right=nil) then
            begin

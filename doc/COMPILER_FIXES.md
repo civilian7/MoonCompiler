@@ -2508,6 +2508,40 @@ Permanent regression tests:
 - [qualification/suite/tests/smoke/safecall_nostackframe_rejected.pas](../qualification/suite/tests/smoke/safecall_nostackframe_rejected.pas)
   (an explicit frame conflict gets a source diagnostic)
 
+## The managed result of a `safecall` function
+
+The result of a `safecall` function is the `[out, retval]` parameter of a COM
+method. The method writes the storage without looking at it, and its caller may
+pass storage that holds anything. The compiler treated it like the result of an
+ordinary function instead, where the caller passes the old value and the
+function releases it when it assigns the result. Both sides were wrong:
+
+- A call of a method of another compiler never released the old value of the
+  destination, or of the temporary an expression reuses in a loop. `W :=
+  Node.text; W := Node.text` lost the first string. The same held for `Variant`,
+  interfaces, dynamic arrays, strings and records with such fields.
+- A `safecall` function called by another compiler with uninitialized storage
+  released the garbage in it: an access violation, returned as `E_UNEXPECTED`.
+
+The result now follows the rule of a managed `out` parameter: the caller
+releases the old value, and the function starts with an empty result. The caller
+does so after it has evaluated the arguments, right before the call, so an
+argument can still read the variable that receives the result; a destination
+that is itself an argument or the receiver (`X := Obj.F(X)`, `Node := Node.Next`)
+gets the result through a temporary, as before. When the call fails, a variable
+that receives the result through a temporary (a global, a field, an element)
+keeps its value; a local variable the call writes into directly has lost it, as
+in any function that assigns its result before it raises.
+
+Ordinary functions and `out` parameters are unchanged. A unit compiled before
+the change and one compiled after it would lose old values between them, so the
+PPU payload version is 51.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+
+- [qualification/suite/tests/smoke/safecall_managed_result.pas](../qualification/suite/tests/smoke/safecall_managed_result.pas)
+  (against a hand-made COM object and against a class of ours)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a

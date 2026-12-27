@@ -53,8 +53,10 @@ const
     47: unit symbols retain their physical module binding;
     48: generic runtime types use shared semantic linker identities;
     49: ibreexportunits, the interface units passed on by "uses export";
-    50: a RESSTRINITS entry names its resourcestring through its $indirect symbol. }
-  CurrentPPULongVersion = 50;
+    50: a RESSTRINITS entry names its resourcestring through its $indirect symbol;
+    51: the caller of a safecall function releases the old value of a managed
+        result, and the function starts with an empty one. }
+  CurrentPPULongVersion = 51;
 
 { unit flags }
   uf_big_endian          = $000004;

@@ -5629,6 +5629,17 @@ implementation
       if (tsym(p).typ=paravarsym) then
        begin
          needs_inittable:=is_managed_type(tparavarsym(p).vardef);
+         { the result of a safecall function is an [out, retval] parameter: a
+           caller of another compiler may leave anything in it. Our own
+           callers have released its value (tcgcallnode.pass_generate_code) }
+         if needs_inittable and
+            (vo_is_funcret in tparavarsym(p).varoptions) and
+            current_procinfo.procdef.generate_safecall_wrapper then
+           begin
+             location_get_data_ref(list,tparavarsym(p).vardef,tparavarsym(p).initialloc,href,true,1);
+             g_initialize(list,tparavarsym(p).vardef,href);
+             exit;
+           end;
          case tparavarsym(p).varspez of
            vs_value :
              if needs_inittable and
