@@ -296,6 +296,17 @@ procedure RegisterModuleThreadvars(Module: HMODULE);
   end;
 
 
+{ The string constants of Module's units, before the units are initialized: the values of the WideString ones,
+  which exist only once they are set, and those that follow a resourcestring, which from now on follow the
+  language as the program's do (SetResourceStrings), like the module's resourcestrings themselves. }
+procedure InitializeModuleStrings(Module: HMODULE);
+  begin
+    InitializeWideConstants(GetProcAddress(Module,'FPC_WIDEINITTABLES'));
+    RegisterResourceStringTables(GetProcAddress(Module,'FPC_RESOURCESTRINGTABLES'),
+      GetProcAddress(Module,'FPC_RESSTRINITTABLES'));
+  end;
+
+
 { The exit procedures a going module added (AddExitProc) run now, as its end, and leave the list: left there, the
   program's end called into an image that was gone. }
 procedure RunModuleExitProcs(Module: HMODULE);
@@ -315,6 +326,8 @@ procedure InitializePackage(Module: HMODULE);
   begin
     t:=GetPkgInitFinalTable(Module);
     RegisterModuleThreadvars(Module);
+    if t^.InitCount=0 then
+      InitializeModuleStrings(Module);
     { resume after InitCount so initializing twice is harmless }
     i:=t^.InitCount;
     try
@@ -346,6 +359,7 @@ procedure FinalizePackage(Module: HMODULE);
         if assigned(t^.Procs[t^.InitCount+1].FinalProc) then
           t^.Procs[t^.InitCount+1].FinalProc();
       end;
+    UnregisterResourceStringTables(GetProcAddress(Module,'FPC_RESOURCESTRINGTABLES'));
   end;
 
 

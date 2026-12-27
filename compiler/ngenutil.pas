@@ -1780,7 +1780,40 @@ implementation
       countplaceholder: ttypedconstplaceholder;
       tabledef: tdef;
       count: longint;
+      indirect: boolean;
+
+    { the entry of one unit: its table, or for the tables another image may
+      hold the $indirect symbol of it (the import table's slot then) }
+    procedure add_unit_table(st: tsymtable);
+      var
+        sym: tasmsymbol;
+      begin
+        if indirect then
+          begin
+            sym:=current_asmdata.RefAsmSymbol(make_mangledname(prefix,st,''),AT_DATA,true);
+            tcb.emit_tai(Tai_const.Create_sym(sym),voidpointertype);
+            if st<>current_module.localsymtable then
+              current_module.add_extern_asmsym(sym);
+          end
+        else
+          tcb.emit_tai(
+            Tai_const.Createname(make_mangledname(prefix,st,''),0),
+            voidcodepointertype);
+        inc(count);
+      end;
+
     begin
+      { The GetTypes catalog lists only the units linked into this module. A
+        unit of a required package lives in another image, which does not
+        export its per-unit table; the catalog of a program therefore does not
+        cover dynamic packages (see doc/KNOWN_ISSUES.md).
+
+        The initial values (WIDEINITS, RESSTRINITS) of the units a program
+        takes from its packages are the program's to set, as it initializes
+        those units: the packages export the per-unit tables. A package's own
+        table lists only the units it contains, for the one who loads it at
+        run time. }
+      indirect:=unitflag<>mf_rttitypes;
       tcb:=ctai_typedconstbuilder.create([tcalo_make_dead_strippable,tcalo_new_section]);
       tcb.begin_anonymous_record('',default_settings.packrecords,sizeof(pint),
         targetinfos[target_info.system]^.alignment.recordalignmin
@@ -1792,28 +1825,14 @@ implementation
       while assigned(hp) do
        begin
          if (unitflag in hp.u.moduleflags) and
-            { The GetTypes catalog lists only the units linked into this
-              module. A unit of a required package lives in another image,
-              which does not export its per-unit table; the catalog of a
-              program therefore does not cover dynamic packages (see
-              doc/KNOWN_ISSUES.md). }
-            not ((unitflag=mf_rttitypes) and assigned(hp.u.package)) then
-          begin
-            tcb.emit_tai(
-              Tai_const.Createname(make_mangledname(prefix,hp.u.globalsymtable,''),0),
-              voidcodepointertype);
-            inc(count);
-          end;
+            not (assigned(hp.u.package) and
+                 (current_module.ispackage or not indirect)) then
+           add_unit_table(hp.u.globalsymtable);
          hp:=tused_unit(hp.next);
        end;
       { Add items from program, if any }
       if unitflag in current_module.moduleflags then
-       begin
-         tcb.emit_tai(
-           Tai_const.Createname(make_mangledname(prefix,current_module.localsymtable,''),0),
-           voidcodepointertype);
-         inc(count);
-       end;
+        add_unit_table(current_module.localsymtable);
       { Insert TableCount at start }
       countplaceholder.replace(Tai_const.Create_sizeint(count),sizesinttype);
       countplaceholder.free;
@@ -1838,6 +1857,7 @@ implementation
       item: TTCInitItem;
       tcb: ttai_typedconstbuilder;
       rawdatadef: tdef;
+      sym: tasmsymbol;
     begin
       item:=TTCInitItem(list.First);
       if item=nil then
@@ -1864,13 +1884,14 @@ implementation
       { end-of-list marker }
       tcb.emit_tai(Tai_const.Create_nil_dataptr,voidpointertype);
       rawdatadef:=tcb.end_anonymous_record;
+      { indirect: a program refers to the tables of its packages' units }
+      sym:=current_asmdata.DefineAsmSymbol(s,AB_GLOBAL,AT_DATA_FORCEINDIRECT,rawdatadef);
       current_asmdata.asmlists[al_globals].concatList(
-        tcb.get_final_asmlist(
-          current_asmdata.DefineAsmSymbol(s,AB_GLOBAL,AT_DATA,rawdatadef),
-          rawdatadef,sec_data,s,const_align(sizeof(pint))));
+        tcb.get_final_asmlist(sym,rawdatadef,sec_data,s,const_align(sizeof(pint))));
       tcb.free;
       tcb := nil;
       include(current_module.moduleflags,unitflag);
+      current_module.add_public_asmsym(sym);
     end;
 
 
@@ -1921,7 +1942,10 @@ implementation
       countplaceholder:=tcb.emit_placeholder(sizesinttype);
       while assigned(hp) do
         begin
-          if mf_has_resourcestrings in hp.moduleflags then
+          { a package lists the units it contains, a program also those it
+            takes from its packages }
+          if (mf_has_resourcestrings in hp.moduleflags) and
+             not (current_module.ispackage and assigned(hp.package)) then
             begin
               tcb.emit_tai(Tai_const.Create_sym(
                 ctai_typedconstbuilder.get_vectorized_dead_strip_section_symbol_start('RESSTR',hp.localsymtable,[tcdssso_register_asmsym,tcdssso_use_indirect])),

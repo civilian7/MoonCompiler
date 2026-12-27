@@ -2862,6 +2862,13 @@ type
 
          exportlib.ignoreduplicates:=true;
 
+         { the resourcestrings and the string constants to initialize of the
+           contained units, for a loader (LoadPackage) }
+         cnodeutils.InsertResourceTablesTable;
+         cnodeutils.InsertWideInitsTablesTable;
+         cnodeutils.InsertResStrTablesTable;
+         pkgutil.export_package_stringtables;
+
          { force exports }
          uu:=tused_unit(usedunits.first);
          while assigned(uu) do

@@ -1,0 +1,12 @@
+package TextPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  TextUnit,
+  QuietUnit;
+
+end.

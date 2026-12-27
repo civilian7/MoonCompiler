@@ -2231,6 +2231,32 @@ result is 709.782712893384. It is also faster, as it no longer divides; only
 subnormal results take longer.
 Gate: `qualification/rtl-exp`.
 
+## Typed constants with a resourcestring or a WideString in packages
+
+A typed constant whose text is a resourcestring and, on Windows, one of type
+`WideString` is written to at run time: its unit has a table of those
+(`RESSTRINITS_$<unit>`, `WIDEINITS_$<unit>`), and a program a table of these
+tables. With units in packages this went wrong in three places:
+
+- The program's table named the unit's table, which the package did not export:
+  `Undefined symbol: RESSTRINITS_$<unit>`.
+- An entry named its resourcestring directly. One of a unit in another package
+  could not be linked: `Undefined symbol: RESSTR_$<unit>_$$_<name>`.
+- A package loaded at run time (`LoadPackage`) had nobody to set the values. Its
+  `WideString` constants were empty, and `SetResourceStrings` reached neither its
+  resourcestrings nor the constants that follow one.
+
+Leaving the units of packages out of the program's table, as the catalog of RTTI
+types does, would have linked with empty constants. The packages export the
+per-unit tables instead, and the tables refer to them, and an entry to its
+resourcestring, through the `$indirect` symbols, as the tables of thread
+variables and resourcestrings do. So System sets the values of the units in
+linked packages before any unit is initialized. A package has the tables for the
+units it contains, and `InitializePackage` registers them before it initializes
+the units; `FinalizePackage` takes them away. The RTL reads the new form of the
+tables under `FPC_INDIRECT_STRINGINITS`, which the compiler defines.
+Gate: `qualification/dynamic-packages`, stage 14.
+
 ## BSF/BSR semantics for zero input
 
 For a possibly zero input, the result no longer depends on whether a preloaded

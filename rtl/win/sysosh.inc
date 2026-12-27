@@ -71,6 +71,13 @@ const
   ApiSuffix = 'A';
 {$endif WINCE}
 
+{$if defined(WIN32) or defined(WIN64)}
+{ The initial values of the WideString typed constants of a package's units
+  (Tables: the package's FPC_WIDEINITTABLES), but of those the program itself
+  started with: for a package loader, before the units are initialized. }
+procedure InitializeWideConstants(Tables : Pointer);
+{$endif WIN32 or WIN64}
+
 function OleStrToString(source: PWideChar) : UnicodeString;inline;
 procedure OleStrToStrVar(source : PWideChar;var dest : UnicodeString);inline;
 procedure OleStrToStrVar(source : PWideChar;var dest : AnsiString);inline;

@@ -188,6 +188,12 @@ Var
    Procedure FinalizeResourceTables;
    Procedure SetResourceStrings (SetFunction :  TResourceIterator;arg:pointer);
    Procedure SetUnitResourceStrings (const UnitName:string;SetFunction :  TResourceIterator;arg:pointer);
+   { The resourcestrings of a package loaded while the program runs, and the typed constants of its units that
+     follow a resourcestring: its FPC_RESOURCESTRINGTABLES and FPC_RESSTRINITTABLES. A package loader registers
+     them before it initializes the units (the constants take the values of now) and unregisters them after it
+     finalized them; meanwhile the routines above reach them as they do the program's own. }
+   Procedure RegisterResourceStringTables(Strings,References : Pointer);
+   Procedure UnregisterResourceStringTables(Strings : Pointer);
 
    { Delphi compatibility }
    type
@@ -400,45 +406,78 @@ Type
 
 { Support for string constants initialized with resourcestrings }
 {$ifdef FPC_HAS_RESSTRINITS}
+   PPResStrInitEntry = ^PResStrInitEntry;
    PResStrInitEntry = ^TResStrInitEntry;
    TResStrInitEntry = record
      Addr: PPointer;
-     Data: PResourceStringRecord;
+     Data: {$ifdef FPC_INDIRECT_STRINGINITS}PPResourceStringRecord{$else}PResourceStringRecord{$endif};
    end;
 
    TResStrInitTable = packed record
      Count: sizeint;
-     Tables: packed array[1..{$ifdef cpu16}8191{$else cpu16}32767{$endif cpu16}] of PResStrInitEntry;
+     Tables: packed array[1..{$ifdef cpu16}8191{$else cpu16}32767{$endif cpu16}] of {$ifdef FPC_INDIRECT_STRINGINITS}PPResStrInitEntry{$else}PResStrInitEntry{$endif};
    end;
    PResStrInitTable = ^TResStrInitTable;
+{$endif FPC_HAS_RESSTRINITS}
 
+   { the tables of a package loaded while the program runs }
+   PPackageStrings = ^TPackageStrings;
+   TPackageStrings = record
+     Next : PPackageStrings;
+     Strings : PResourceStringTableList;
+     References : Pointer;
+   end;
+
+Var
+  ResourceStringTable : PResourceStringTableList; External Name '_FPC_ResourceStringTables';
+  { in the order they were registered }
+  PackageStrings : PPackageStrings = nil;
+
+{$ifdef FPC_HAS_RESSTRINITS}
 var
   ResStrInitTable : PResStrInitTable; external name '_FPC_ResStrInitTables';
 
-procedure UpdateResourceStringRefs;
+procedure UpdateTableRefs(Table: PResStrInitTable);
 var
   i: integer;
   ptable: PResStrInitEntry;
 begin
-  for i:=1 to ResStrInitTable^.Count do
+  if Table=nil then
+    exit;
+  for i:=1 to Table^.Count do
     begin
-      ptable:=ResStrInitTable^.Tables[i];
+      ptable:=Table^.Tables[i]{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif};
       while Assigned(ptable^.Addr) do
         begin
-          RTLString(ptable^.Addr^):=ptable^.Data^.CurrentValue;
+          RTLString(ptable^.Addr^):=ptable^.Data^{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif}.CurrentValue;
           Inc(ptable);
         end;
     end;
 end;
 
-procedure FinalizeResourceStringRefs;
+procedure UpdateResourceStringRefs;
+var
+  p: PPackageStrings;
+begin
+  UpdateTableRefs(ResStrInitTable);
+  p:=PackageStrings;
+  while Assigned(p) do
+    begin
+      UpdateTableRefs(p^.References);
+      p:=p^.Next;
+    end;
+end;
+
+procedure FinalizeTableRefs(Table: PResStrInitTable);
 var
   i: integer;
   ptable: PResStrInitEntry;
 begin
-  for i:=1 to ResStrInitTable^.Count do
+  if Table=nil then
+    exit;
+  for i:=1 to Table^.Count do
     begin
-      ptable:=ResStrInitTable^.Tables[i];
+      ptable:=Table^.Tables[i]{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif};
       while Assigned(ptable^.Addr) do
         begin
           RTLString(ptable^.Addr^):='';
@@ -447,33 +486,91 @@ begin
     end;
 end;
 
+procedure FinalizeResourceStringRefs;
+var
+  p: PPackageStrings;
+begin
+  FinalizeTableRefs(ResStrInitTable);
+  p:=PackageStrings;
+  while Assigned(p) do
+    begin
+      FinalizeTableRefs(p^.References);
+      p:=p^.Next;
+    end;
+end;
+
 {$endif FPC_HAS_RESSTRINITS}
 
-Var
-  ResourceStringTable : PResourceStringTableList; External Name '_FPC_ResourceStringTables';
+{ The units' tables one after the other: the program's, then those of the packages loaded while it runs - without
+  the units the program lists itself (it is linked with the package, and the package has units it does not use).
+  List and Index start as nil and 0. }
+function NextStringTable(var List: PPackageStrings; var Index: SizeInt; out TableStart,TableEnd: PResourceStringRecord): boolean;
+var
+  Table : PResourceStringTableList;
+  i : SizeInt;
+  known : boolean;
+begin
+  repeat
+    if List=nil then
+      Table:=ResourceStringTable
+    else
+      Table:=List^.Strings;
+    if Index<Table^.Count then
+      begin
+        TableStart:=Table^.Tables[Index].TableStart^;
+        TableEnd:=Table^.Tables[Index].TableEnd^;
+        inc(Index);
+        known:=false;
+        if Assigned(List) then
+          for i:=0 to ResourceStringTable^.Count-1 do
+            if ResourceStringTable^.Tables[i].TableStart^=TableStart then
+              begin
+                known:=true;
+                break;
+              end;
+        if not known then
+          exit(true);
+      end
+    else
+      begin
+        if List=nil then
+          List:=PackageStrings
+        else
+          List:=List^.Next;
+        Index:=0;
+        if List=nil then
+          exit(false);
+      end;
+  until false;
+end;
+
+
+procedure SetTableStrings(ResStr,TableEnd: PResourceStringRecord; SetFunction: TResourceIterator; arg: pointer);
+var
+  s : RTLString;
+begin
+  { Skip first entry (name of the Unit) }
+  inc(ResStr);
+  while ResStr<TableEnd do
+    begin
+      s:=SetFunction(ResStr^.Name,ResStr^.DefaultValue,Longint(ResStr^.HashValue),arg);
+      if s<>'' then
+        ResStr^.CurrentValue:=s;
+      inc(ResStr);
+    end;
+end;
+
 
 Procedure SetResourceStrings (SetFunction :  TResourceIterator;arg:pointer);
 Var
-  ResStr : PResourceStringRecord;
-  i      : integer;
-  s      : RTLString;
+  List : PPackageStrings;
+  Index : SizeInt;
+  ResStr,TableEnd : PResourceStringRecord;
 begin
-  With ResourceStringTable^ do
-    begin
-      For i:=0 to Count-1 do
-        begin
-          ResStr:=Tables[I].TableStart^;
-          { Skip first entry (name of the Unit) }
-          inc(ResStr);
-          while ResStr<Tables[I].TableEnd^ do
-            begin
-              s:=SetFunction(ResStr^.Name,ResStr^.DefaultValue,Longint(ResStr^.HashValue),arg);
-              if s<>'' then
-                ResStr^.CurrentValue:=s;
-              inc(ResStr);
-            end;
-        end;
-    end;
+  List:=nil;
+  Index:=0;
+  while NextStringTable(List,Index,ResStr,TableEnd) do
+    SetTableStrings(ResStr,TableEnd,SetFunction,arg);
 {$ifdef FPC_HAS_RESSTRINITS}
   UpdateResourceStringRefs;
 {$endif FPC_HAS_RESSTRINITS}
@@ -482,30 +579,18 @@ end;
 
 Procedure SetUnitResourceStrings (const UnitName:string;SetFunction :  TResourceIterator;arg:pointer);
 Var
-  ResStr : PResourceStringRecord;
-  i      : integer;
-  s,
+  List : PPackageStrings;
+  Index : SizeInt;
+  ResStr,TableEnd : PResourceStringRecord;
   UpUnitName : AnsiString;
 begin
-  With ResourceStringTable^ do
-    begin
-      UpUnitName:=UpCase(UnitName);
-      For i:=0 to Count-1 do
-        begin
-          ResStr:=Tables[I].TableStart^;
-          { Check name of the Unit }
-          if ResStr^.Name<>UpUnitName then
-            continue;
-          inc(ResStr);
-          while ResStr<Tables[I].TableEnd^ do
-            begin
-              s:=SetFunction(ResStr^.Name,ResStr^.DefaultValue,Longint(ResStr^.HashValue),arg);
-              if s<>'' then
-                ResStr^.CurrentValue:=s;
-              inc(ResStr);
-            end;
-        end;
-    end;
+  UpUnitName:=UpCase(UnitName);
+  List:=nil;
+  Index:=0;
+  while NextStringTable(List,Index,ResStr,TableEnd) do
+    { Check name of the Unit }
+    if ResStr^.Name=UpUnitName then
+      SetTableStrings(ResStr,TableEnd,SetFunction,arg);
 {$ifdef FPC_HAS_RESSTRINITS}
   { Resourcestrings of one unit may be referenced from other units,
     so updating everything is the only option. }
@@ -514,46 +599,116 @@ begin
 end;
 
 
+procedure ResetTableStrings(ResStr,TableEnd: PResourceStringRecord);
+begin
+  { Skip first entry (name of the Unit) }
+  inc(ResStr);
+  while ResStr<TableEnd do
+    begin
+      ResStr^.CurrentValue:=ResStr^.DefaultValue;
+      inc(ResStr);
+    end;
+end;
+
+
 Procedure ResetResourceTables;
 Var
-  ResStr : PResourceStringRecord;
-  i      : integer;
+  List : PPackageStrings;
+  Index : SizeInt;
+  ResStr,TableEnd : PResourceStringRecord;
 begin
-  With ResourceStringTable^ do
-    begin
-      For i:=0 to Count-1 do
-        begin
-          ResStr:=Tables[I].TableStart^;
-          { Skip first entry (name of the Unit) }
-          inc(ResStr);
-          while ResStr<Tables[I].TableEnd^ do
-            begin
-              ResStr^.CurrentValue:=ResStr^.DefaultValue;
-              inc(ResStr);
-            end;
-        end;
-    end;
+  List:=nil;
+  Index:=0;
+  while NextStringTable(List,Index,ResStr,TableEnd) do
+    ResetTableStrings(ResStr,TableEnd);
 end;
 
 
 Procedure FinalizeResourceTables;
 Var
-  ResStr : PResourceStringRecord;
-  i      : integer;
+  List : PPackageStrings;
+  Index : SizeInt;
+  ResStr,TableEnd : PResourceStringRecord;
 begin
-  With ResourceStringTable^ do
+  List:=nil;
+  Index:=0;
+  while NextStringTable(List,Index,ResStr,TableEnd) do
     begin
-      For i:=0 to Count-1 do
+      { Skip first entry (name of the Unit) }
+      inc(ResStr);
+      while ResStr<TableEnd do
         begin
-          ResStr:=Tables[I].TableStart^;
-          { Skip first entry (name of the Unit) }
+          ResStr^.CurrentValue:='';
           inc(ResStr);
-          while ResStr<Tables[I].TableEnd^ do
-            begin
-              ResStr^.CurrentValue:='';
-              inc(ResStr);
-            end;
         end;
+    end;
+end;
+
+
+Procedure RegisterResourceStringTables(Strings,References : Pointer);
+Var
+  Last : ^PPackageStrings;
+  p : PPackageStrings;
+begin
+  if Strings=nil then
+    exit;
+  Last:=@PackageStrings;
+  while Assigned(Last^) do
+    begin
+      if Last^^.Strings=Strings then
+        exit;
+      Last:=@Last^^.Next;
+    end;
+  New(p);
+  p^.Next:=nil;
+  p^.Strings:=Strings;
+  p^.References:=References;
+  Last^:=p;
+{$ifdef FPC_HAS_RESSTRINITS}
+  { a constant may follow a resourcestring of another module that is translated already }
+  UpdateTableRefs(References);
+{$endif FPC_HAS_RESSTRINITS}
+end;
+
+
+Procedure UnregisterResourceStringTables(Strings : Pointer);
+Var
+  Last : ^PPackageStrings;
+  p : PPackageStrings;
+  i,j : SizeInt;
+  known : boolean;
+begin
+  Last:=@PackageStrings;
+  while Assigned(Last^) and (Last^^.Strings<>Strings) do
+    Last:=@Last^^.Next;
+  p:=Last^;
+  if p=nil then
+    exit;
+  Last^:=p^.Next;
+  { the values set meanwhile are released: nothing does it once the image is gone }
+  with p^.Strings^ do
+    for i:=0 to Count-1 do
+      begin
+        known:=false;
+        for j:=0 to ResourceStringTable^.Count-1 do
+          if ResourceStringTable^.Tables[j].TableStart^=Tables[i].TableStart^ then
+            known:=true;
+        if not known then
+          ResetTableStrings(Tables[i].TableStart^,Tables[i].TableEnd^);
+      end;
+  Dispose(p);
+end;
+
+
+procedure FreePackageStrings;
+var
+  p : PPackageStrings;
+begin
+  while Assigned(PackageStrings) do
+    begin
+      p:=PackageStrings;
+      PackageStrings:=p^.Next;
+      Dispose(p);
     end;
 end;
 
@@ -573,5 +728,6 @@ finalization
   FinalizeResourceStringRefs;
   {$endif FPC_HAS_RESSTRINITS}
   FinalizeResourceTables;
+  FreePackageStrings;
 {$endif FPC_HAS_FEATURE_RESOURCES}
 end.

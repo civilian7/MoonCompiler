@@ -1,0 +1,12 @@
+package UserPkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg,
+  TextPkg;
+
+contains
+  UserUnit;
+
+end.

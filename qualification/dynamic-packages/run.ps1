@@ -94,6 +94,20 @@ function Test-Host([string]$Stage, [string]$Exe, [int]$ExitCode, [string[]]$Line
   return $Text
 }
 
+# Exactly these lines, in this order.
+function Test-Lines([string]$Stage, [string]$Exe, [string[]]$Lines) {
+  $Text = Test-Host $Stage $Exe 0 @()
+  $Printed = @($Text -split '\r?\n' | Where-Object { $_ -ne '' })
+  for ($I = 0; $I -lt [Math]::Max($Printed.Count, $Lines.Count); $I++) {
+    $Got = If ($I -lt $Printed.Count) { $Printed[$I] } Else { '' }
+    $Want = If ($I -lt $Lines.Count) { $Lines[$I] } Else { '' }
+    If ($Got -cne $Want) {
+      Add-Failure "$(Split-Path -Leaf $Stage)/$Exe line $($I + 1) is '$Got', expected '$Want'"
+      return
+    }
+  }
+}
+
 function New-Stage([string]$Name) {
   $Stage = Join-Path $Run $Name
   New-Item -ItemType Directory -Path $Stage | Out-Null
@@ -351,6 +365,32 @@ try {
   Build-Packages $Stage $Packages
   Build-Host $Stage 'host23.pas' $Packages
   Test-Host $Stage 'host23.exe' 0 @('4 3 2 2 5 0 3 TRUE', 'host23 ok') | Out-Null
+
+  # Stage 14: typed constants with a resourcestring or a WideString value. In packages the host is linked with
+  # (undefined symbols RESSTRINITS_$<unit>, WIDEINITS_$<unit>), one of them over a resourcestring of another
+  # package; in a package loaded while it runs, whose constants were empty. They have their values before the
+  # initialization and follow SetResourceStrings, as in the same program without packages (plain24).
+  $Stage = New-Stage 'stage14'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('TextPkg', '130000000', 'TextUnit', 'QuietUnit'),
+    @('UserPkg', '140000000', 'UserUnit'),
+    @('LatePkg', '150000000', 'LateQuiet', 'LateUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host24.pas' $Packages
+  Build-Ok $Stage 'plain24.pas' @('plain24.pas')
+  $Same = @('start: onetwowide',
+    'default: one one two wide hidden two', 'default user: one w1 user w2', 'default host: host one user hostwide',
+    'set: +one +one +two wide hidden +two', 'set user: +one w1 +user w2', 'set host: +host +one +user hostwide',
+    'unit: -one -one -two wide hidden -two', 'unit user: -one w1 +user w2', 'unit host: +host -one +user hostwide')
+  $Round = @('late init: late -one latewide latehidden', 'late: late late -one latewide latehidden',
+    'late: +late +late +one latewide latehidden', 'late: -late -late +one latewide latehidden', 'reset: one',
+    'late: late late -one latewide latehidden', 'late end: late latewide',
+    'late init: late -one latewide latehidden', 'late: late late -one latewide latehidden',
+    'late end: late latewide', 'unloaded +one +one changed')
+  Test-Lines $Stage 'plain24.exe' ($Same + @('plain24 ok'))
+  Test-Lines $Stage 'host24.exe' ($Same + $Round + $Round + @('late init: late -one latewide latehidden',
+    'late: +late +late +one latewide latehidden', 'host24 ok'))
 } catch {
   Add-Failure $_.Exception.Message
 }

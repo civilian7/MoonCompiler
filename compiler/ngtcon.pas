@@ -155,7 +155,7 @@ uses
    pbase,pexpr,
    { codegen }
    cpuinfo,cgbase,
-   wpobase
+   wpobase,fmodule
    ;
 
 {$maxfpuregisters 0}
@@ -519,10 +519,14 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
                 ((tcsym.owner.symtablelevel<=main_program_level) or
                  (current_old_block_type=bt_const))) then
               begin
+                { through the $indirect symbol: the resourcestring may be one of
+                  a unit in another package }
                 current_asmdata.ResStrInits.Concat(
                   TTCInitItem.Create(tcsym,curoffset,
-                  current_asmdata.RefAsmSymbol(make_mangledname('RESSTR',hsym.owner,hsym.name),AT_DATA),charpointertype)
+                  current_asmdata.RefAsmSymbol(make_mangledname('RESSTR',hsym.owner,hsym.name),AT_DATA,true),voidpointertype)
                 );
+                if hsym.owner.moduleid<>current_module.moduleid then
+                  current_module.addimportedsym(hsym);
                 Include(tcsym.varoptions,vo_force_finalize);
               end;
             if hsym.consttyp=constwresourcestring then

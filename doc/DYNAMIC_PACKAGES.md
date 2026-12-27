@@ -76,6 +76,19 @@ which only what the thread variables need is committed. A place is not given
 back when the package is unloaded: a package loaded again takes new places,
 and `LoadPackage` raises `EPackageError` when the reserve is used up.
 
+Typed constants whose value is a resourcestring or, on Windows, a `WideString`
+have a per-unit table, which a package exports (`RESSTRINITS_$<unit>`,
+`WIDEINITS_$<unit>`). A program lists those of the units it uses in tables of
+its own, also of units in its packages, and System sets the `WideString` values
+before any unit is initialized. A package has the same tables for the units it
+contains (`FPC_RESOURCESTRINGTABLES`, `FPC_RESSTRINITTABLES`,
+`FPC_WIDEINITTABLES`); `InitializePackage` hands them to
+`System.InitializeWideConstants` and `RegisterResourceStringTables`, so the
+constants are there before the units' initialization, and
+`SetResourceStrings`, `SetUnitResourceStrings` and `ResetResourceTables` reach
+the package's resourcestrings until `FinalizePackage`. A package loaded after
+the language was set starts with its own default texts.
+
 Exit procedures a package added with `AddExitProc` run when it is unloaded
 (`System.RunExitProcsIn`, the last added first) and leave the list. A hook put
 into `ExitProc` by hand is not seen: a package's unit uses `AddExitProc`.
@@ -109,7 +122,8 @@ stages: import from a required package, cross-package inheritance and
 `PACKAGEFLAGS`, design-time registration and the two rejections; versioned
 library names (`LIBSUFFIX`/`LIBPREFIX`) at load time and at run time; and the
 thread variables and exit procedures of a package loaded at run time
-(stage 12).
+(stage 12); and typed constants with a resourcestring or a `WideString` value,
+in linked packages and in one loaded at run time (stage 14).
 
 ## Limitations
 

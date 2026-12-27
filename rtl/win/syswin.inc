@@ -978,6 +978,7 @@ function Win32WideLower(const s : WideString) : WideString;
   end;
 
 type
+  PPWStrInitEntry = ^PWStrInitEntry;
   PWStrInitEntry = ^TWStrInitEntry;
   TWStrInitEntry = record
     addr: PPointer;
@@ -987,7 +988,7 @@ type
   PWStrInitTablesTable = ^TWStrInitTablesTable;
   TWStrInitTablesTable = packed record
     count  : sizeint;
-    tables : packed array [1..32767] of PWStrInitEntry;
+    tables : packed array [1..32767] of {$ifdef FPC_INDIRECT_STRINGINITS}PPWStrInitEntry{$else}PWStrInitEntry{$endif};
   end;
 
 var
@@ -1059,23 +1060,51 @@ procedure Win32GetCodePageCapabilities(cp: TSystemCodePage;
     Capabilities.IsSingleByte:=Info.MaxCharSize=1;
   end;
 
+procedure InitWideUnitConstants(ptable: PWStrInitEntry);
+  begin
+    while Assigned(ptable^.addr) do
+      begin
+        fpc_widestr_assign(ptable^.addr^, ptable^.data);
+        Inc(ptable);
+      end;
+  end;
+
+
+procedure InitializeWideConstants(Tables: Pointer);
+  var
+    i,j: longint;
+    ptable: PWStrInitEntry;
+    known: boolean;
+  begin
+    if Tables=nil then
+      exit;
+    for i:=1 to PWStrInitTablesTable(Tables)^.count do
+      begin
+        ptable:=PWStrInitTablesTable(Tables)^.tables[i]{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif};
+        { a unit the program uses has its values since the start, and may
+          have changed them }
+        known:=false;
+        for j:=1 to WStrInitTablesTable^.count do
+          if WStrInitTablesTable^.tables[j]{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif}=ptable then
+            begin
+              known:=true;
+              break;
+            end;
+        if not known then
+          InitWideUnitConstants(ptable);
+      end;
+  end;
+
+
 { there is a similar procedure in sysutils which inits the fields which
   are only relevant for the sysutils units }
 procedure InitWin32Widestrings;
   var
     i: longint;
-    ptable: PWStrInitEntry;
   begin
     { assign initial values to global Widestring typed consts }
     for i:=1 to WStrInitTablesTable^.count do
-      begin
-        ptable:=WStrInitTablesTable^.tables[i];
-        while Assigned(ptable^.addr) do
-          begin
-            fpc_widestr_assign(ptable^.addr^, ptable^.data);
-            Inc(ptable);
-          end;
-      end;
+      InitWideUnitConstants(WStrInitTablesTable^.tables[i]{$ifdef FPC_INDIRECT_STRINGINITS}^{$endif});
 
     { Note: since WideChar=UnicodeChar and PWideChar=PUnicodeChar,
       Wide2AnsiMoveProc is identical to Unicode2AnsiStrMoveProc. }

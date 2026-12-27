@@ -33,6 +33,7 @@ interface
   Function RewritePPU(const PPUFn:String;OutStream:TCStream):Boolean;
   procedure export_unit(u:tmodule);
   procedure export_package_initfinal;
+  procedure export_package_stringtables;
   procedure export_package_packageflags;
   procedure export_package_regprocs;
   procedure load_packages;
@@ -437,6 +438,10 @@ implementation
         procexport(make_mangledname('FINALIZE$',u.globalsymtable,''));
       if mf_threadvars in u.moduleflags then
         varexport(make_mangledname('THREADVARLIST',u.globalsymtable,''));
+      if mf_wideinits in u.moduleflags then
+        varexport(make_mangledname('WIDEINITS',u.globalsymtable,''));
+      if mf_resstrinits in u.moduleflags then
+        varexport(make_mangledname('RESSTRINITS',u.globalsymtable,''));
       if mf_has_resourcestrings in u.moduleflags then
         begin
           varexport(ctai_typedconstbuilder.get_vectorized_dead_strip_section_symbol_start('RESSTR',u.localsymtable,[]).name);
@@ -501,6 +506,21 @@ implementation
         per-image, so it does not clash with the host program's own
         (unexported) INITFINAL. }
       varexport('INITFINAL');
+    end;
+
+
+  procedure export_package_stringtables;
+    begin
+      { Emitted by tnodeutils under the names a program has them under, for
+        the units this package contains: the resourcestrings, the typed
+        constants that follow a resourcestring and the WideString typed
+        constants. A program lists the units it uses in tables of its own; a
+        loader hands these to the RTL for a package loaded at run time
+        (objpas.RegisterResourceStringTables, System.InitializeWideConstants).
+        The names are per-image, as INITFINAL is. }
+      varexport('FPC_RESOURCESTRINGTABLES');
+      varexport('FPC_RESSTRINITTABLES');
+      varexport('FPC_WIDEINITTABLES');
     end;
 
 

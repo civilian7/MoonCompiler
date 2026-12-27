@@ -1,0 +1,13 @@
+package LatePkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg,
+  TextPkg;
+
+contains
+  LateUnit,
+  LateQuiet;
+
+end.
