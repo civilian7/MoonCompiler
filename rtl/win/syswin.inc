@@ -449,6 +449,20 @@ Var
 {$define FPC_USE_SEH}
 {$endif}
 
+function IsProcessEnding: Boolean;
+  begin
+    if not IsLibrary then
+      exit(true);
+    case DLLInitState of
+      DLL_PROCESS_ATTACH :
+        IsProcessEnding:=false; { its initialization failed: the library is unloaded }
+      DLL_PROCESS_DETACH :
+        IsProcessEnding:=DLLparam<>0; { the reserved parameter: nil for FreeLibrary }
+      else
+        IsProcessEnding:=true; { Halt in one of its routines ends the process }
+    end;
+  end;
+
 function Dll_entry{$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}(constref info : TEntryInformation){$endif FPC_HAS_INDIRECT_ENTRY_INFORMATION} : longbool; [public,alias:'_FPC_DLL_Entry'];
   begin
 {$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}
@@ -519,12 +533,17 @@ function Dll_entry{$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}(constref info : TE
                InternalExit;
              end;
 
+           { At the end of the process the other threads were stopped wherever they were, perhaps with one of
+             these locks: only an unloaded library gives its memory back. }
+           if not IsProcessEnding then
+             begin
 {$ifndef LEGACYHEAP}
-           DoneHeapProcessWide; { Iterates alive “HeapInc.ThreadState”s so requires alive threadvars, careful. }
+               DoneHeapProcessWide; { Iterates alive “HeapInc.ThreadState”s so requires alive threadvars, careful. }
 {$endif ndef LEGACYHEAP}
-           SysReleaseThreadVars;
-           { Free TLS resources used by ThreadVars }
-           SysFiniMultiThreading;
+               SysReleaseThreadVars;
+               { Free TLS resources used by ThreadVars }
+               SysFiniMultiThreading;
+             end;
            DllProcessAttachPerformed:=false;
          end;
      end;
@@ -1160,7 +1179,9 @@ end;
 
 procedure WinFinalizeSystem; inline;
 begin
-  finalize_arguments;
+  { a thread still running at a program's end may read ParamStr }
+  if not IsProcessEnding then
+    finalize_arguments;
 end;
 
 {$ifndef wince}

@@ -108,16 +108,7 @@ begin
      { what about Input and Output ?? PM }
      { now handled, FPK }
    end;
-  if Ole32Dll <> 0 then
-    begin
-      WinFreeLibrary(Ole32Dll); { Careful, FreeLibrary should not be called from DllMain. }
-      Ole32Dll := 0;
-    end;
-  if OleAut32Dll <> 0 then
-    begin
-      WinFreeLibrary(OleAut32Dll);
-      OleAut32Dll := 0;
-    end;
+  { Ole32Dll and OleAut32Dll stay loaded: another thread may still be in them, ExitProcess lets them go }
 
   { call exitprocess, with cleanup as required }
   ExitProcess(exitcode);

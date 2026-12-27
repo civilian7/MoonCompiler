@@ -26,6 +26,27 @@ their specific producer, optimizer, and lifetime sites.
 | Edit a URI query | An unrelated literal plus, percent escape or bare field keeps its original wire spelling. Record copies retain independent edits. Reading a parameter by name still returns decoded text. | [Query edits](../RTL-test/semantic/uri_query_edits_semantic.dpr) |
 | Copy or inspect a modification time | A copy transfers the native modification time when the destination permits setting it. On Linux the local getters retain milliseconds, and the UTC getter distinguishes both instances of a repeated local hour. | [File timestamps](../RTL-test/semantic/ioutils_api_semantic.dpr) |
 
+## A program ends while its threads run
+
+A program that ended while another thread was starting or running could fail
+with an access violation instead of its exit code. After the last unit
+finalizer the memory manager was replaced by the system heap and gave its
+arenas back, the system heap followed, and only `ExitProcess` (`exit_group`)
+then stopped the other threads. A thread being started reads its parameters
+from the heap, and any other thread allocates or reads its blocks. On Windows
+the command line, `ole32.dll` and `oleaut32.dll` were given back in the same
+interval, and the TLS callback took the heap apart once more after the other
+threads had been stopped, perhaps inside its lock.
+
+When the process ends nothing is given back any more: the system takes it all.
+A library unloaded from a process that goes on gives everything back as before.
+`IsProcessEnding` in `System` is the one place which decides. Builds with a
+leak census hold the other threads at the entry of the memory manager while
+the heap is counted. Delphi 13 frees its heap before `ExitProcess` as well and
+fails in the same way; this is a deliberate difference.
+
+Regression test: [process end](../qualification/process-end/run_gate.py).
+
 ## Delimited text split at the requested starting position
 
 `TRegEx.Split` now consumes a nonempty delimiter beginning exactly at

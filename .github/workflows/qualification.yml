@@ -94,6 +94,9 @@ jobs:
           python3 qualification/managed-array-copy/run_gate.py \
             --compiler "$pp" --config "$cfg" \
             --output .qualification/ci-linux-managed-array
+          python3 qualification/process-end/run_gate.py \
+            --compiler "$pp" --config "$cfg" \
+            --output .qualification/ci-linux-process-end
           python3 qualification/compiler-private-ppu/run_ppu_private_crc_gate.py \
             --compiler "$pp" --config "$cfg" \
             --output .qualification/ci-linux-private-ppu
@@ -473,6 +476,10 @@ jobs:
             --compiler $Compiler --config $Config `
             --output .\.qualification\ci-win64-managed-array
           If ($LASTEXITCODE -ne 0) { throw 'Managed-array gate failed' }
+          python .\qualification\process-end\run_gate.py `
+            --compiler $Compiler --config $Config `
+            --output .\.qualification\ci-win64-process-end
+          If ($LASTEXITCODE -ne 0) { throw 'Process-end gate failed' }
           python .\qualification\compiler-private-ppu\run_ppu_private_crc_gate.py `
             --compiler $Compiler --config $Config `
             --output .\.qualification\ci-win64-private-ppu

@@ -55,6 +55,13 @@ procedure GetMemoryManager(var MemMgr: TMemoryManager);
 procedure SetMemoryManager(const MemMgr: TMemoryManager);
 function  IsMemoryManagerSet: Boolean;
 
+{ Whether what runs at the end runs because the process ends: a program's end, or a library's while the process
+  that loaded it ends.  Other threads may still run then (a program's end stops them in ExitProcess, after all of
+  this) and touch any block they have, so no memory is given back: the system takes it all.  False while a library
+  is unloaded from a process that goes on: there everything is given back.  Meaningful from the finalization of the
+  units on. }
+function IsProcessEnding: Boolean;
+
 {$ifdef FPC_HAS_FEATURE_HEAP}
 type
   TMemoryManagerFinalizeProc = procedure;
@@ -63,7 +70,8 @@ type
   every unit finalizer and its own late heap releases have completed.  A custom
   memory manager which owns process-wide arenas can use this point for its
   final leak census and teardown; ExitProc is too early because it runs before
-  unit finalization. }
+  unit finalization.  When IsProcessEnding, other threads may still allocate:
+  the callback must leave the manager installed and its memory in place. }
 procedure SetMemoryManagerFinalizeProc(Proc: TMemoryManagerFinalizeProc);
 {$endif FPC_HAS_FEATURE_HEAP}
 

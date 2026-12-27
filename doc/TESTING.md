@@ -162,6 +162,7 @@ python .\qualification\compiler-private-ppu\run_ppu_private_crc_gate.py --compil
 python .\qualification\compiler-alias-lifetime\run_alias_lifetime_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\compiler-alias-lifetime\run_alias_reload_gate.py --source .\compiler --compiler <ppcx64> --build-config <vanilla-fpc.cfg> --msg2inc <installed-msg2inc> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\managed-array-copy\run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
+python .\qualification\process-end\run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 .\qualification\build-driver\atomic_swap.ps1
 python .\qualification\build-driver\config_contract_gate.py
 python .\qualification\build-driver\product_config_gate.py
@@ -210,6 +211,7 @@ python3 ./qualification/compiler-private-ppu/run_ppu_private_crc_gate.py --compi
 python3 ./qualification/compiler-alias-lifetime/run_alias_lifetime_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python3 ./qualification/compiler-alias-lifetime/run_alias_reload_gate.py --source ./compiler --compiler <ppcx64> --build-config <vanilla-fpc.cfg> --msg2inc <installed-msg2inc> --config <moon-base.cfg> --output <new-directory>
 python3 ./qualification/managed-array-copy/run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
+python3 ./qualification/process-end/run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 ./qualification/build-driver/atomic_swap.sh
 python3 ./qualification/build-driver/config_contract_gate.py
 python3 ./qualification/build-driver/product_config_gate.py

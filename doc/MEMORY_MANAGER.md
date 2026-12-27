@@ -255,10 +255,22 @@ point, earlier runtime units may still finalize strings, interfaces, and other
 managed values allocated by the same allocator.
 
 Moon RTL provides a post-finalization callback. Once every unit has finished,
-the MM performs a leak census, restores the previous manager, and frees the
-arenas. This preserves correct lifetime, a working leak report, and complete
-process cleanup. Early teardown remains available only for specialized
-diagnostics through `FPCMM_UNINSTALL_AT_EXIT`.
+the MM performs a leak census. A library unloaded from a process that goes on
+then restores the previous manager and frees the arenas. A program that ends
+does neither: its other threads still run until `ExitProcess` (or
+`exit_group`) stops them, and may be starting, allocating or reading a block.
+The manager stays installed and the system takes the memory with the process.
+The system heap, the thread variables and the command line follow the same
+rule, and so does a Win64 library whose process ends. `IsProcessEnding` in the
+`System` unit tells the two cases apart.
+
+The census builds (`FPCMM_REPORTMEMORYLEAKS`, `FPCX64MM_DIAGNOSTIC`) hold other
+threads at the entry of the manager while the heap is counted, so a running
+thread cannot make a sound heap read as corrupt. What such a thread owns at
+that moment is still allocated and is reported, as in Delphi.
+
+Early teardown remains available only for specialized diagnostics through
+`FPCMM_UNINSTALL_AT_EXIT`.
 
 ### Memory telemetry
 
