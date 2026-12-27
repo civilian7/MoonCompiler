@@ -364,6 +364,9 @@ run_warned suspicious_typecast 4143
 run_case charset_elements_unleashed CHARSET_ELEMENTS_OK plain
 run_case charset_elements_delphi CHARSET_ELEMENTS_OK plain
 run_rejected charset_constants_rejected 'There were 9 errors'
+run_case chararray_overload_delphi CHARARRAY_OVERLOAD_OK plain
+run_case chararray_overload_unleashed CHARARRAY_OVERLOAD_OK plain
+run_rejected chararray_overload_rejected "Can't determine which overloaded function to call"
 run_rejected safecall_nostackframe_rejected 'Procedure directive "NOSTACKFRAME" cannot be used with "SAFECALL"'
 # an anonymous function held by a reference type written inside a generic
 run_case generic_inline_funcref GENERIC_INLINE_FUNCREF_OK plain
@@ -489,6 +492,10 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/charset_elements_delphi.pas" \
     "$ROOT/tests/smoke/charset_elements.inc" \
     "$ROOT/tests/smoke/charset_elements_forms.inc" \
+    "$ROOT/tests/smoke/chararray_overload.inc" \
+    "$ROOT/tests/smoke/chararray_overload_delphi.pas" \
+    "$ROOT/tests/smoke/chararray_overload_unleashed.pas" \
+    "$ROOT/tests/smoke/chararray_overload_rejected.pas" \
     "$ROOT/tests/smoke/safecall_nostackframe_rejected.pas" \
     "$ROOT/tests/smoke/generic_inline_funcref.pas" \
     "$ROOT/tests/smoke/method_value_receivers.pas" \
@@ -522,4 +529,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=56 warned=1 negative=16 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=58 warned=1 negative=17 modes=3"
