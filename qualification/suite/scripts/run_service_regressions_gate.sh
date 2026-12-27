@@ -332,6 +332,7 @@ run_case safecall_assembler SAFECALL_ASSEMBLER_OK plain
 run_case safecall_managed_result SAFECALL_MANAGED_RESULT_OK plain
 run_case charset_constants_unleashed CHARSET_CONSTANTS_OK plain
 run_case charset_constants_delphi CHARSET_CONSTANTS_OK plain
+run_case charset_small_include CHARSET_SMALL_INCLUDE_OK plain
 run_rejected charset_constants_rejected 'There were 7 errors'
 run_rejected safecall_nostackframe_rejected 'Procedure directive "NOSTACKFRAME" cannot be used with "SAFECALL"'
 # an anonymous function held by a reference type written inside a generic
@@ -441,6 +442,7 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/charset_constants_delphi.pas" \
     "$ROOT/tests/smoke/charset_constants.inc" \
     "$ROOT/tests/smoke/charset_constants_rejected.pas" \
+    "$ROOT/tests/smoke/charset_small_include.pas" \
     "$ROOT/tests/smoke/safecall_nostackframe_rejected.pas" \
     "$ROOT/tests/smoke/generic_inline_funcref.pas" \
     "$ROOT/tests/smoke/method_value_receivers.pas" \
@@ -474,4 +476,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=45 negative=16 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=46 negative=16 modes=3"

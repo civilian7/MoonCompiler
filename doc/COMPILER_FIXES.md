@@ -2569,6 +2569,16 @@ Permanent regression tests, part of `run_service_regressions_gate`:
   (in both modes, over all UTF-16 code units)
 - [qualification/suite/tests/smoke/charset_constants_rejected.pas](../qualification/suite/tests/smoke/charset_constants_rejected.pas)
 
+## Include and Exclude in a small set of characters
+
+`Include(S, C)` with a variable `C` and a set of a few characters that does not
+start at `#0` (`set of 'a'..'d'`, one byte) stopped the x86 compiler with
+internal error 200306031: the subtraction of the set base was emitted for the
+one-byte element type on the register the element had already been widened to.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/charset_small_include.pas](../qualification/suite/tests/smoke/charset_small_include.pas)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a
