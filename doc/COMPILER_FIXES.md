@@ -2064,11 +2064,23 @@ one to `PWideChar` are equally good, and both forms are declared. In the Delphi
 modes the string of the array's width wins such a tie, a pointer to its first
 character comes after it, and `UnicodeString` comes before `WideString`; an open
 array is the same. Measured with Delphi 13 (37.0). It decides a tie only: another
-argument that converts better still picks its overload, two arguments that prefer
-different ones leave the call undecided, as in Delphi, and a call that compiled
-before calls what it called. That leaves one difference: an `array of AnsiChar` of at
-most 255 characters goes to `PAnsiChar` rather than to `AnsiString`, because its
-conversion to `AnsiString` ranks lower.
+argument that converts better still picks its overload, and two arguments that prefer
+different ones leave the call undecided, as in Delphi. An `array of AnsiChar` of at
+most 255 characters still goes to `PAnsiChar` rather than to `AnsiString`, because
+its conversion to `AnsiString` ranks lower.
+
+String against pointer is decided before `Integer` against `Cardinal` (and `Int64`
+against `UInt64`) is. So one kind of call that compiled before now calls another
+routine, the one Delphi calls: with `F(P: PWideChar; N: Integer)` and
+`F(const S: string; N: Cardinal)`, an array and a `Byte` or a `Word` go to
+`string, Cardinal`; it was `PWideChar, Integer`. Where Delphi reports an ambiguous
+call the choice made before stays (`WideString, Integer` and `string, Cardinal`),
+and between `UInt64` and a smaller unsigned type, where Delphi goes by the value and
+the sign of the argument, nothing new is decided. Of 3979 measured calls 49 changed
+and 146 are new, all to Delphi's choice.
+
+Where `WideString` is `UnicodeString` (not Windows) the two are one type and nothing
+is preferred between them.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/chararray_overload.inc](../qualification/suite/tests/smoke/chararray_overload.inc)
