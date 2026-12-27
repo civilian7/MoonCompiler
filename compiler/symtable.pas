@@ -4124,7 +4124,8 @@ implementation
         isspezproc : boolean;
 
       { a generic declared in a generic is a type of each specialization of the
-        outer one; seen from there the outer generic owns it too }
+        outer one; seen from there the outer generic owns it too. A type declared
+        in a method sees what the method does, such as the type parameters }
       function belongs_to(nesteddef,ownerdef:tdef):boolean;
         begin
           repeat
@@ -4134,7 +4135,15 @@ implementation
             while not (df_specialization in tstoreddef(nesteddef).defoptions) or
                   not assigned(tstoreddef(nesteddef).genericdef) do
               begin
-                if not (nesteddef.owner.symtabletype in [objectsymtable,recordsymtable]) then
+                if (nesteddef.owner.symtabletype in [localsymtable,parasymtable]) and
+                   assigned(nesteddef.owner.defowner) and
+                   (nesteddef.owner.defowner.typ=procdef) and
+                   assigned(tprocdef(nesteddef.owner.defowner).struct) then
+                  begin
+                    result:=belongs_to(tprocdef(nesteddef.owner.defowner).struct,ownerdef);
+                    exit;
+                  end;
+                if not (nesteddef.owner.symtabletype in [objectsymtable,recordsymtable,arraysymtable]) then
                   exit;
                 nesteddef:=tdef(nesteddef.owner.defowner);
               end;

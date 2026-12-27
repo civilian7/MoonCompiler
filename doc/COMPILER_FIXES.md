@@ -2073,6 +2073,38 @@ conversion to `AnsiString` ranks lower.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/chararray_overload.inc](../qualification/suite/tests/smoke/chararray_overload.inc)
 
+## Anonymous records and nested specializations in generics
+
+`array of record Value: T; end` in a generic class ended the compiler with an
+access violation when the class was specialized (FPC #41541): the record was marked
+as a specialization without its definition in the generic. The definition of an
+array's element is now passed on, one dimension at a time.
+
+A record of `T` as a local variable or a local type of a generic's method was
+"Identifier not found T". The type parameter is strict private, and a type declared
+in a method did not count as inside the class. It does now, so the class's own
+strict private types are known there too, as in Delphi.
+
+A generic method with a parameter like `TGen1<TGen2<T>>`, called from another generic
+method, ended the compiler with an access violation (FPC #41594): the name of the
+type was made before the method had its symbol.
+
+`const Arrays: array of TGenericArray<T>` in a generic method did not match its own
+declaration (FPC #41614): equal specializations were exact as a parameter, not as the
+element of an open array.
+
+Delphi 13 (37.0) takes all of these and the results are the same.
+
+Permanent regression tests, part of `run_service_regressions_gate`:
+[generic_anonymous_record.pas](../qualification/suite/tests/smoke/generic_anonymous_record.pas),
+[generic_method_headers.pas](../qualification/suite/tests/smoke/generic_method_headers.pas)
+
+## A `**` tree supplies sources only
+
+A unit whose ppu a configuration pins was also looked for in the trees given with
+`**`, folder by folder, though those supply sources and never ppus. Gate:
+`product_config_gate.py`.
+
 ## A generic type that names itself for another type
 
 `TGen<T> = class Other: TGen<Byte>; end` failed with a syntax error at the
