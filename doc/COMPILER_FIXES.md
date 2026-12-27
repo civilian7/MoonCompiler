@@ -2076,7 +2076,10 @@ routine, the one Delphi calls: with `F(P: PWideChar; N: Integer)` and
 `string, Cardinal`; it was `PWideChar, Integer`. Where Delphi reports an ambiguous
 call the choice made before stays (`WideString, Integer` and `string, Cardinal`),
 and between `UInt64` and a smaller unsigned type, where Delphi goes by the value and
-the sign of the argument, nothing new is decided. Of 3979 measured calls 49 changed
+the sign of the argument, nothing new is decided. With `Int64` against `UInt64` a signed argument or a
+constant within `Integer` still goes to `PWideChar, Int64`, and with `Integer`
+against `Cardinal` a positive constant to `PWideChar, Integer`, as before; Delphi
+calls the string there. Of 3979 measured calls 49 changed
 and 146 are new, all to Delphi's choice.
 
 Where `WideString` is `UnicodeString` (not Windows) the two are one type and nothing
