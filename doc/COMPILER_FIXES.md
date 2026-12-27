@@ -2618,6 +2618,24 @@ there is known to the other contained units, which use it by name.
 Permanent regression test:
 [qualification/compiler-named-units](../qualification/compiler-named-units/README.md)
 
+## A package with nothing to relocate
+
+A package or library whose code holds no absolute address was linked with the
+"relocations stripped" flag, because the empty `.reloc` section is left out.
+The Windows loader moves no image with that flag, so where the preferred address
+was in use the load failed with error 487. The flag is now set only where the
+relocations were not collected (`-WN`, and a program without `-WR`): there an
+absolute address may be in the code without a note of it. The PE format defines
+the flag as "must be loaded at its preferred base address"; `DllCharacteristics`
+is not changed by this, and `{$SETPEOPTFLAGS $140}` (`DYNAMIC_BASE`, `NX_COMPAT`)
+now works for such a library too.
+
+With a separate debug file (`-Xg`) the image is laid out twice, and the second
+time missed the section the first had left out: internal error 2012072403.
+
+Permanent regression test:
+[qualification/compiler-package-image](../qualification/compiler-package-image/README.md)
+
 ## A `reference to` type written inside a generic
 
 A function reference type written in the var section of a method of a

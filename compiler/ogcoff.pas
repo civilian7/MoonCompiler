@@ -214,6 +214,9 @@ interface
          nsyms,
          sympos    : aword;
          datapos_offset: longword;
+         { the base relocations of the image were collected, none if it has no
+           .reloc section }
+         FRelocsGenerated : boolean;
          function  totalheadersize:longword;
          procedure ExeSectionList_pass2_header(p:TObject;arg:pointer);
          procedure write_symbol(const name:string;value:aword;section:smallint;typ,aux:byte);
@@ -244,7 +247,6 @@ interface
          idata5objsection,
          idata6objsection,
          idata7objsection : TObjSection;
-         FRelocsGenerated : boolean;
          procedure GenerateRelocs;
        public
          constructor create;override;
@@ -3385,7 +3387,10 @@ const pemagic : array[0..3] of byte = (
               header.flag:=header.flag or PE_FILE_32BIT_MACHINE;
             if IsSharedLibrary then
               header.flag:=header.flag or PE_FILE_DLL;
-            if FindExeSection('.reloc')=nil then
+            { the loader refuses to move an image with this flag. One whose
+              relocations were collected and are none may lie anywhere; the
+              flag is for an image whose addresses nobody noted down }
+            if (FindExeSection('.reloc')=nil) and not FRelocsGenerated then
               header.flag:=header.flag or PE_FILE_RELOCS_STRIPPED;
             if (FindExeSection('.stab')=nil) and
                (FindExeSection('.debug_info')=nil) and
@@ -3959,9 +3964,12 @@ const pemagic : array[0..3] of byte = (
         if RelocSection then
           begin
             exesec:=FindExeSection('.reloc');
-            if exesec=nil then
+            { a separate debug file (-Xg) lays the image out twice: the first
+              time dropped the section if there was nothing to relocate }
+            if assigned(exesec) then
+              exesec.Disabled:=false
+            else if not FRelocsGenerated then
               InternalError(2012072403);
-            exesec.Disabled:=false;
           end;
         inherited;
       end;
@@ -3981,10 +3989,10 @@ const pemagic : array[0..3] of byte = (
                 Emitting the section anyway produces a zero-VirtualSize
                 section header whose RVA collides with the next section,
                 and the loader rejects the DLL with ERROR_BAD_EXE_FORMAT.
-                Drop the empty section instead: the PE header writer then
-                sets PE_FILE_RELOCS_STRIPPED (it checks for the section's
-                absence) and UpdateDataDir leaves the reloc directory
-                zeroed. }
+                Drop the empty section instead: UpdateDataDir leaves the
+                reloc directory zeroed. The image still may be loaded at any
+                address, so the PE header writer does not set
+                PE_FILE_RELOCS_STRIPPED (FRelocsGenerated). }
               exesec:=FindExeSection('.reloc');
               if assigned(exesec) then
                 begin
