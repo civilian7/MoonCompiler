@@ -89,12 +89,8 @@ procedure Exec_Tls_callback(Handle : pointer; reason : Dword; Reserved : pointer
          {$endif ndef LEGACYHEAP}
            InitSystemThreads;
          end;
-       DLL_PROCESS_DETACH :
-         begin
-         {$ifndef LEGACYHEAP}
-           DoneHeapProcessWide;
-         {$endif ndef LEGACYHEAP}
-         end;
+       { DLL_PROCESS_DETACH: nothing.  The process ends and its other threads were stopped wherever they were,
+         perhaps inside the heap with its lock: neither the heap nor the lock may be touched any more. }
        DLL_THREAD_ATTACH :
          begin
          {  !!! SysInitMultithreading must NOT be called here. Windows guarantees that

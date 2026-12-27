@@ -6850,7 +6850,8 @@ end;
 
 {$endif FPCMM_REPORTMEMORYLEAKS}
 
-procedure FreeMediumPool(var Info: TMediumBlockInfo);
+// Release=false: only the leak report, the pools stay as they are
+procedure FreeMediumPool(var Info: TMediumBlockInfo; Release: boolean);
 var
   medium, nextmedium: PMediumBlockPoolHeader;
   bin: PMediumFreeBlock;
@@ -6862,7 +6863,8 @@ begin
   {$ifdef FPCMM_REPORTMEMORYLEAKS}
   list := Info.LastFree;
   {$endif FPCMM_REPORTMEMORYLEAKS}
-  Info.LastFree := nil;
+  if Release then
+    Info.LastFree := nil;
   // All pools owned by Info are released just below. Calling the generic
   // _FreeMem() dispatcher here is both redundant and wrong for a pending
   // small-pool medium block: IsSmallBlockPoolInUseFlag has the same value as
@@ -6883,8 +6885,23 @@ begin
     MediumMemoryLeakReport(Info, medium);
     {$endif FPCMM_REPORTMEMORYLEAKS}
     nextmedium := medium.NextMediumBlockPoolHeader;
-    FreeMedium(medium, Info);
+    if Release then
+      FreeMedium(medium, Info);
     medium := nextmedium;
+  end;
+  if not Release then
+  begin
+    {$ifdef FPCMM_REPORTMEMORYLEAKS}
+    // the blocks marked free for the report are still pending
+    list := Info.LastFree;
+    while list <> nil do
+    begin
+      PPtrUInt(PByte(list) - BlockHeaderSize)^ :=
+        PPtrUInt(PByte(list) - BlockHeaderSize)^ and not PtrUInt(IsFreeBlockFlag);
+      list := list^;
+    end;
+    {$endif FPCMM_REPORTMEMORYLEAKS}
+    exit;
   end;
   Info.PoolsCircularList.PreviousMediumBlockPoolHeader := @Info.PoolsCircularList;
   Info.PoolsCircularList.NextMediumBlockPoolHeader := @Info.PoolsCircularList;
@@ -7091,7 +7108,9 @@ begin
 end;
 {$endif FPCMM_MEDIUMLASTFREE_TEST}
 
-procedure FreeAllMemory;
+// Release=false: only the leak report of a process which ends, where nothing is
+// given back and the manager stays usable; no other thread may be inside it then
+procedure FinishAllMemory(Release: boolean);
 var
   large, nextlarge: PLargeBlockHeader;
   p: PSmallBlockType;
@@ -7122,10 +7141,13 @@ begin
   p := @SmallBlockInfo;
   for i := 1 to NumSmallInfoBlock do
   begin
-    p^.PreviousPartiallyFreePool := pointer(p);
-    p^.NextPartiallyFreePool := pointer(p);
-    p^.NextSequentialFeedBlockAddress := pointer(1);
-    p^.MaxSequentialFeedBlockAddress := nil;
+    if Release then
+    begin
+      p^.PreviousPartiallyFreePool := pointer(p);
+      p^.NextPartiallyFreePool := pointer(p);
+      p^.NextSequentialFeedBlockAddress := pointer(1);
+      p^.MaxSequentialFeedBlockAddress := nil;
+    end;
     {$ifdef FPCMM_REPORTMEMORYLEAKS}
     leak := p^.GetmemCount - p^.FreememCount;
     if leak <> 0 then
@@ -7144,13 +7166,13 @@ begin
   {$endif FPCMM_REPORTMEMORYLEAKS}
   {$ifdef FPCMM_SMALLNOTWITHMEDIUM}
   for i := 0 to high(SmallMediumBlockInfo) do
-    FreeMediumPool(SmallMediumBlockInfo[i]);
+    FreeMediumPool(SmallMediumBlockInfo[i], Release);
   {$endif FPCMM_SMALLNOTWITHMEDIUM}
   {$ifdef FPCMM_MS_MEDIUM}
   for i := 1 to high(MediumBlockInfoExtra) do
-    FreeMediumPool(MediumBlockInfoExtra[i]);
+    FreeMediumPool(MediumBlockInfoExtra[i], Release);
   {$endif FPCMM_MS_MEDIUM}
-  FreeMediumPool(MediumBlockInfo);
+  FreeMediumPool(MediumBlockInfo, Release);
   {$ifdef FPCMM_REPORTMEMORYLEAKS_EXPERIMENTAL}
   if ObjectLeaksCount <> 0 then
     writeln(' Total objects leaks = ', ObjectLeaksCount);
@@ -7164,14 +7186,23 @@ begin
     writeln(' large block leak of ', size, ' bytes');
     {$endif FPCMM_REPORTMEMORYLEAKS}
     nextlarge := large.NextLargeBlockHeader;
-    FreeLarge(large, size);
+    if Release then
+      FreeLarge(large, size);
     large := nextlarge;
   end;
-  LargeBlocksCircularList.PreviousLargeBlockHeader := @LargeBlocksCircularList;
-  LargeBlocksCircularList.NextLargeBlockHeader := @LargeBlocksCircularList;
+  if Release then
+  begin
+    LargeBlocksCircularList.PreviousLargeBlockHeader := @LargeBlocksCircularList;
+    LargeBlocksCircularList.NextLargeBlockHeader := @LargeBlocksCircularList;
+  end;
   {$ifdef FPCMM_REPORTMEMORYLEAKS}
   writeln('FPCMM_REPORTMEMORYLEAKS_DONE');
   {$endif FPCMM_REPORTMEMORYLEAKS}
+end;
+
+procedure FreeAllMemory;
+begin
+  FinishAllMemory(true);
 end;
 
 {$I+}
@@ -7243,16 +7274,102 @@ end;
 
 {$ifndef FPCMM_STANDALONE}
 
+{$if defined(FPCX64MM_DIAGNOSTIC_ACTIVE) or defined(FPCMM_REPORTMEMORYLEAKS)}
+{$define FPCMM_EXIT_GATE}
+// A program's other threads still run when its leaks are counted: counted while
+// they allocate, a sound heap would read as corrupt and blocks between two
+// states as leaks. These builds therefore pass every call through a gate, and
+// the thread which counts closes it. The product build has none of this.
+
+var
+  ExitGateInside: LongInt;
+  ExitGateCloser: PtrUInt; // the thread which closed it, 0 = open
+
+procedure ExitGateEnter;
+begin
+  repeat
+    InterlockedIncrement(ExitGateInside);
+    // the locked increment orders this read behind it
+    if (ExitGateCloser = 0) or (ExitGateCloser = PtrUInt(GetCurrentThreadId)) then
+      exit;
+    InterlockedDecrement(ExitGateInside);
+    while ExitGateCloser <> 0 do
+      ThreadSwitch; // the process ends under this thread
+  until false;
+end;
+
+procedure ExitGateLeave; inline;
+begin
+  InterlockedDecrement(ExitGateInside);
+end;
+
+procedure ExitGateClose;
+var
+  spins: integer;
+begin
+  InterlockedExchange64(Int64(ExitGateCloser), Int64(PtrUInt(GetCurrentThreadId)));
+  // Bounded: a thread stopped inside, or the first violation which halted this
+  // one inside, never leaves.
+  for spins := 1 to 100000 do
+    if InterlockedExchangeAdd(ExitGateInside, 0) = 0 then
+      exit
+    else
+      ThreadSwitch;
+end;
+
+function GatedGetMem(Size: PtrUInt): pointer;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugGetMem {$else} _GetMem {$endif} (Size);
+  ExitGateLeave;
+end;
+
+function GatedAllocMem(Size: PtrUInt): pointer;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugAllocMem {$else} _AllocMem {$endif} (Size);
+  ExitGateLeave;
+end;
+
+function GatedFreeMem(P: pointer): PtrUInt;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugFreeMem {$else} _FreeMem {$endif} (P);
+  ExitGateLeave;
+end;
+
+function GatedFreeMemSize(P: pointer; Size: PtrUInt): PtrUInt;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugFreeMemSize {$else} _FreeMemSize {$endif} (P, Size);
+  ExitGateLeave;
+end;
+
+function GatedReallocMem(var P: pointer; Size: PtrUInt): pointer;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugReallocMem {$else} _ReallocMem {$endif} (P, Size);
+  ExitGateLeave;
+end;
+
+function GatedMemSize(P: pointer): PtrUInt;
+begin
+  ExitGateEnter;
+  result := {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE} DebugMemSize {$else} _MemSize {$endif} (P);
+  ExitGateLeave;
+end;
+{$endif}
+
 const
   NewMM: TMemoryManager = (
     NeedLock:         false;
-    {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE}
-    GetMem:           @DebugGetMem;
-    FreeMem:          @DebugFreeMem;
-    FreememSize:      @DebugFreeMemSize;
-    AllocMem:         @DebugAllocMem;
-    ReallocMem:       @DebugReallocMem;
-    MemSize:          @DebugMemSize;
+    {$ifdef FPCMM_EXIT_GATE}
+    GetMem:           @GatedGetMem;
+    FreeMem:          @GatedFreeMem;
+    FreememSize:      @GatedFreeMemSize;
+    AllocMem:         @GatedAllocMem;
+    ReallocMem:       @GatedReallocMem;
+    MemSize:          @GatedMemSize;
     {$else}
     GetMem:           @_Getmem;
     FreeMem:          @_FreeMem;
@@ -7260,7 +7377,7 @@ const
     AllocMem:         @_AllocMem;
     ReallocMem:       @_ReAllocMem;
     MemSize:          @_MemSize;
-    {$endif FPCX64MM_DIAGNOSTIC_ACTIVE}
+    {$endif FPCMM_EXIT_GATE}
     InitThread:       nil;
     DoneThread:       nil;
     RelocateHeap:     nil;
@@ -7593,14 +7710,37 @@ begin
 end;
 {$endif}
 
+// In a process which ends other threads may still allocate: the manager stays
+// installed and keeps its memory, which the system takes with the process. A
+// library unloaded from a process which goes on gives everything back.
 procedure FinalizeInstalledMemoryManager;
+{$ifndef FPCMM_UNINSTALL_AT_EXIT}
+var
+  ending: boolean;
+{$endif FPCMM_UNINSTALL_AT_EXIT}
 begin
+  {$ifndef FPCMM_UNINSTALL_AT_EXIT}
+  ending := IsProcessEnding;
+  {$ifdef FPCMM_EXIT_GATE}
+  if ending then
+    ExitGateClose; // stays closed until the process is gone
+  {$endif FPCMM_EXIT_GATE}
+  {$endif FPCMM_UNINSTALL_AT_EXIT}
   {$ifdef FPCX64MM_DIAGNOSTIC_ACTIVE}
   Fpcx64mmDebugVerifyHeap;
   DiagReportLeaks;
   {$endif FPCX64MM_DIAGNOSTIC_ACTIVE}
-  SetMemoryManager(OldMM);
-  FreeAllMemory;
+  {$ifndef FPCMM_UNINSTALL_AT_EXIT}
+  if ending then
+    {$ifdef FPCMM_REPORTMEMORYLEAKS}
+    FinishAllMemory({Release=}false)
+    {$endif FPCMM_REPORTMEMORYLEAKS}
+  else
+  {$endif FPCMM_UNINSTALL_AT_EXIT}
+  begin
+    SetMemoryManager(OldMM);
+    FreeAllMemory;
+  end;
   {$if defined(FPCX64MM_DIAGNOSTIC_ACTIVE) or
       defined(FPCMM_REPORTMEMORYLEAKS)}
   Flush(Output);

@@ -37,6 +37,7 @@
     "dwarf_interop": ["qualification/suite"],
     "mm_failure": ["qualification/memory-manager"],
     "managed_array": ["qualification/managed-array-copy"],
+    "process_end": ["qualification/process-end"],
     "private_ppu": ["qualification/compiler-private-ppu"],
     "resource_case": ["qualification/compiler-resource-case", "compiler/comprsrc.pas", "compiler/scandir.pas", "compiler/cfileutl.pas", "compiler/fppu.pas"],
     "resource_paths": ["qualification/compiler-resource-paths", "packages/fcl-res/src", "utils/fpcres", "compiler/comprsrc.pas"],
@@ -1066,6 +1067,42 @@
       ],
       "resource": "managed_array",
       "estimated_seconds_by_platform": {"win64": 3, "linux": 2},
+      "timeout": 3600
+    },
+    {
+      "id": "process_end",
+      "mode": "medium",
+      "platforms": [
+        "win64",
+        "linux"
+      ],
+      "commands": {
+        "win64": [
+          "{python}",
+          "{root}/qualification/process-end/run_gate.py",
+          "--compiler",
+          "{pp}",
+          "--config",
+          "{cfg}",
+          "--output",
+          "{job_dir}/out"
+        ],
+        "linux": [
+          "{python}",
+          "{root}/qualification/process-end/run_gate.py",
+          "--compiler",
+          "{pp}",
+          "--config",
+          "{cfg}",
+          "--output",
+          "{job_dir}/out"
+        ]
+      },
+      "needs": [
+        "build"
+      ],
+      "resource": "process_end",
+      "estimated_seconds_by_platform": {"win64": 60, "linux": 30},
       "timeout": 3600
     },
     {

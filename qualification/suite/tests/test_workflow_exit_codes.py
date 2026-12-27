@@ -175,6 +175,7 @@ class StandChainContracts(unittest.TestCase):
         ).replace('\\', '/')
         for gate in (
             'qualification/managed-array-copy/run_gate.py',
+            'qualification/process-end/run_gate.py',
             'qualification/compiler-private-ppu/run_ppu_private_crc_gate.py',
             'qualification/compiler-resource-paths/run_gate.py',
             'qualification/compiler-alias-lifetime/run_alias_lifetime_gate.py',

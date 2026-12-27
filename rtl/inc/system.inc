@@ -1361,6 +1361,14 @@ begin
 end;
 {$endif FPC_HAS_FEATURE_CONSOLEIO}
 
+{$ifndef WINDOWS}
+{ Windows: syswin.inc.  A library's finalizers cannot tell here whether the process ends: unloaded, then. }
+function IsProcessEnding: Boolean;
+begin
+  IsProcessEnding:=not IsLibrary;
+end;
+{$endif WINDOWS}
+
 Procedure InternalExit;
 var
   current_exit : Procedure;
@@ -1443,7 +1451,7 @@ Begin
 {$ifdef LINUX}
   {sysfreemem already checks for nil}
   { Do not try to do anything if the heap manager already reported an error }
-  if (errorcode<>203) and (errorcode<>204) then
+  if (errorcode<>203) and (errorcode<>204) and not IsProcessEnding then
     sysfreemem(calculated_cmdline);
 {$endif}
 {$ifdef BSD}
@@ -1460,7 +1468,10 @@ Begin
 {$endif FPC_HAS_FEATURE_HEAP}
 
 {$if defined(FPC_HAS_FEATURE_HEAP) and not defined(HAS_MEMORYMANAGER)}
-  FinalizeHeap;
+  { A program's threads still run here, one of them perhaps still starting with
+    its parameters in this heap: the memory stays theirs until the process ends. }
+  if not IsProcessEnding then
+    FinalizeHeap;
 {$endif FPC_HAS_FEATURE_HEAP and not HAS_MEMORYMANAGER}
 {$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID) and defined(FPC_HAS_FEATURE_THREADING)}
   { Unit finalizers, stdio and the memory manager still use threadvars.
