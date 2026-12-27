@@ -90,6 +90,7 @@ interface
           function simplify(forinline : boolean):tnode;override;
           function pass_1 : tnode;override;
         protected
+          function not_in_empty_set:tnode;
        end;
        tinnodeclass = class of tinnode;
 
@@ -433,15 +434,31 @@ implementation
              result:=t;
              exit;
            end
-         { ... in [] is always false }
-         else if is_emptyset(right) and
-           not(might_have_sideeffects(left,[mhs_exceptions])) then
-           begin
-             t:=cordconstnode.create(1, pasbool1type, false);
-             typecheckpass(t);
-             result:=t;
-             exit;
-           end;
+         { ... in [] is always false: a set given to an inlined routine }
+         else if is_emptyset(right) then
+           result:=not_in_empty_set;
+      end;
+
+
+    { False, once the left side was evaluated if that does more than give a value }
+    function tinnode.not_in_empty_set:tnode;
+      var
+        statements : tstatementnode;
+        temp : ttempcreatenode;
+      begin
+        if might_have_sideeffects(left,[mhs_exceptions]) then
+          begin
+            result:=internalstatements(statements);
+            temp:=ctempcreatenode.create(left.resultdef,left.resultdef.size,tt_persistent,true);
+            addstatement(statements,temp);
+            addstatement(statements,cassignmentnode.create_internal(ctemprefnode.create(temp),left));
+            left:=nil;
+            addstatement(statements,ctempdeletenode.create(temp));
+            addstatement(statements,cordconstnode.create(0,pasbool1type,false));
+          end
+        else
+          result:=cordconstnode.create(0,pasbool1type,false);
+        typecheckpass(result);
       end;
 
 

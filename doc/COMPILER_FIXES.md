@@ -2630,6 +2630,17 @@ violation.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/inline_empty_actuals.pas](../qualification/suite/tests/smoke/inline_empty_actuals.pas)
 
+## A variable in the empty set of an inlined routine
+
+`X in S` in an inlined routine was **True** when the routine was given `[]` for
+`S`, at every optimization level where it is marked `inline` and at `-O3` for
+others: the rule that folds the test after inlining gave the wrong constant. With
+range checks at `-O3` it could stop with internal error 2002072301 instead. The
+left side is still evaluated if that has an effect.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/inline_empty_set.inc](../qualification/suite/tests/smoke/inline_empty_set.inc)
+
 ## A package with nothing to relocate
 
 A package or library whose code holds no absolute address was linked with the
