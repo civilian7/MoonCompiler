@@ -108,6 +108,25 @@ run_rejected() {
   done
 }
 
+# The warning is given at the lines that end in "// warned" and at no other.
+run_warned() {
+  local source=$1 number=$2 option tag out log wanted got
+  wanted=$(tr -d '\r' <"$ROOT/tests/smoke/$source.pas" | grep -n '// warned$' | cut -d: -f1 | tr '\n' ' ')
+  for option in O- O2 O3; do
+    [[ "$option" == O- ]] && tag=debug || tag=${option,,}
+    out="$RUN/$source-warned-$tag"
+    mkdir -p "$out"
+    log="$RUN/$source-warned-$tag.compile.log"
+    "$FPC" -n "@$CFG" -B "-$option" -vwq -FU"$out" -FE"$out" \
+      "$ROOT/tests/smoke/$source.pas" >"$log" 2>&1
+    got=$(sed -nE "s/.*\(([0-9]+),[0-9]+\) Warning: \($number\).*/\1/p" "$log" | tr '\n' ' ')
+    if [[ "$got" != "$wanted" ]]; then
+      echo "$source/$option warned at '$got' instead of '$wanted'" >&2
+      exit 1
+    fi
+  done
+}
+
 run_inline_forward_inlined() {
   # "inline; forward;": the body known before UseAfter is inlined there at O3
   local out="$RUN/inline_forward-asm"
@@ -333,6 +352,12 @@ run_case safecall_managed_result SAFECALL_MANAGED_RESULT_OK plain
 run_case charset_constants_unleashed CHARSET_CONSTANTS_OK plain
 run_case charset_constants_delphi CHARSET_CONSTANTS_OK plain
 run_case charset_small_include CHARSET_SMALL_INCLUDE_OK plain
+run_case inline_empty_actuals INLINE_EMPTY_ACTUALS_OK plain
+run_case inline_empty_set INLINE_EMPTY_SET_OK plain
+run_case inline_empty_set_checked INLINE_EMPTY_SET_OK plain
+run_case widechar_range_delphi WIDECHAR_RANGE_OK plain
+run_case widechar_range_unleashed WIDECHAR_RANGE_OK plain
+run_warned suspicious_typecast 4143
 run_case charset_elements_unleashed CHARSET_ELEMENTS_OK plain
 run_case charset_elements_delphi CHARSET_ELEMENTS_OK plain
 run_rejected charset_constants_rejected 'There were 9 errors'
@@ -445,6 +470,14 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/charset_constants.inc" \
     "$ROOT/tests/smoke/charset_constants_rejected.pas" \
     "$ROOT/tests/smoke/charset_small_include.pas" \
+    "$ROOT/tests/smoke/inline_empty_actuals.pas" \
+    "$ROOT/tests/smoke/inline_empty_set.inc" \
+    "$ROOT/tests/smoke/inline_empty_set.pas" \
+    "$ROOT/tests/smoke/inline_empty_set_checked.pas" \
+    "$ROOT/tests/smoke/widechar_range.inc" \
+    "$ROOT/tests/smoke/widechar_range_delphi.pas" \
+    "$ROOT/tests/smoke/widechar_range_unleashed.pas" \
+    "$ROOT/tests/smoke/suspicious_typecast.pas" \
     "$ROOT/tests/smoke/charset_elements_unleashed.pas" \
     "$ROOT/tests/smoke/charset_elements_delphi.pas" \
     "$ROOT/tests/smoke/charset_elements.inc" \
@@ -482,4 +515,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=48 negative=16 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=53 warned=1 negative=16 modes=3"

@@ -403,7 +403,9 @@ begin
   Result := 0;
 end;
 
-function ForeignEchoBox(Self: PForeign; const Value: TBox; Slot: PBox): HResult; stdcall;
+{ safecall of the Unix targets has the calling convention of C, which gives a
+  record longer than 16 bytes by value; stdcall would give its address }
+function ForeignEchoBox(Self: PForeign; const Value: TBox; Slot: PBox): HResult; {$IFDEF UNIX}cdecl{$ELSE}stdcall{$ENDIF};
 begin
   PutBox(Slot, Value);
   Result := 0;

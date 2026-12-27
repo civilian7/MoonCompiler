@@ -11,6 +11,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 FLAGS = 0x08000000 if os.name == 'nt' else 0
+SUFFIX = '.exe' if os.name == 'nt' else ''
 EXPECTED = ['TLazyPoint TLazyHolder TLazyColor managed', 'TLazyColor']
 NESTED = [
     'THolder: First@16 TNestFormat Two@56 Byte Three@57 Byte Four@58 Byte Five@59 Byte _MonitorData@8 Pointer',
@@ -40,7 +41,7 @@ def main():
     if compiled.returncode != 0:
         failures.append(('compile', (compiled.stdout + compiled.stderr).decode(errors='replace')[-2000:]))
     else:
-        ran = subprocess.run([str(work / 'lazy_main.exe')], cwd=work, capture_output=True, timeout=60,
+        ran = subprocess.run([str(work / ('lazy_main' + SUFFIX))], cwd=work, capture_output=True, timeout=60,
                              creationflags=FLAGS)
         lines = ran.stdout.decode(errors='replace').strip().splitlines()
         print('PASS run' if lines == EXPECTED else 'FAIL run')
@@ -56,7 +57,7 @@ def main():
     if compiled.returncode != 0:
         lines = (compiled.stdout + compiled.stderr).decode(errors='replace')[-2000:]
     else:
-        ran = subprocess.run([str(work / 'LazyNested.exe')], cwd=work, capture_output=True, timeout=60,
+        ran = subprocess.run([str(work / ('LazyNested' + SUFFIX))], cwd=work, capture_output=True, timeout=60,
                              creationflags=FLAGS)
         lines = ran.stdout.decode(errors='replace').strip().splitlines()
     print('PASS nested' if lines == NESTED else 'FAIL nested')

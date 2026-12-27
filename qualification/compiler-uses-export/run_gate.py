@@ -111,8 +111,9 @@ def main():
     for unit in HERE.glob('*.pas'):
         shutil.copy2(unit, work / unit.name)
     code, log = compile_case(compiler, config, work, [], 'reexp_user_main.pas')
-    user_ppu = work / 'reexpuser.ppu'
-    if code != 0 or not user_ppu.exists():
+    # lower case on Windows, as written where the case of a name counts
+    user_ppu = next((p for p in work.iterdir() if p.name.lower() == 'reexpuser.ppu'), None)
+    if code != 0 or user_ppu is None:
         failures.append(f'{case_id}: does not compile ({log[-500:]})')
     else:
         before = user_ppu.stat().st_mtime_ns
