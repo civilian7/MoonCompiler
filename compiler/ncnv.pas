@@ -3597,6 +3597,16 @@ implementation
         if target_specific_general_typeconv then
           exit;
 
+        { the pointer is taken as it is, the characters have another size;
+          a constant is converted }
+        if (convtype=tc_none) and
+           (flags*[nf_explicit,nf_internal]=[nf_explicit]) and
+           (left.nodetype<>stringconstn) and
+           is_dynamicstring(left.resultdef) and
+           ((is_pchar(resultdef) and is_wide_or_unicode_string(left.resultdef)) or
+            (is_pwidechar(resultdef) and not is_wide_or_unicode_string(left.resultdef))) then
+          Message2(type_w_suspicious_typecast,left.resultdef.typename,resultdef.typename);
+
         if convtype=tc_none then
           begin
             cdoptions:=[cdo_allow_variant,cdo_warn_incompatible_univ];

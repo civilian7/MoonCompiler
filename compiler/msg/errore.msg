@@ -2031,7 +2031,7 @@ parser_w_aligned_useless=03376_W_Aligned is useless here.
 #
 # 03431 is the last used parser one
 #
-# 04142 is the last used one
+# 04143 is the last used one
 #
 % \section{Type checking errors}
 % This section lists all errors that can occur when type checking is
@@ -2526,6 +2526,12 @@ type_e_cant_take_address_of_intrinsic=04142_E_The address of the compiler intrin
 % \var{Sqrt}, \var{Sin} or \var{PopCnt}) is expanded by the compiler in
 % place at every call. It has no body, so it has no address either. Call it
 % directly, or take the address of a routine of your own that calls it.
+type_w_suspicious_typecast=04143_W_Suspicious typecast of "$1" to "$2": the characters are not converted
+% A string variable or expression is cast to a pointer to characters of another
+% size. The result points at the string's own characters, which are then read
+% wrongly. Convert the string first: \var{PAnsiChar(AnsiString(S))}. A cast
+% through \var{Pointer} says that the memory itself is meant. The warning can be
+% switched with \var{\{\$WARN SUSPICIOUS\_TYPECAST OFF\}}.
 %
 % \end{description}
 #

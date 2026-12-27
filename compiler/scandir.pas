@@ -2058,6 +2058,9 @@ unit scandir;
         if ident='EXPLICIT_STRING_CAST_LOSS' then
           recordpendingmessagestate(type_w_explicit_string_cast_loss, msgstate)
         else
+        if ident='SUSPICIOUS_TYPECAST' then
+          recordpendingmessagestate(type_w_suspicious_typecast, msgstate)
+        else
         if ident='CVT_NARROWING_STRING_LOST' then
           recordpendingmessagestate(type_w_unicode_data_loss, msgstate)
         else

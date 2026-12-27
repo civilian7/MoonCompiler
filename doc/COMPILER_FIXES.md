@@ -2653,6 +2653,17 @@ AnsiChar as before.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/widechar_range.inc](../qualification/suite/tests/smoke/widechar_range.inc)
 
+## A warning for a string cast to a pointer to other characters
+
+`PAnsiChar(S)` of a `UnicodeString` variable and `PWideChar(S)` of an `AnsiString`
+one take the pointer as it is, so the characters are read wrongly. Warning 4143
+says so, at the same casts as Delphi's W1044: a string variable or expression, not
+a literal, a converted string (`PAnsiChar(AnsiString(S))`), or a cast through a
+pointer. `{$WARN SUSPICIOUS_TYPECAST OFF}` switches it.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/suspicious_typecast.pas](../qualification/suite/tests/smoke/suspicious_typecast.pas)
+
 ## A package with nothing to relocate
 
 A package or library whose code holds no absolute address was linked with the
