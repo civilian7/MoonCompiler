@@ -122,7 +122,7 @@ def faults(source):
     anchor = '  result := pointer(do_syscall(syscall_nr_mremap, TSysParam(addr),\n    TSysParam(old_len), TSysParam(new_len), TSysParam(MREMAP_MAYMOVE)));'
     assert source.count(anchor) == 1
     source = source.replace(anchor, '  If (OomMask and 8) <> 0 then begin Inc(OomFailureCount); result := MAP_FAILED; end\n  else\n  ' + anchor.lstrip())
-    at = source.index('{$ifndef FPCMM_STANDALONE}\n\nconst\n  NewMM:')
+    at = source.rindex('{$ifndef FPCMM_STANDALONE}\n', 0, source.index('const\n  NewMM:'))
     source = source[:at] + LARGE + source[at:]
     return source
 
