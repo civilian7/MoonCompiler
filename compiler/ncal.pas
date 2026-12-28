@@ -5435,7 +5435,8 @@ implementation
               exit;
             n:=p.left;
             byaddr:=(p.parasym.varspez in [vs_var,vs_out,vs_constref]) or
-              paramanager.push_addr_param(p.parasym.varspez,p.parasym.vardef,procdefinition.proccalloption);
+              paramanager.push_addr_param(p.parasym.varspez,p.parasym.vardef,procdefinition.proccalloption) or
+              paramanager.value_replaces_address(p.parasym.varspez,p.parasym.vardef,procdefinition.proccalloption);
             while n.nodetype in [typeconvn,addrn] do
               begin
                 if n.nodetype=addrn then
@@ -7262,7 +7263,8 @@ implementation
       begin
         paracomplexity:=node_complexity(para.left);
         if para.parasym.varspez=vs_const then
-          pushconstaddr:=paramanager.push_addr_param_for_proc(vs_const,para.parasym.vardef,procdefinition)
+          pushconstaddr:=paramanager.push_addr_param_for_proc(vs_const,para.parasym.vardef,procdefinition) or
+            paramanager.value_replaces_address(vs_const,para.parasym.vardef,procdefinition.proccalloption)
         else
           pushconstaddr:=false;
         realtarget:=actualtargetnode(@para.left)^;
@@ -7306,7 +7308,8 @@ implementation
            not(para.left.expectloc in [LOC_REFERENCE,LOC_CREFERENCE]) or
            not valid_for_addr(para.left,false) or
            may_change_variables(para.left) or
-           not paramanager.push_addr_param(vs_value,para.parasym.vardef,procdefinition.proccalloption) then
+           not(paramanager.push_addr_param(vs_value,para.parasym.vardef,procdefinition.proccalloption) or
+               paramanager.value_replaces_address(vs_value,para.parasym.vardef,procdefinition.proccalloption)) then
           exit;
         other:=tcallparanode(para.right);
         while assigned(other) do

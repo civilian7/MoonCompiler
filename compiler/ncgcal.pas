@@ -43,6 +43,7 @@ interface
 
           procedure secondcallparan_do_secondpass;
           procedure secondcallparan_after_secondpass;
+          function loaded_after_later_arguments: boolean;
        public
           tempcgpara : tcgpara;
 
@@ -133,7 +134,7 @@ implementation
       verbose,globals,cutils,
       symconst,symbase,symtable,symtype,symsym,defutil,paramgr,
       pass_2,
-      nld,ncnv,
+      nld,ncnv,nutils,
       ncgutil,blockutl,
       cgobj,tgobj,hlcgobj,
       procinfo,
@@ -443,22 +444,56 @@ implementation
       end;
 
 
+    { The value of a variable that replaces its address (see
+      value_replaces_address) is read when the arguments right of it have been
+      calculated; where it is, that is the element or field, stays as chosen in
+      its turn. }
+    function tcgcallparanode.loaded_after_later_arguments: boolean;
+      var
+        other: tcallparanode;
+      begin
+        result:=false;
+        if not(cnf_source_order in callnode.callnodeflags) or
+           (cpf_varargs_para in callparaflags) or
+           (vo_is_hidden_para in parasym.varoptions) or
+           not(left.location.loc in [LOC_REFERENCE,LOC_CREFERENCE]) or
+           not paramanager.value_replaces_address(parasym.varspez,parasym.vardef,
+             callnode.procdefinition.proccalloption) then
+          exit;
+        other:=tcallparanode(right);
+        while assigned(other) do
+          begin
+            if may_change_variables(other.left) then
+              exit(true);
+            other:=tcallparanode(other.right);
+          end;
+      end;
+
+
     procedure tcgcallparanode.secondcallparan;
+      var
+        loadlast: boolean;
       begin
          if not(assigned(parasym)) then
            internalerror(200304242);
 
          { Skip nothingn nodes which are used after disabling
            a parameter }
+         loadlast:=false;
          if (left.nodetype<>nothingn) then
            begin
              secondcallparan_do_secondpass;
-             secondcallparan_after_secondpass;
+             loadlast:=loaded_after_later_arguments;
+             if not loadlast then
+               secondcallparan_after_secondpass;
            end;
 
          { next parameter }
          if assigned(right) then
            tcallparanode(right).secondcallparan;
+
+         if loadlast then
+           secondcallparan_after_secondpass;
       end;
 
 

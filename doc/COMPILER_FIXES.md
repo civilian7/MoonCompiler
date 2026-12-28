@@ -5733,6 +5733,14 @@ copied at the same point in both forms: `P(Rec, ChangeRec)` passes the changed
 record, as a call that is not inlined does in Delphi; which element `Recs[I]`
 is does not change any more.
 
+On x86_64-linux the System V convention passes a record by value, in registers or
+on the stack, where the Windows convention passes the address of one that is not
+1, 2, 4 or 8 bytes. Such a record, passed by value or as `const`, was read in its
+turn, so that the routine got the record before the change, inlined or not. It is
+now read after the last argument, as on Windows. A static array of 1, 2, 4 or 8
+bytes still differs: System V passes its address, thus the routine gets the
+changed array there and the one of its turn on Windows.
+
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/inline_argument_order.pas](../qualification/suite/tests/smoke/inline_argument_order.pas)
 

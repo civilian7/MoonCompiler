@@ -41,6 +41,7 @@ unit cpupara;
           function param_use_paraloc(const cgpara:tcgpara):boolean;override;
           function push_addr_param(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;override;
           function push_addr_param_for_proc(varspez:tvarspez;def:tdef;pd:tabstractprocdef):boolean;override;
+          function value_replaces_address(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;override;
           function ret_in_param(def:tdef;pd:tabstractprocdef):boolean;override;
           function get_volatile_registers_int(calloption : tproccalloption):tcpuregisterset;override;
           function get_volatile_registers_mm(calloption : tproccalloption):tcpuregisterset;override;
@@ -1389,6 +1390,21 @@ unit cpupara;
           else
             ;
         end;
+      end;
+
+
+    { SysV copies a record into the registers or the stack area of the call,
+      where the MS ABI passes the address of one that is not 1, 2, 4 or 8 bytes }
+    function tcpuparamanager.value_replaces_address(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;
+      begin
+        result:=
+          (varspez in [vs_value,vs_const]) and
+          (def.typ=recorddef) and
+          not x86_64_use_ms_abi(calloption) and
+          (def.size>0) and
+          { the size decides for a const parameter as well, see abi_varspez }
+          not aggregate_in_registers_win64(vs_value,def.size) and
+          not push_addr_param(varspez,def,calloption);
       end;
 
 

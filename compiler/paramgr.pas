@@ -56,6 +56,11 @@ unit paramgr;
             the address is pushed
           }
           function push_addr_param(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;virtual;abstract;
+          { Returns true for a parameter that the ABI of this call passes by value
+            although Delphi's Windows ABI passes it by address. The routine then
+            has to get what the variable holds after all arguments have been
+            calculated, as it does where it gets the address }
+          function value_replaces_address(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;virtual;
           { As above, but with the declaration that owns the physical ABI.
             Targets whose ABI depends on declaration-time language semantics
             override this method; the default remains call-option based. }
@@ -264,6 +269,12 @@ implementation
     function tparamanager.push_copyout_param(varspez: tvarspez; def: tdef; calloption: tproccalloption): boolean;
       begin
         push_copyout_param:=false;
+      end;
+
+
+    function tparamanager.value_replaces_address(varspez:tvarspez;def : tdef;calloption : tproccalloption) : boolean;
+      begin
+        result:=false;
       end;
 
 
