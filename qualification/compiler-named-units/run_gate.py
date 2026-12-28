@@ -205,7 +205,7 @@ def main():
     if 'Dynamic packages not supported' in log:
         print('SKIP package-contains: the target has no packages')
     else:
-        gate.check('package-contains', code == 0 and any(n.lower().startswith('pack') and n.lower().endswith(('.fpl', '.bpl', '.dll', '.so')) for n in made), (made, log))
+        gate.check('package-contains', code == 0 and any(n.lower().removeprefix('lib').startswith('pack') and n.lower().endswith(('.fpl', '.bpl', '.dll', '.so')) for n in made), (made, log))
     write(work / 'src' / 'Pack.pas', "package Pack;\ncontains GoneU in 'a\\GoneU.pas';\nend.\n")
     code, log = gate.compile(work, work / 'src' / 'Pack.pas')
     gate.check('package-missing', code != 0 and 'GoneU' in log and '(2,' in log, log)
