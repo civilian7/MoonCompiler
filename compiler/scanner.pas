@@ -310,6 +310,9 @@ interface
           function  tokenreadenum(size : longint) : longword;
 
           procedure tokenreadsettings(var asettings : tsettings; expected_size : asizeint);
+          { the character after c, which stays the current one; the next part of the
+            file is read when c is the last one of the buffer }
+          function  nextchar:char;
           procedure readchar;
           procedure readstring;
           procedure readnumber;
@@ -5416,6 +5419,34 @@ type
       end;
 
 
+    function tscannerfile.nextchar:char;
+      begin
+{$ifdef CHECK_INPUTPOINTER_LIMITS}
+        nextchar:=get_inputpointer_char;
+        if (nextchar=#0) and not(inputfile.is_macro) and not(inputfile.endoffile) and
+           (hidden_inputpointer-hidden_inputbuffer>=inputfile.bufsize) then
+          begin
+            inputfile.readbuf;
+            hidden_inputpointer:=PAnsiChar(inputfile.buf);
+            hidden_inputbuffer:=PAnsiChar(inputfile.buf);
+            inputstart:=inputfile.bufstart;
+            nextchar:=get_inputpointer_char;
+          end;
+{$else not CHECK_INPUTPOINTER_LIMITS}
+        nextchar:=inputpointer^;
+        if (nextchar=#0) and not(inputfile.is_macro) and not(inputfile.endoffile) and
+           (inputpointer-inputbuffer>=inputfile.bufsize) then
+          begin
+            inputfile.readbuf;
+            inputpointer:=PAnsiChar(inputfile.buf);
+            inputbuffer:=PAnsiChar(inputfile.buf);
+            inputstart:=inputfile.bufstart;
+            nextchar:=inputpointer^;
+          end;
+{$endif CHECK_INPUTPOINTER_LIMITS}
+      end;
+
+
     procedure tscannerfile.readchar;
       begin
 {$ifdef CHECK_INPUTPOINTER_LIMITS}
@@ -7343,7 +7374,7 @@ type
                begin
                  if (m_interpolated_strings in current_settings.modeswitches) and
                     (interp_mode in [im_none,im_expr]) and
-                    ({$ifdef CHECK_INPUTPOINTER_LIMITS}get_inputpointer_char{$else}inputpointer^{$endif}='''') then
+                    (nextchar='''') then
                    begin
                      // nested interp inside an expression of the outer one:
                      // stash the outer mode so we can pop back to it
@@ -7377,7 +7408,7 @@ type
 
              '&' :
                begin
-                 if {$ifdef CHECK_INPUTPOINTER_LIMITS}get_inputpointer_char{$else}inputpointer^{$endif}='=' then
+                 if nextchar='=' then
                   begin
                     readchar;
                     readchar;
@@ -7616,7 +7647,7 @@ type
                end;
 
              '|' :
-               if {$ifdef CHECK_INPUTPOINTER_LIMITS}get_inputpointer_char{$else}inputpointer^{$endif}='=' then
+               if nextchar='=' then
                 begin
                   readchar;
                   readchar;
