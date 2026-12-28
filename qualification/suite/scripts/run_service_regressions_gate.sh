@@ -381,6 +381,8 @@ run_case generic_inline_funcref GENERIC_INLINE_FUNCREF_OK plain
 # anonymous records in generics; generic methods with specializations in their headers
 run_case generic_anonymous_record GENERIC_ANONYMOUS_RECORD_OK plain
 run_case generic_method_headers GENERIC_METHOD_HEADERS_OK plain
+# an open string or array parameter used by a nested routine
+run_case nested_open_string NESTED_OPEN_STRING_OK plain
 # a method of a value (record, object, type of a helper) given to a method
 # pointer: Self is the address of the value, which stays in memory - a
 # variable in its own storage, a value that is no variable in a variable of
@@ -520,6 +522,7 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/generic_anonymous_record.pas" \
     "$ROOT/tests/smoke/generic_anonymous_record_unit.pas" \
     "$ROOT/tests/smoke/generic_method_headers.pas" \
+    "$ROOT/tests/smoke/nested_open_string.pas" \
     "$ROOT/tests/smoke/method_value_receivers.pas" \
     "$ROOT/tests/smoke/method_value_receivers_unit.pas" \
     "$ROOT/tests/smoke/method_value_receivers_objfpc.pas" \
@@ -551,4 +554,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=64 warned=4 negative=17 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=65 warned=4 negative=17 modes=3"

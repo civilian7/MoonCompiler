@@ -1859,13 +1859,6 @@
         "first_diagnostic": "tw4119.pp(7,6) Fatal: Can't find unit StrUtils used by Program",
         "observed_result": "compile_fail"
       },
-      "webtbs/tw41282.pp": {
-        "detail_sha256": "392ef97ee416262235d9b86d9619a6da46a70a4ae19e0d9e666407f0766be43a",
-        "exit_code": null,
-        "failure_class": "compiler_internal_error",
-        "first_diagnostic": "tw41282.pp(9,3) Fatal: Internal error 200409241",
-        "observed_result": "compile_fail"
-      },
       "webtbs/tw41468.pp": "skip",
       "webtbs/tw41487.pp": {
         "detail_sha256": "3b8df6864eadfff70fa9ab2fdb9c4543cd309de8cec5208b38d9bb34f93967ad",
@@ -3052,13 +3045,6 @@
         "exit_code": null,
         "failure_class": "missing_unit",
         "first_diagnostic": "tw4119.pp(7,6) Fatal: Can't find unit StrUtils used by Program",
-        "observed_result": "compile_fail"
-      },
-      "webtbs/tw41282.pp": {
-        "detail_sha256": "392ef97ee416262235d9b86d9619a6da46a70a4ae19e0d9e666407f0766be43a",
-        "exit_code": null,
-        "failure_class": "compiler_internal_error",
-        "first_diagnostic": "tw41282.pp(9,3) Fatal: Internal error 200409241",
         "observed_result": "compile_fail"
       },
       "webtbs/tw41468.pp": "skip",

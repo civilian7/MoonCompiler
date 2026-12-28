@@ -5306,22 +5306,12 @@
           "failure_class": "compile_error",
           "first_diagnostic": "tw40453.pp(14,18) Error: Definition System. from module system.pp registered with current module webtbs/tw40453.pp",
           "observed_result": "compile_fail"
-        },
-        "webtbs/tw41282.pp": {
-          "failure_class": "compiler_internal_error",
-          "first_diagnostic": "tw41282.pp(9,3) Fatal: Internal error 200409241",
-          "observed_result": "compile_fail"
         }
       },
       "O3": {
         "webtbs/tw40453.pp": {
           "failure_class": "compile_error",
           "first_diagnostic": "tw40453.pp(14,18) Error: Definition System. from module system.pp registered with current module webtbs/tw40453.pp",
-          "observed_result": "compile_fail"
-        },
-        "webtbs/tw41282.pp": {
-          "failure_class": "compiler_internal_error",
-          "first_diagnostic": "tw41282.pp(9,3) Fatal: Internal error 200409241",
           "observed_result": "compile_fail"
         }
       }

@@ -355,13 +355,14 @@ retain its code page when assigned to `RawByteString`, whereas Delphi 12.2 uses
 `DefaultSystemCodePage` for two typed operands. The source is not rewritten for
 our answer and remains visible in the upstream report as a justified `skip`.
 
-Two exact Delphi Known Deviations remain visible: `tw40453` and `tw41282` at
-O2/O3. Their meaning is documented in the compiler repository's
+One exact Delphi Known Deviation remains visible: `tw40453` at O2/O3. Its
+meaning is documented in the compiler repository's
 `KNOWN_ISSUES.md`; any other red Delphi observation blocks the gate. A
 registered Known Deviation must remain an exact red result: an unexpected pass
 also makes the gate fail until its cause has been checked and the obsolete entry
 removed manually. This is how `tw39744`, which passed after the
-function-reference inlining fix, was removed from the list. The known O3 IDE
+function-reference inlining fix, was removed from the list, and `tw41282` after
+the fix for open strings in nested routines. The known O3 IDE
 package-build exclusion is likewise not a release blocker.
 
 `tmask`/`tmask2` test legacy FPC startup with unmasked floating-point

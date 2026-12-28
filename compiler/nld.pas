@@ -364,6 +364,8 @@ implementation
 
 
     function tloadnode.pass_typecheck:tnode;
+      var
+        highsym : tsym;
       begin
          result:=nil;
          case symtableentry.typ of
@@ -441,6 +443,21 @@ implementation
                    { reference in nested procedures, variable needs to be in memory }
                    { and behaves as if its address escapes its parent block         }
                    make_not_regable(self,[ra_different_scope]);
+                   { so does the high bound of an open string or array: a load of
+                     it can come up only after the code of the parent was
+                     generated, when an assignment is turned into a call
+                     (internal error 200409241) }
+                   if (symtableentry.typ=paravarsym) and
+                      (is_open_string(resultdef) or is_open_array(resultdef) or
+                       is_array_of_const(resultdef)) then
+                     begin
+                       highsym:=get_high_value_sym(tparavarsym(symtableentry));
+                       if assigned(highsym) then
+                         begin
+                           tabstractvarsym(highsym).different_scope:=true;
+                           tabstractvarsym(highsym).varregable:=vr_none;
+                         end;
+                     end;
                  end
                { if this is a nested function and it uses the Self parameter then
                  consider this as captured as well (needed for anonymous functions) }

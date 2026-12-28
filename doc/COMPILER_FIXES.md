@@ -5774,3 +5774,12 @@ switches the warning.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/setstring_untyped.pas](../qualification/suite/tests/smoke/setstring_untyped.pas)
+
+## An open string used by a nested routine
+
+A nested routine that uses a `var ShortString`, open array or `array of const`
+parameter of the routine around it gave internal error 200409241 at `-O2`: the
+hidden length parameter stayed in a register the nested routine cannot reach.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[nested_open_string.pas](../qualification/suite/tests/smoke/nested_open_string.pas)

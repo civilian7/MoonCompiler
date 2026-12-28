@@ -28,11 +28,10 @@ failure.
 | QP-32 | A nested generic callback returning another generic `reference to function` is rejected after the specialization scanner loses the outer declaration boundary. [Fixture](../qualification/suite/fixtures/tracker/qp-32/qp_32.dpr). |
 | QP-53 | A nested specialization of a generic record inside an aggregate remains behind a fail-closed guard; merely removing the guard causes a compiler AV. [Fixture](../qualification/suite/fixtures/tracker/qp-53/qp_53.dpr). |
 | `tw40453.pp` | `generic set of T` inside a generic procedure conflicts with the `System` definition at O2/O3. |
-| `tw41282.pp` | A nested procedure capturing `var ShortString` causes internal error `200409241` at O2/O3. |
 | `-Fa<unit>` without a PPU | A unit named with `-Fa` that has no compiled PPU on the unit path and must be compiled from its source is not compiled along: error 10077 asks to compile it first. The product runtime prefix (`-Fafpwinmonitor` and the Linux units) always has installed PPUs and is not affected; a program that needs such a unit lists it in `uses` instead. |
 
 The FPC issue fixtures are in
-`qualification/suite/fixtures/known`; the two `tw*` fixtures are inherited
+`qualification/suite/fixtures/known`; the `tw*` fixture is inherited
 from `tests/webtbs`.
 
 ## Accepted language and runtime differences
