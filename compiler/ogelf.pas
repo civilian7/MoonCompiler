@@ -88,6 +88,7 @@ interface
 {$endif mips}
          constructor create(const n:string);override;
          function  sectionname(atype:TAsmSectiontype;const aname:string;aorder:TAsmSectionOrder):string;override;
+         function  createsection(atype:TAsmSectionType;const aname:string='';aorder:TAsmSectionOrder=secorder_default):TObjSection;override;
          procedure CreateDebugSections;override;
          procedure writereloc(data:aint;len:aword;p:TObjSymbol;reltype:TObjRelocationType);override;
        end;
@@ -520,6 +521,22 @@ implementation
       end;
 
 
+    function relocatedrodata:boolean;
+      begin
+        result:=(target_info.system=system_x86_64_linux) and
+          (cs_create_pic in current_settings.moduleswitches);
+      end;
+
+
+    function TElfObjData.createsection(atype:TAsmSectionType;const aname:string;aorder:TAsmSectionOrder):TObjSection;
+      begin
+        if (atype=sec_rodata) and relocatedrodata then
+          result:=inherited createsection(sectionname(atype,aname,aorder),sectiontype2align(atype),[oso_data,oso_load,oso_write])
+        else
+          result:=inherited createsection(atype,aname,aorder);
+      end;
+
+
     function TElfObjData.sectionname(atype:TAsmSectiontype;const aname:string;aorder:TAsmSectionOrder):string;
       const
         secnames : array[TAsmSectiontype] of string[length('__DATA, __datacoal_nt,coalesced')] = ('','',
@@ -594,6 +611,10 @@ implementation
         else
           begin
             secname:=secnames[atype];
+            { VMT and RTTI hold addresses the loader writes: in position
+              independent code they are not read-only when the file is mapped }
+            if (atype=sec_rodata) and relocatedrodata then
+              secname:='.data.rel.ro';
             if (atype=sec_fpc) and (Copy(aname,1,3)='res') then
               begin
                 result:=secname+'.'+aname;
@@ -958,6 +979,7 @@ implementation
         sec,header:TElfObjSection;
         grp:TObjSectionGroup;
         i:longint;
+        groupname:TSymStr;
       begin
         sections:=tfplist.create;
         headers:=tfplist.create;
@@ -968,7 +990,13 @@ implementation
             sec:=TElfObjSection(sections[i]);
             if not (oso_comdat in sec.SecOptions) then
               continue;
-            grp:=data.CreateSectionGroup('.group.'+sec.name);
+            { the group is named after the section. A position independent
+              object keeps in .data.rel.ro what others keep in .rodata: both
+              have to name the group alike, or the linker takes both copies }
+            groupname:=sec.name;
+            if copy(groupname,1,13)='.data.rel.ro.' then
+              groupname:='.rodata.'+copy(groupname,14,length(groupname));
+            grp:=data.CreateSectionGroup('.group.'+groupname);
             grp.IsComdat:=true;
             setlength(grp.members,1);
             grp.members[0]:=sec;

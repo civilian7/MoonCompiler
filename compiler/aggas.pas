@@ -391,8 +391,9 @@ implementation
           (target_info.system in systems_all_windows+systems_nativent-[system_i8086_win16]) then
           secname:='.rodata';
 
-        { Use .rodata and .data.rel.ro for Android with PIC }
-        if (target_info.system in systems_android) and (cs_create_pic in current_settings.moduleswitches) then
+        { Use .rodata and .data.rel.ro for Android with PIC, and for x86_64
+          Linux: VMT and RTTI hold addresses the loader writes }
+        if (target_info.system in systems_android+[system_x86_64_linux]) and (cs_create_pic in current_settings.moduleswitches) then
           begin
             case atype of
               sec_rodata:
@@ -534,7 +535,12 @@ implementation
             else
               writer.AsmWrite('progbits');
             writer.AsmWrite(',".group.');
-            writer.AsmWrite(s);
+            { the group of position independent and other objects is one:
+              see TElfObjectOutput.prepare_comdat_groups }
+            if copy(s,1,13)='.data.rel.ro.' then
+              writer.AsmWrite('.rodata.'+copy(s,14,length(s)))
+            else
+              writer.AsmWrite(s);
             writer.AsmWriteln('",comdat');
             LastSecType:=atype;
             exit;

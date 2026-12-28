@@ -437,8 +437,17 @@ implementation
 
 
     procedure tpsabiehprocinfo.finish_eh;
+
+      function indirect_type_table: boolean;
+        begin
+          result:=(target_info.system=system_x86_64_linux) and
+            (cs_create_pic in current_settings.moduleswitches);
+        end;
+
       var
         i: Integer;
+        typeentry,
+        typecell: tasmlabel;
       begin
         if tf_use_psabieh in target_info.flags then
           begin
@@ -451,7 +460,10 @@ implementation
                 if typefilterlist.count>0 then
                   begin
 {$if defined(CPU64BITADDR)}
-                    gcc_except_table_data.concat(tai_const.create_8bit(DW_EH_PE_udata8));
+                    if indirect_type_table then
+                      gcc_except_table_data.concat(tai_const.create_8bit(DW_EH_PE_udata8 or DW_EH_PE_pcrel or DW_EH_PE_indirect))
+                    else
+                      gcc_except_table_data.concat(tai_const.create_8bit(DW_EH_PE_udata8));
 {$elseif defined(CPU32BITADDR)}
                     gcc_except_table_data.concat(tai_const.create_8bit(DW_EH_PE_udata4));
 {$elseif defined(CPU16BITADDR)}
@@ -491,10 +503,26 @@ implementation
 {$ifdef debug_eh}
                         gcc_except_table_data.concat(tai_comment.Create(strpnew('Type filter '+tostr(i))));
 {$endif debug_eh}
-                        if assigned(typefilterlist[i]) then
-                          gcc_except_table_data.concat(tai_const.Create_sym(current_asmdata.RefAsmSymbol(tobjectdef(typefilterlist[i]).vmt_mangledname, AT_DATA)))
+                        if not assigned(typefilterlist[i]) then
+                          gcc_except_table_data.concat(tai_const.Create_sym(nil))
+                        else if indirect_type_table then
+                          begin
+                            { position independent code: the class may be that
+                              of another library. The table holds the distance
+                              to a cell the dynamic linker fills with its
+                              address - the table itself stays read-only, and a
+                              program gets no copy of the class (R_X86_64_COPY),
+                              which would not be the class of the thrown object }
+                            current_asmdata.getlocaldatalabel(typecell);
+                            new_section(current_asmdata.AsmLists[al_typedconsts],sec_rodata,typecell.name,sizeof(pint));
+                            current_asmdata.AsmLists[al_typedconsts].concat(tai_label.create(typecell));
+                            current_asmdata.AsmLists[al_typedconsts].concat(tai_const.Create_sym(current_asmdata.RefAsmSymbol(tobjectdef(typefilterlist[i]).vmt_mangledname, AT_DATA)));
+                            current_asmdata.getlabel(typeentry,alt_data);
+                            gcc_except_table_data.concat(tai_label.create(typeentry));
+                            gcc_except_table_data.concat(tai_const.create_rel_sym(aitconst_64bit,typeentry,typecell));
+                          end
                         else
-                          gcc_except_table_data.concat(tai_const.Create_sym(nil));
+                          gcc_except_table_data.concat(tai_const.Create_sym(current_asmdata.RefAsmSymbol(tobjectdef(typefilterlist[i]).vmt_mangledname, AT_DATA)));
                       end;
                     { the types are resolved by the negative offset, so the label must be written after all types }
                     gcc_except_table_data.concat(tai_label.create(typefilterlistlabelref));

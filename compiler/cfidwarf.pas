@@ -361,6 +361,25 @@ implementation
       end;
 {$endif i386}
 
+    { x86_64 Linux, position independent code: the address of the personality
+      routine, which may be in another library, is kept in a cell the loader
+      writes; .eh_frame holds the distance to that cell and stays read-only. }
+    procedure write_indirect_personality(list:TAsmList);
+      var
+        here,
+        cell: tasmlabel;
+      begin
+        current_asmdata.getlocaldatalabel(cell);
+        new_section(current_asmdata.asmlists[al_typedconsts],sec_rodata,cell.name,sizeof(pint));
+        current_asmdata.asmlists[al_typedconsts].concat(tai_label.create(cell));
+        current_asmdata.asmlists[al_typedconsts].concat(tai_const.Createname('_FPC_psabieh_personality_v0',AT_FUNCTION,0));
+        list.concat(tai_const.create_8bit(DW_EH_PE_indirect or DW_EH_PE_pcrel or DW_EH_PE_sdata4));
+        current_asmdata.getlabel(here,alt_dbgframe);
+        list.concat(tai_label.create(here));
+        list.concat(tai_const.create_rel_sym(aitconst_32bit,here,cell));
+      end;
+
+
     procedure TDwarfAsmCFILowLevel.generate_code(list:TAsmList);
       var
         hp : tdwarfitem;
@@ -415,8 +434,14 @@ implementation
               list.concat(tai_label.create(augstartlabel));
               if with_lsda then
                 begin
-                  list.concat(tai_const.create_8bit(DW_EH_PE_absptr));
-                  list.concat(tai_const.Createname('_FPC_psabieh_personality_v0',AT_FUNCTION,0));
+                  if (target_info.system=system_x86_64_linux) and
+                     (cs_create_pic in current_settings.moduleswitches) then
+                    write_indirect_personality(list)
+                  else
+                    begin
+                      list.concat(tai_const.create_8bit(DW_EH_PE_absptr));
+                      list.concat(tai_const.Createname('_FPC_psabieh_personality_v0',AT_FUNCTION,0));
+                    end;
                   if compact_eh then
                     list.concat(tai_const.create_8bit(DW_EH_PE_pcrel or DW_EH_PE_sdata4))
                   else
