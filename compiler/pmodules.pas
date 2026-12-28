@@ -2599,6 +2599,10 @@ type
 
          if tf_library_needs_pic in target_info.flags then
            include(current_settings.moduleswitches,cs_create_pic);
+         { what is compiled along with the package goes into the same shared
+           library }
+         if target_info.system=system_x86_64_linux then
+           include(init_settings.moduleswitches,cs_create_pic);
 
          { setup things using the switches, do this before the semicolon, because after the semicolon has been
            read, all following directives are parsed as well }

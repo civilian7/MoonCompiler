@@ -6004,6 +6004,14 @@ begin
      not(cs_link_separate_dbg_file in init_settings.globalswitches) then
     exclude(init_settings.globalswitches,cs_link_strip);
 
+  { An x86_64-linux program linked with packages shares variables, class
+    tables and thread variables with their libraries. Its own code has to
+    reach them through the GOT: a direct reference would make the linker
+    copy the object into the program, a second class of the same name. }
+  if (target_info.system=system_x86_64_linux) and
+     (option.parapackages.count>0) then
+    include(init_settings.moduleswitches,cs_create_pic);
+
   { choose a reasonable tls model }
   if (tf_section_threadvars in target_info.flags) and (init_settings.tlsmodel=tlsm_none) then
     begin

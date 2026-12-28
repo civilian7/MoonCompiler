@@ -69,6 +69,7 @@ const
   uf_no_link             = $000400; { unit has no .o generated, but can still have external linking! }
   uf_little_endian       = $001000;
   uf_fpu_emulation       = $008000; { this unit was compiled with fpu emulation on }
+  uf_pic                 = $010000; { x86_64-linux: compiled as position independent code }
 
 type
   { bestreal is defined based on the target architecture }

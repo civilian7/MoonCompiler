@@ -381,6 +381,21 @@ var
               exit;
             end;
 {$endif cpufpemu}
+          { a unit that goes into a package, or into a program linked with
+            packages, has to be position independent. A program compiles one
+            that is not again; a package cannot compile its units, they are
+            compiled beforehand, with -Cg }
+          if (target_info.system=system_x86_64_linux) and
+             (status.ispackage or
+              (assigned(packagelist) and (packagelist.count>0))) and
+             ((ppufile.header.common.flags and uf_pic)=0) then
+            begin
+              if status.ispackage then
+                Comment(V_Warning,ppufilename+' was compiled without -Cg: compile the units of a package with -Cg')
+              else
+                queuecomment('PPU is not position independent, as a program linked with packages needs it',V_Used,0);
+              exit;
+            end;
            result:=true;
         end;
 
@@ -2006,6 +2021,9 @@ var
          if (cs_fp_emulation in current_settings.moduleswitches) then
            headerflags:=headerflags or uf_fpu_emulation;
 {$endif cpufpemu}
+         if (target_info.system=system_x86_64_linux) and
+            (cs_create_pic in current_settings.moduleswitches) then
+           headerflags:=headerflags or uf_pic;
          { create new ppufile }
          ppufile:=tcompilerppufile.create(ppufilename);
          if not ppufile.createfile then
