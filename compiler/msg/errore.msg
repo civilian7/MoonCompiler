@@ -2031,7 +2031,7 @@ parser_w_aligned_useless=03376_W_Aligned is useless here.
 #
 # 03431 is the last used parser one
 #
-# 04144 is the last used one
+# 04145 is the last used one
 #
 % \section{Type checking errors}
 % This section lists all errors that can occur when type checking is
@@ -2539,6 +2539,12 @@ type_w_integer_to_single_overload=04144_W_An integer selects the Single overload
 % is infinite and \var{Power(10, 12)} is 999999995904. The warning is not given
 % when another argument is a \var{Single}. It can be switched with
 % \var{\{\$WARN INTEGER\_TO\_SINGLE\_OVERLOAD OFF\}}.
+type_w_variant_member_hides_unit=04145_W_"$1" is the Variant "$2" here, not the unit "$1": the members are looked up when the program runs
+% The first part of a dotted name is both the start of the name of a unit in the
+% uses clause and a variable, field or property of a Variant type that hides it.
+% The rest of the name is then called through the Variant while the program runs
+% and fails there. Rename the member, or write the name without the unit. The
+% warning can be switched with \var{\{\$WARN VARIANT\_HIDES\_UNIT OFF\}}.
 %
 % \end{description}
 #

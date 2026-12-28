@@ -2064,6 +2064,9 @@ unit scandir;
         if ident='INTEGER_TO_SINGLE_OVERLOAD' then
           recordpendingmessagestate(type_w_integer_to_single_overload, msgstate)
         else
+        if ident='VARIANT_HIDES_UNIT' then
+          recordpendingmessagestate(type_w_variant_member_hides_unit, msgstate)
+        else
         if ident='CVT_NARROWING_STRING_LOST' then
           recordpendingmessagestate(type_w_unicode_data_loss, msgstate)
         else

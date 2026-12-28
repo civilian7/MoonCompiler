@@ -2482,7 +2482,41 @@ implementation
       end;
 
 
-    { the ID token has to be consumed before calling this function }
+    var
+      { the identifier that has just been read, when a point follows it and it
+        is not the name of a unit }
+      hidden_namespace: TIDString;
+
+    { "Data.DB.ftSingle" where Data is a Variant property: the rest of the name
+      is called through the Variant while the program runs, although a unit
+      Data.DB is in the uses clause.  Called with the name after the point as
+      the current token. }
+    procedure warn_variant_hides_unit;
+      var
+        hmodule: tmodule;
+        unitname: TIDString;
+        sym: tsym;
+        symtable: TSymtable;
+      begin
+        if hidden_namespace='' then
+          exit;
+        unitname:=hidden_namespace+'.'+current_scanner.orgpattern;
+        hidden_namespace:='';
+        hmodule:=get_module(current_filepos.moduleindex);
+        if not assigned(hmodule) or
+           not searchsym_in_module(hmodule,upper(unitname),sym,symtable) then
+          exit;
+        case sym.typ of
+          unitsym:
+            Message2(type_w_variant_member_hides_unit,unitname,copy(unitname,1,pos('.',unitname)-1));
+          namespacesym:
+            hidden_namespace:=unitname;
+          else
+            ;
+        end;
+      end;
+
+
     procedure do_member_read(structh:tabstractrecorddef;getaddr:boolean;sym:tsym;var p1:tnode;var again:boolean;callflags:tcallnodeflags;spezcontext:tspecializationcontext);
       var
         isclassref:boolean;
@@ -3718,6 +3752,9 @@ implementation
                  end;
 
                { this is skipped if label skippointdefcheck is used }
+               { see warn_variant_hides_unit }
+               if p1.resultdef.typ<>variantdef then
+                 hidden_namespace:='';
                case p1.resultdef.typ of
                  recorddef:
                    begin
@@ -3887,6 +3924,7 @@ implementation
                           if not try_type_helper(p1,nil) then
                             begin
                               dispatchstring:=current_scanner.orgpattern;
+                              warn_variant_hides_unit;
                               consume(_ID);
                               calltype:=dct_method;
                               if try_to_consume(_LKLAMMER) then
@@ -5445,6 +5483,10 @@ implementation
                    tokenpos:=current_filepos;
                    consume(t);
                  end;
+               { see warn_variant_hides_unit }
+               hidden_namespace:='';
+               if not unit_found and (current_scanner.token=_POINT) then
+                 hidden_namespace:=orgstoredpattern;
                { named parameter support }
                found_arg_name:=false;
 

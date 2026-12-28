@@ -350,6 +350,7 @@ Invoke-Case inline_empty_set_checked INLINE_EMPTY_SET_OK
 Invoke-Case widechar_range_delphi WIDECHAR_RANGE_OK
 Invoke-Case widechar_range_unleashed WIDECHAR_RANGE_OK
 Invoke-Warned suspicious_typecast 4143
+Invoke-Warned variant_hides_unit 4145
 Invoke-Warned integer_to_single 4144
 Invoke-Case variant_narrow VARIANT_NARROW_OK
 Invoke-Case variant_narrow_checked VARIANT_NARROW_OK
@@ -475,6 +476,9 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\widechar_range_delphi.pas'),
   (Join-Path $Root 'tests\smoke\widechar_range_unleashed.pas'),
   (Join-Path $Root 'tests\smoke\suspicious_typecast.pas'),
+  (Join-Path $Root 'tests\smoke\Hidden.Deep.Names.pas'),
+  (Join-Path $Root 'tests\smoke\Hidden.Names.pas'),
+  (Join-Path $Root 'tests\smoke\variant_hides_unit.pas'),
   (Join-Path $Root 'tests\smoke\integer_to_single.pas'),
   (Join-Path $Root 'tests\smoke\sse_copy_kept.pas'),
   (Join-Path $Root 'tests\smoke\inline_argument_order.pas'),
@@ -526,6 +530,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=58 warned=2 negative=17 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=58 warned=3 negative=17 modes=3'
 
 exit 0

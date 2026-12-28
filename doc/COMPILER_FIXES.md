@@ -5720,3 +5720,13 @@ says so, unless an argument that is a `Single` asks for it. Write `1.0` or
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/integer_to_single.pas](../qualification/suite/tests/smoke/integer_to_single.pas)
+
+## A warning for a Variant that hides a unit's name
+
+In a class with a property `Data: OleVariant`, `Data.DB.ftSingle` is a call
+through the Variant when the program runs, not the constant of the unit `Data.DB`.
+Scopes work as in Delphi and stay; warning 4145 is given when the dotted name is
+that of a unit in the uses clause. `{$WARN VARIANT_HIDES_UNIT OFF}` switches it.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/variant_hides_unit.pas](../qualification/suite/tests/smoke/variant_hides_unit.pas)
