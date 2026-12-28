@@ -5829,3 +5829,13 @@ class first, then in the program.
 
 Permanent regression test: stage 15 of
 [dynamic-packages](../qualification/dynamic-packages/run.ps1).
+
+## `tkMRecord`
+
+`TTypeKind` has Delphi 10.4's name as its last value, so `Kind in [tkRecord,
+tkMRecord]` and `case Kind of tkRecord, tkMRecord:` compile. No type has that
+kind: a record with management operators is `tkRecord`, as before. An
+`array[TTypeKind]` constant needs one more element.
+
+Permanent regression test:
+[typekind_mrecord_semantic.dpr](../RTL-test/semantic/typekind_mrecord_semantic.dpr)

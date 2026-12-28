@@ -62,7 +62,7 @@ const
     {tkWString} sizeof(pointer), {tkVariant} {$ifdef FPC_HAS_FEATURE_VARIANTS} sizeof(TVarData) {$else} 0 {$endif}, {tkArray} RTTISpecialSize, {tkRecord} RTTISpecialSize, {tkInterface} sizeof(pointer),
     {tkClass} 0, {tkObject} RTTISpecialSize, {tkWChar} 0, {tkBool} 0, {tkInt64} 0, {tkQWord} 0,
     {tkDynArray} sizeof(pointer), {tkInterfaceRaw} 0, {tkProcVar} 0, {tkUString} sizeof(pointer), {tkUChar} 0,
-    {tkHelper} 0, {tkFile} 0, {tkClassRef} 0, {tkPointer} 0
+    {tkHelper} 0, {tkFile} 0, {tkClassRef} 0, {tkPointer} 0, {tkMRecord} 0
   );
 
 { onlyCustomOps = false: returns true if the type requires any management regarding op.
@@ -274,7 +274,7 @@ const
     {tkWString} 0, {tkVariant} 3, {tkArray} 2, {tkRecord} 1, {tkInterface} 0,
     {tkClass} 255, {tkObject} 1, {tkWChar} 255, {tkBool} 255, {tkInt64} 255, {tkQWord} 255,
     {tkDynArray} 0, {tkInterfaceRaw} 255, {tkProcVar} 255, {tkUString} 0, {tkUChar} 255,
-    {tkHelper} 255, {tkFile} 255, {tkClassRef} 255, {tkPointer} 255
+    {tkHelper} 255, {tkFile} 255, {tkClassRef} 255, {tkPointer} 255, {tkMRecord} 255
   );
 
 procedure InlinedInitialize(Data,TypeInfo : pointer); inline; { Should come before InitializeRecord for inlining. }

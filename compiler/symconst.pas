@@ -68,6 +68,9 @@ const
   tkFile     = 27;
   tkClassRef = 28;
   tkPointer  = 29;
+  { Delphi's name for a record with management operators. TTypeKind has it for
+    source that mentions it; no type information is written with it }
+  tkMRecord  = 30;
 
   otSByte     = 0;
   otUByte     = 1;

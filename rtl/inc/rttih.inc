@@ -31,7 +31,10 @@ type
               tkWString,tkVariant,tkArray,tkRecord,tkInterface,
               tkClass,tkObject,tkWChar,tkBool,tkInt64,tkQWord,
               tkDynArray,tkInterfaceRaw,tkProcVar,tkUString,tkUChar,
-              tkHelper,tkFile,tkClassRef,tkPointer);
+              tkHelper,tkFile,tkClassRef,tkPointer,
+              { Delphi 10.4's kind of a record with management operators, for
+                source that names it: such a record has the kind tkRecord here }
+              tkMRecord);
 
   TVisibilityClass = (vcPrivate, vcProtected, vcPublic, vcPublished);
   TVisibilityClasses = set of TVisibilityClass;
