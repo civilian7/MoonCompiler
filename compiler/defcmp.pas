@@ -311,6 +311,23 @@ implementation
       end;
 
 
+    { generic is what def is a specialization of, or its counterpart in another
+      specialization of the type both are in; without type parameters of their own
+      they are types in a generic and in a specialization of it }
+    function specialization_stands_for(def,generic:tstoreddef):boolean;
+      begin
+        if not assigned(def.genericdef) then
+          exit(false);
+        if assigned(generic.genericparas) then
+          result:=(def.genericdef=generic) or
+            same_generic(tstoreddef(def.genericdef),generic)
+        else
+          result:=(def.genericdef=generic) and
+            not assigned(def.genericparas) and
+            same_specialized_struct(def.owner,generic.owner);
+      end;
+
+
     { each specialization of a class or record has its own enums; those of two
       that are the same specialization, made in two units or while parsing a
       generic, are the same enum }
@@ -631,23 +648,21 @@ implementation
          if (
                (df_generic in def_to.defoptions) and
                (df_specialization in def_from.defoptions) and
-               (tstoreddef(def_from).genericdef=def_to) and
-               assigned(tstoreddef(def_to).genericparas)
+               specialization_stands_for(tstoreddef(def_from),tstoreddef(def_to))
              ) or (
                (df_generic in def_from.defoptions) and
                (df_specialization in def_to.defoptions) and
-               (tstoreddef(def_to).genericdef=def_from) and
-               assigned(tstoreddef(def_from).genericparas)
+               specialization_stands_for(tstoreddef(def_to),tstoreddef(def_from))
              ) then
            begin
-             if tstoreddef(def_from).genericdef=def_to then
+             if (df_specialization in def_from.defoptions) and
+                specialization_stands_for(tstoreddef(def_from),tstoreddef(def_to)) then
                def_generic:=tstoreddef(def_to)
              else
                def_generic:=tstoreddef(def_from);
-             if not assigned(def_generic.genericparas) then
-               internalerror(2014052306);
              diff:=false;
-             for i:=0 to def_generic.genericparas.count-1 do
+             if assigned(def_generic.genericparas) then
+              for i:=0 to def_generic.genericparas.count-1 do
                begin
                  symfrom:=tsym(def_generic.genericparas[i]);
                  if symfrom.typ<>typesym then

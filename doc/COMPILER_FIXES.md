@@ -5775,6 +5775,19 @@ switches the warning.
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/setstring_untyped.pas](../qualification/suite/tests/smoke/setstring_untyped.pas)
 
+## Generic types nested in generic types
+
+A nested generic type as a parameter or result of a generic method, used from
+another unit, in an expression (`TOuter<Integer>.TNode<Byte>.Make(1, 2)`), as an
+ancestor, or naming the type it is nested in ended the compiler with an access
+violation, an internal error (2014050909, 2019022201, 200511171, 2019112401) or no
+end at all. Types specialized while a generic is read now belong to the generic
+that declares them, and a chain that never ends is an ordinary error. A
+generic `reference to function` that returns another one is accepted (QP-32).
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[generic_nested_types.pas](../qualification/suite/tests/smoke/generic_nested_types.pas)
+
 ## An open string used by a nested routine
 
 A nested routine that uses a `var ShortString`, open array or `array of const`

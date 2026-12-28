@@ -4667,6 +4667,14 @@ implementation
             result:=true
           else if def.typ=arraydef then
             result:=is_undefined_recursive(tarraydef(def).elementdef)
+          else if def.typ=pointerdef then
+            result:=is_undefined_recursive(tpointerdef(def).pointeddef)
+          { a specialization with a type parameter, or a type in one }
+          else if def.typ in [recorddef,objectdef] then
+            result:=tstoreddef(def).has_generic_paras or
+              (assigned(def.owner) and
+               (def.owner.symtabletype in [recordsymtable,objectsymtable]) and
+               is_undefined_recursive(tdef(def.owner.defowner)))
           else
             result:=false;
         end;

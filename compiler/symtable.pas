@@ -78,6 +78,7 @@ interface
           function lazy_find(const s:TIDString;hash:longword):TSymEntry;override;
           procedure buildderef;
           procedure buildderefimpl;
+          function buildderef_late:boolean;
           { buildderef but only for (recursively) used symbols/defs }
           procedure buildderef_registered;
           procedure deref(only_registered: boolean);virtual;
@@ -395,6 +396,8 @@ interface
     procedure addsymref(sym:tsym;def:tdef);
     function  is_owned_by(nesteddef,ownerdef:tdef):boolean;
     function  sym_is_owned_by(childsym:tsym;symtable:tsymtable):boolean;
+    function  is_generic_of_specialization(def:tdef):boolean;
+    function  declaring_symtable(def:tstoreddef):tsymtable;
     function  defs_belong_to_same_generic(def1,def2:tdef):boolean;
     function  get_generic_in_hierarchy_by_name(srsym:tsym;def:tdef):tdef;
     function  return_specialization_of_generic(nesteddef,genericdef:tdef;out resultdef:tdef):boolean;
@@ -1212,6 +1215,59 @@ implementation
             def.buildderefimpl;
           end;
         derefimpl_built:=True;
+      end;
+
+
+    { The implementation can add types to what the interface declared: the
+      specializations that the header of a method names go into its class or
+      record, whose references were built with the interface. Build those of the
+      ones that are written because something refers to them (internal error
+      2019022201); true when there were any, as they can refer to others. }
+    function tstoredsymtable.buildderef_late:boolean;
+      var
+        i : longint;
+        def : tstoreddef;
+        sym : tsym;
+        nested : tsymtable;
+      begin
+        result:=false;
+        for i:=0 to DefList.Count-1 do
+          begin
+            def:=tstoreddef(DefList[i]);
+            if not def.is_registered then
+              continue;
+            if not def.derefs_built then
+              begin
+                def.buildderef;
+                def.buildderefimpl;
+                result:=true;
+                continue;
+              end;
+            nested:=nil;
+            case def.typ of
+              recorddef,
+              objectdef:
+                if not (df_copied_def in def.defoptions) then
+                  nested:=tabstractrecorddef(def).symtable;
+              arraydef:
+                nested:=tarraydef(def).symtable;
+              else
+                ;
+            end;
+            if assigned(nested) and tstoredsymtable(nested).buildderef_late then
+              result:=true;
+          end;
+        for i:=0 to SymList.Count-1 do
+          begin
+            sym:=tsym(SymList[i]);
+            if (sym.typ=typesym) and
+               sym.is_registered and
+               (ttypesym(sym).typedefderef.dataidx=-1) then
+              begin
+                ttypesym(sym).buildderef;
+                result:=true;
+              end;
+          end;
       end;
 
 
@@ -4041,16 +4097,91 @@ implementation
           result:=sym_is_owned_by(tabstractrecorddef(childsym.owner.defowner).typesym,symtable);
       end;
 
+    { a generic declared in a generic is declared anew in each specialization of
+      the outer one, where the parameters of the outer one are known }
+    function is_generic_of_specialization(def:tdef):boolean;
+      begin
+        result:=(def.typ in [objectdef,recorddef]) and
+          ([df_generic,df_specialization]*tstoreddef(def).defoptions=[df_generic]) and
+          assigned(def.owner) and
+          (def.owner.symtabletype in [objectsymtable,recordsymtable]) and
+          (df_specialization in tstoreddef(def.owner.defowner).defoptions);
+      end;
+
+
+    { the symtable of the type that def is declared in. A specialization is put
+      where it is asked for - the module, the routine whose header names it - or
+      in a temporary symtable while it is read; it still sees what its generic
+      sees }
+    function declaring_symtable(def:tstoreddef):tsymtable;
+
+      function is_struct_symtable(st:tsymtable):boolean;
+        begin
+          result:=assigned(st) and (st.symtabletype in [objectsymtable,recordsymtable]);
+        end;
+
+      var
+        genst : tsymtable;
+      begin
+        result:=def.owner;
+        { the header of a method's implementation is not in it yet }
+        if (def.typ=procdef) and assigned(tprocdef(def).struct) then
+          begin
+            result:=tprocdef(def).struct.symtable;
+            exit;
+          end;
+        { a procedural type or an array gets its owner once it is read; it is in
+          the type being read }
+        if (def.typ in [procvardef,arraydef]) and
+            ((def=current_genericdef) or (def=current_specializedef)) and
+            (not assigned(result) or not assigned(result.defowner)) and
+            assigned(current_structdef) then
+          begin
+            result:=current_structdef.symtable;
+            exit;
+          end;
+        if not (df_specialization in def.defoptions) or
+            not assigned(def.genericdef) then
+          exit;
+        genst:=def.genericdef.owner;
+        if not is_struct_symtable(genst) then
+          begin
+            { a specialization is not in the type its generic is in }
+            if is_generic_of_specialization(def.genericdef) then
+              result:=genst;
+            exit;
+          end;
+        { a nested type of a specialization is in that one, not in the generic }
+        if is_struct_symtable(result) and
+            (tstoreddef(result.defowner).genericdef=tstoreddef(genst.defowner)) and
+            not is_generic_of_specialization(def.genericdef) then
+          exit;
+        result:=genst;
+      end;
+
+
     function defs_belong_to_same_generic(def1, def2: tdef): boolean;
+
+      function in_generic(def:tdef):boolean;
+        var
+          st : tsymtable;
+        begin
+          { a procedural type that is still read has no owner yet }
+          st:=declaring_symtable(tstoreddef(def));
+          result:=assigned(st) and assigned(st.defowner) and
+            (df_generic in tstoreddef(st.defowner).defoptions);
+        end;
+
     begin
       result:=false;
       if not assigned(def1) or not assigned(def2) then
         exit;
       { for both defs walk to the topmost generic }
-      while assigned(def1.owner.defowner) and (df_generic in tstoreddef(def1.owner.defowner).defoptions) do
-        def1:=tdef(def1.owner.defowner);
-      while assigned(def2.owner.defowner) and (df_generic in tstoreddef(def2.owner.defowner).defoptions) do
-        def2:=tdef(def2.owner.defowner);
+      { (a procedural type that is still read has no owner yet) }
+      while in_generic(def1) do
+        def1:=tdef(declaring_symtable(tstoreddef(def1)).defowner);
+      while in_generic(def2) do
+        def2:=tdef(declaring_symtable(tstoreddef(def2)).defowner);
       result:=def1=def2;
     end;
 
@@ -5695,7 +5826,9 @@ implementation
         st:=pd.owner;
         while st.symtabletype in [objectsymtable,recordsymtable] do
           st:=st.defowner.owner;
-        if st.symtabletype=localsymtable then
+        { nor for one made while the header of a generic routine is read, or while
+          an array type is }
+        if not (st.symtabletype in [globalsymtable,staticsymtable]) then
           exit;
         { the mangled name is used as the key for tmodule.extendeddefs }
         s:=generate_objectpascal_helper_key(pd);

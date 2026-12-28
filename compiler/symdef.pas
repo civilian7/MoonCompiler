@@ -160,6 +160,8 @@ interface
           { this is called directly after ppuwrite }
           procedure ppuwrite_subentries(ppufile:tcompilerppufile);virtual;
           procedure buildderef;override;
+          { buildderef was called }
+          function derefs_built:boolean;
           procedure buildderefimpl;override;
           procedure deref;override;
           procedure derefimpl;override;
@@ -702,7 +704,9 @@ interface
           function  GetTypeName:string;override;
           function  getmangledparaname : TSymStr;override;
           procedure buildderef;override;
+          procedure buildderefimpl;override;
           procedure deref;override;
+          procedure derefimpl;override;
           function size : asizeint;override;
           function alignment : shortint;override;
           { returns the label of the range check string }
@@ -800,7 +804,9 @@ interface
           destructor destroy;override;
           procedure  ppuwrite(ppufile:tcompilerppufile);override;
           procedure buildderef;override;
+          procedure buildderefimpl;override;
           procedure deref;override;
+          procedure derefimpl;override;
           procedure calcparas;
           function mangledprocparanames(oldlen : longint) : string;
           function  typename_paras(pno: tprocnameoptions): ansistring;
@@ -1040,6 +1046,9 @@ interface
           function  defaultmangledname: TSymStr;
           function  cplusplusmangledname : TSymStr;
           function  objcmangledname : TSymStr;
+          { procsym; while the header of a specialization is read it has none yet
+            (generate_specialization_phase2): that of the generic routine }
+          function naming_procsym:tsym;
           function  is_methodpointer:boolean;override;
           function  is_addressonly:boolean;override;
           procedure make_external;
@@ -1772,7 +1781,7 @@ implementation
              { Add the full mangledname of the routine to prevent
                conflicts with two overloads both having a local entity
                -- routine (tb0314), class, interface -- with the same name }
-             s:=tprocdef(st.defowner).procsym.name;
+             s:=tprocdef(st.defowner).naming_procsym.name;
              s:=s+tprocdef(st.defowner).mangledprocparanames(Length(s));
              if prefix<>'' then
                begin
@@ -2735,6 +2744,12 @@ implementation
                 genericparaderefs.add(symderef);
               end;
           end;
+      end;
+
+
+    function tstoreddef.derefs_built:boolean;
+      begin
+        result:=typesymderef.dataidx<>-1;
       end;
 
 
@@ -4995,6 +5010,22 @@ implementation
       end;
 
 
+    procedure tarraydef.buildderefimpl;
+      begin
+        inherited buildderefimpl;
+        { a generic array type holds the partial specializations made while it was
+          read; their generic methods have a local symtable }
+        tarraysymtable(symtable).buildderefimpl;
+      end;
+
+
+    procedure tarraydef.derefimpl;
+      begin
+        inherited derefimpl;
+        tarraysymtable(symtable).derefimpl(false);
+      end;
+
+
     procedure tarraydef.ppuwrite(ppufile:tcompilerppufile);
       begin
          inherited ppuwrite(ppufile);
@@ -6571,6 +6602,24 @@ implementation
       end;
 
 
+    procedure tabstractprocdef.buildderefimpl;
+      begin
+        inherited buildderefimpl;
+        { a generic procedural type holds the partial specializations made while it was
+          read; their generic methods have a local symtable }
+        if assigned(parast) then
+          tparasymtable(parast).buildderefimpl;
+      end;
+
+
+    procedure tabstractprocdef.derefimpl;
+      begin
+        inherited derefimpl;
+        if assigned(parast) then
+          tparasymtable(parast).derefimpl(false);
+      end;
+
+
     constructor tabstractprocdef.ppuload(dt:tdeftyp;ppufile:tcompilerppufile);
       begin
          inherited ppuload(dt,ppufile);
@@ -7837,11 +7886,14 @@ implementation
                 else
                   s:=s+'procedure';
               end
+            else if not assigned(naming_procsym) then
+              rn:=''
             else if pno_prettynames in pno then
-              rn:=procsym.prettyname
+              rn:=naming_procsym.prettyname
             else
-              rn:=procsym.RealName;
+              rn:=naming_procsym.RealName;
             if (pno_noleadingdollar in pno) and
+               (rn<>'') and
                (rn[1]='$') then
               delete(rn,1,1);
             s:=s+rn;
@@ -7889,6 +7941,15 @@ implementation
         if pno_mangledname in pno then
           s:=s+' -- mangled name: '+mangledname;
         customprocname:=s;
+      end;
+
+
+    function tprocdef.naming_procsym:tsym;
+      begin
+        result:=procsym;
+        if not assigned(result) and
+           assigned(genericdef) and (genericdef.typ=procdef) then
+          result:=tprocdef(genericdef).procsym;
       end;
 
 

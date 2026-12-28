@@ -272,6 +272,10 @@ interface
             an outer recording gets them when they are replayed, not twice }
           procedure startpeektokens(buf:tdynamicarray);
           procedure stoprecordtokens;
+          { stop all recordings for the replay of another generic; the result
+            starts them again and is nil when there is none }
+          function suspendrecording:trecordstack;
+          procedure resumerecording(frame:trecordstack);
           procedure free_recordouterstack;
           function is_recording_tokens:boolean;
           procedure replaytoken;
@@ -3974,6 +3978,37 @@ type
         else
           recordtokenbuf:=nil;
       end;
+
+    function tscannerfile.suspendrecording:trecordstack;
+      begin
+        result:=nil;
+        if not assigned(recordtokenbuf) then
+          exit;
+        result:=trecordstack.create;
+        result.tokenbuf:=recordtokenbuf;
+        result.last_settings:=last_settings;
+        result.last_message:=last_message;
+        result.last_filepos:=last_filepos;
+        result.next:=recordouterstack;
+        recordtokenbuf:=nil;
+        recordouterstack:=nil;
+      end;
+
+
+    procedure tscannerfile.resumerecording(frame:trecordstack);
+      begin
+        if assigned(recordtokenbuf) then
+          internalerror(2014050909);
+        if not assigned(frame) then
+          exit;
+        recordtokenbuf:=frame.tokenbuf;
+        last_settings:=frame.last_settings;
+        last_message:=frame.last_message;
+        last_filepos:=frame.last_filepos;
+        recordouterstack:=frame.next;
+        frame.free;
+      end;
+
 
     procedure tscannerfile.free_recordouterstack;
       var

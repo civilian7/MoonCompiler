@@ -1011,6 +1011,10 @@ var
 
          if mf_local_symtable in moduleflags then
            tstoredsymtable(localsymtable).buildderef_registered;
+
+         while tstoredsymtable(globalsymtable).buildderef_late do
+           if mf_local_symtable in moduleflags then
+             tstoredsymtable(localsymtable).buildderef_registered;
       end;
 
 

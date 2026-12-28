@@ -618,19 +618,22 @@ implementation
           won't be saved to the ppu and as a result we can get unreachable
           defs when reloading the derived ones from the ppu }
         origowner:=owner;
-        while not(origowner.symtabletype in [localsymtable,staticsymtable,globalsymtable,exceptsymtable]) do
+        while assigned(origowner) and
+              not(origowner.symtabletype in [localsymtable,staticsymtable,globalsymtable,exceptsymtable]) do
           begin
             if origowner.symtabletype=blocksymtable then
               origowner:=origowner.blockparentst
             else
+              { nil for what is declared in a routine header or a type that is
+                still being read: it ends up in a class or record, or in the unit }
               origowner:=origowner.defowner.owner;
           end;
         { if the def is in an exceptionsymtable, we can't create a reusable
           def because the original one will be freed when the (always
           temporary) exceptionsymtable is freed }
-        if origowner.symtabletype=exceptsymtable then
+        if assigned(origowner) and (origowner.symtabletype=exceptsymtable) then
           internalerror(2015111701)
-        else if origowner.symtabletype=localsymtable then
+        else if assigned(origowner) and (origowner.symtabletype=localsymtable) then
           result:=origowner
         else if assigned(current_module.localsymtable) then
           result:=current_module.localsymtable

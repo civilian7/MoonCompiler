@@ -283,6 +283,7 @@ implementation
         oldsymtablestack: TSymtablestack;
         isspecialize,
         isunitspecific : boolean;
+        nesting : longint;
       begin
         if assigned(currentstructstack) then
           structstackindex:=currentstructstack.count-1
@@ -317,12 +318,41 @@ implementation
                      if isspecialize or
                          (
                            (m_implicit_generics in current_settings.modeswitches) and
-                           (current_scanner.token=_LSHARPBRACKET)
+                           (
+                             (current_scanner.token=_LSHARPBRACKET) or
+                             { in a statement: Default(TOuter<X>.TNode<Y>) }
+                             (
+                               (current_scanner.token=_LT) and
+                               assigned(srsym) and
+                               (sp_generic_dummy in srsym.symoptions)
+                             )
+                           )
                          ) then
                        begin
                          if not allowspecialization then
                            Message(parser_e_no_local_para_def);
-                         generate_specialization(t2,isunitspecific,false,'',srsym.name,srsymtable);
+                         { nil when the name is not known; what follows is not
+                           read as another error }
+                         if assigned(srsym) then
+                           generate_specialization(t2,isunitspecific,false,'',srsym.name,srsymtable)
+                         else
+                           begin
+                             t2:=generrordef;
+                             nesting:=0;
+                             repeat
+                               case current_scanner.token of
+                                 _LT,_LSHARPBRACKET:
+                                   inc(nesting);
+                                 _GT,_RSHARPBRACKET:
+                                   dec(nesting);
+                                 _SEMICOLON,_EOF:
+                                   break;
+                                 else
+                                   ;
+                               end;
+                               consume(current_scanner.token);
+                             until nesting=0;
+                           end;
                        end;
                      def:=t2;
                    end;
@@ -512,6 +542,17 @@ implementation
       tleadingnames = array of tleadingname;
 
     function try_consume_tuple_type(out def:tdef;out names:tleadingnames):boolean; forward;
+
+
+    { the generic that is read; for a procedural type or an array the type it is
+      in, whose types it may name like the type's own members }
+    function current_generic_or_struct:tdef;
+      begin
+        result:=current_genericdef;
+        if assigned(result) and (result.typ in [procvardef,arraydef]) and
+            assigned(current_structdef) then
+          result:=current_structdef;
+      end;
 
 
     procedure single_type(out def:tdef;options:TSingleTypeOptions);
@@ -736,14 +777,14 @@ implementation
                         a valid usage of a generic }
                       (sp_generic_para in srsym.symoptions) or
                       (
-                        (current_genericdef.typ in [recorddef,objectdef]) and
+                        (current_generic_or_struct.typ in [recorddef,objectdef]) and
                         (
                           { if both defs belong to the same generic (e.g. both are
                             subtypes) then we must allow the usage }
-                          defs_belong_to_same_generic(def,current_genericdef) or
+                          defs_belong_to_same_generic(def,current_generic_or_struct) or
                           { this is needed to correctly resolve "type Foo=SomeGeneric<T>"
                             declarations inside a generic }
-                          sym_is_owned_by(srsym,tabstractrecorddef(current_genericdef).symtable)
+                          sym_is_owned_by(srsym,tabstractrecorddef(current_generic_or_struct).symtable)
                         )
                       )
                     )
@@ -1955,18 +1996,18 @@ implementation
                                  ) or
                                  (
                                    { a procdef in the body of a generic method }
-                                   (current_genericdef.typ in [recorddef,objectdef,procdef]) and
+                                   (current_generic_or_struct.typ in [recorddef,objectdef,procdef]) and
                                    (def.typ in [recorddef,objectdef]) and
                                    (
                                      { if both defs belong to the same generic (e.g. both are
                                        subtypes) then we must allow the usage }
-                                     defs_belong_to_same_generic(def,current_genericdef) or
+                                     defs_belong_to_same_generic(def,current_generic_or_struct) or
                                      { this is needed to correctly resolve "type Foo=SomeGeneric<T>"
                                        declarations inside a generic }
                                      (
-                                       (current_genericdef.typ<>procdef) and
+                                       (current_generic_or_struct.typ<>procdef) and
                                        (ttypenode(pt1).typesym<>nil) and
-                                       sym_is_owned_by(ttypenode(pt1).typesym,tabstractrecorddef(current_genericdef).symtable)
+                                       sym_is_owned_by(ttypenode(pt1).typesym,tabstractrecorddef(current_generic_or_struct).symtable)
                                      )
                                    )
                                  )

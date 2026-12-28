@@ -2885,11 +2885,20 @@ implementation
                    end
                  else
                    begin
-                     if assigned(srsym) then
-                       check_hints(srsym,srsym.symoptions,srsym.deprecatedmsg);
+                     savedfilepos:=current_filepos;
                      consume(_ID);
+                     { a generic type of this class or an ancestor }
+                     if assigned(srsym) and
+                         (srsym.typ=typesym) and
+                         (sp_generic_dummy in srsym.symoptions) and
+                         (current_scanner.token in [_LT,_LSHARPBRACKET]) then
+                       result:=cspecializenode.create(result,getaddr,srsym,false)
+                     else if assigned(srsym) then
+                       check_hints(srsym,srsym.symoptions,srsym.deprecatedmsg,savedfilepos);
                    end;
-                 if result.nodetype<>errorn then
+                 if result.nodetype=specializen then
+                   { done where the type parameters are read }
+                 else if result.nodetype<>errorn then
                    do_member_read(tabstractrecorddef(hdef),false,srsym,result,again,[],spezcontext)
                  else begin
                    spezcontext.free;
@@ -7160,9 +7169,10 @@ implementation
           { A nested inline specialization is returned by factor as another
             bare specializen node.  Resolve it as a type before validating the
             enclosing specialization.  Type context also keeps adjacent
-            closing brackets from being scanned as a shift operator. }
-          if assigned(p2) and (p2.nodetype=specializen) and
-              (current_scanner.token in [_LT,_LSHARPBRACKET]) then
+            closing brackets from being scanned as a shift operator.  Once more
+            for each generic nested in it, TOuter<X>.TNode<Y>. }
+          while assigned(p2) and (p2.nodetype=specializen) and
+              (current_scanner.token in [_LT,_LSHARPBRACKET]) do
             begin
               old_block_type:=block_type;
               block_type:=bt_type;
@@ -7279,17 +7289,20 @@ implementation
                and triggers an internal error. comparison operators and as/is
                keep their own handling of the "<" ambiguity }
              if (m_implicit_generics in current_settings.modeswitches) and
-                (current_scanner.token in [_LT,_LSHARPBRACKET]) and
-                assigned(p2) and (p2.nodetype=specializen) and
                 not (oldt in [_LT,_GT,_LTE,_GTE,_EQ,_NE,_OP_AS,_OP_IS]) then
-               begin
-                 consume(current_scanner.token);
-                 ptmp:=factor(false,[]);
-                 { the operators that bind tighter follow it }
-                 if maybe_handle_specialization(p2,ptmp,p2.fileinfo) and
-                    (pred_level<>highest_precedence) then
-                   p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
-               end;
+               { more than once for TOuter<X>.TNode<Y> }
+               while (current_scanner.token in [_LT,_LSHARPBRACKET]) and
+                     assigned(p2) and (p2.nodetype=specializen) do
+                 begin
+                   consume(current_scanner.token);
+                   ptmp:=factor(false,[]);
+                   if not maybe_handle_specialization(p2,ptmp,p2.fileinfo) then
+                     break;
+                   { the operators that bind tighter follow it }
+                   if (p2.nodetype<>specializen) and
+                      (pred_level<>highest_precedence) then
+                     p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
+                 end;
              case oldt of
                _PLUS :
                  p1:=caddnode.create(addn,p1,p2);
@@ -7406,9 +7419,10 @@ implementation
                _OP_AS,
                _OP_IS :
                  begin
-                   if (m_implicit_generics in current_settings.modeswitches) and
+                   { more than once for TOuter<X>.TNode<Y> }
+                   while (m_implicit_generics in current_settings.modeswitches) and
                        (current_scanner.token in [_LT, _LSHARPBRACKET]) and
-                       getgenericsym(p2,gensym) then
+                       getgenericsym(p2,gensym) do
                      begin
                        { for now we're handling this as a generic declaration;
                          there could be cases though (because of operator
@@ -7517,6 +7531,9 @@ implementation
             p2:=factor(false,[]);
             if maybe_handle_specialization(p1,p2,filepos) then
               begin
+                { TOuter<X>.TNode<Y> }
+                if (p1.nodetype=specializen) and (current_scanner.token=_LT) then
+                  p1:=sub_expr(pred_level,flags,p1);
                 sub_expr:=p1;
                 exit;
               end

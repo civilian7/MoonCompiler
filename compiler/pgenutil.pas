@@ -71,7 +71,6 @@ uses
     procedure specialization_init(genericdef:tdef;var state:tspecializationstate);
     procedure specialization_done(var state:tspecializationstate);
 
-    function is_generic_of_specialization(def:tdef):boolean;
     procedure unset_forwarddef(def:tdef);
 
 implementation
@@ -86,7 +85,7 @@ uses
   { modules }
   fmodule,
   { node }
-  pass_1,nobj,ncon,ncal,nld,nmem,
+  pass_1,nobj,ncon,ncal,nld,nmem,nbas,
   { parser }
   scanner,
   pbase,pexpr,pdecsub,ptype,psub,pparautl,pdecl,procdefutil;
@@ -104,21 +103,18 @@ uses
       without them generics that name each other would be read again for every
       way that leads from one to another }
     partial_specializations : tfphashobjectlist = nil;
+    { those of them that stay as long as the module does, also for the next
+      specialization made for a generic: without them generics that name each
+      other from their nested types take exponential time }
+    module_partial_specializations : tfphashobjectlist = nil;
+    module_partial_specializations_owner : tmodule = nil;
+    { the method of a generic class or record whose body names the type that is
+      specialized, and that class or record }
+    replay_routine : tprocdef = nil;
+    replay_genericdef : tdef = nil;
 
     { def, a specialization of genericdef, has the attributes of genericdef }
     procedure copy_generic_attributes(genericdef,def:tstoreddef);forward;
-
-    { a generic declared in a generic is declared anew in each specialization of
-      the outer one, where the parameters of the outer one are known }
-    function is_generic_of_specialization(def:tdef):boolean;
-      begin
-        result:=(def.typ in [objectdef,recorddef]) and
-          ([df_generic,df_specialization]*tstoreddef(def).defoptions=[df_generic]) and
-          assigned(def.owner) and
-          (def.owner.symtabletype in [objectsymtable,recordsymtable]) and
-          (df_specialization in tstoreddef(def.owner.defowner).defoptions);
-      end;
-
 
     { for generics whose methods are implemented elsewhere }
     procedure unset_forwarddef(def: tdef);
@@ -313,14 +309,9 @@ uses
           begin
             { special handling for specializations inside generic function declarations }
             routine:=tprocdef(symtablestack.top.defowner);
-            { a specialization of a routine gets its symbol after its header is
-              read (generate_specialization_phase2): the generic one's name then }
-            if not assigned(routine.procsym) and
-               assigned(routine.genericdef) and (routine.genericdef.typ=procdef) then
-              routine:=tprocdef(routine.genericdef);
             prettynamepart:=routine.fullownerhierarchyname(true,true);
-            if assigned(routine.procsym) then
-              prettynamepart:=prettynamepart+routine.procsym.prettyname;
+            if assigned(routine.naming_procsym) then
+              prettynamepart:=prettynamepart+routine.naming_procsym.prettyname;
           end
         else
           begin
@@ -875,6 +866,8 @@ uses
         module : tmodule;
         constprettyname : string;
         validparam : boolean;
+        gensym : tsym;
+        def : tdef;
       begin
         result:=true;
         prettyname:='';
@@ -915,6 +908,19 @@ uses
             block_type:=bt_type;
             tmpparampos:=current_filepos;
             typeparam:=factor(false,[ef_accept_equal]);
+            { a nested generic, TOuter<X>.TNode<Y>: factor ends at its "<" }
+            if (typeparam.nodetype=specializen) and
+                (current_scanner.token in [_LT,_LSHARPBRACKET]) and
+                (tspecializenode(typeparam).sym.typ=typesym) then
+              begin
+                gensym:=tspecializenode(typeparam).sym;
+                def:=nil;
+                generate_specialization(def,false,false,'',gensym.name,gensym.owner);
+                parse_nested_types(def,false,true,nil);
+                typeparam.free;
+                typeparam:=ctypenode.create(def);
+                typecheckpass(typeparam);
+              end;
             { determine if the typeparam node is a valid type or const }
             validparam:=typeparam.nodetype in tgeneric_param_nodes;
             if validparam then
@@ -1961,6 +1967,11 @@ uses
                assigned(stored.orgdef) and
                type_expression_contains(stored.orgdef,target,visited) then
               exit(true);
+            { TOuter<T>.TNode is built from T as well }
+            if assigned(stored.owner) and
+               (stored.owner.symtabletype in [objectsymtable,recordsymtable]) and
+               type_expression_contains(tdef(stored.owner.defowner),target,visited) then
+              exit(true);
           end;
 
         case candidate.typ of
@@ -2039,6 +2050,172 @@ uses
         finally
           visited.free;
         end;
+      end;
+
+
+    { def is a type parameter that a specialization in progress declared anew, or
+      built from one: that of a generic method, or of a generic type in the
+      specialized one }
+    function names_redeclared_parameter(def:tdef;visited:tfplist):boolean;
+
+      function redeclared(st:tsymtable):boolean;
+        var
+          enclosing : tdef;
+        begin
+          result:=false;
+          while assigned(st) and assigned(st.defowner) do
+            begin
+              enclosing:=tdef(st.defowner);
+              if not (enclosing is tstoreddef) then
+                exit;
+              if df_specialization in tstoreddef(enclosing).defoptions then
+                exit(true);
+              if (enclosing.typ=procdef) and assigned(tprocdef(enclosing).struct) then
+                st:=tprocdef(enclosing).struct.symtable
+              else
+                st:=enclosing.owner;
+            end;
+        end;
+
+      var
+        i : longint;
+        stored : tstoreddef;
+      begin
+        result:=false;
+        if not (def is tstoreddef) or (visited.indexof(def)>=0) then
+          exit;
+        visited.add(def);
+        stored:=tstoreddef(def);
+        if stored.typ=undefineddef then
+          exit(redeclared(stored.owner));
+        if (df_specialization in stored.defoptions) and
+           assigned(stored.genericparas) then
+          for i:=0 to stored.genericparas.count-1 do
+            if not stored.is_generic_param_const(i) and
+               names_redeclared_parameter(stored.get_generic_param_def(i),visited) then
+              exit(true);
+        case stored.typ of
+          arraydef:
+            result:=names_redeclared_parameter(tarraydef(stored).elementdef,visited);
+          pointerdef:
+            result:=names_redeclared_parameter(tpointerdef(stored).pointeddef,visited);
+          setdef:
+            result:=names_redeclared_parameter(tsetdef(stored).elementdef,visited);
+          classrefdef:
+            result:=names_redeclared_parameter(tclassrefdef(stored).pointeddef,visited);
+          else
+            ;
+        end;
+      end;
+
+
+    { While a specialization of genericdef is made for a generic, a member of it
+      names another with a type parameter that only exists there, as Map<U> does
+      with TBox<U> in TBox<T>.  That one declares the parameter anew and names the
+      next, without end.  So in a TBox<U> that was named that way a further one is
+      not made: TBox<U> stands for it.  What the member really names is made when
+      the method or type is specialized itself }
+    function partial_specialization_returns(genericdef:tstoreddef;
+      paramlist:tfpobjectlist):tdef;
+
+      function names_redeclared(list:tfpobjectlist):boolean;
+        var
+          visited : tfplist;
+          i : longint;
+        begin
+          result:=false;
+          visited:=tfplist.create;
+          for i:=0 to list.count-1 do
+            if names_redeclared_parameter(specialization_param_def(list[i]),visited) then
+              begin
+                result:=true;
+                break;
+              end;
+          visited.free;
+        end;
+
+      var
+        state : pspecializationstate;
+      begin
+        result:=nil;
+        if not names_redeclared(paramlist) then
+          exit;
+        state:=pspecializationstate(current_module.specializestate);
+        while assigned(state) do
+          begin
+            if (state^.activegenericdef=genericdef) and
+               assigned(state^.activeparamlist) and
+               assigned(state^.activesym) and
+               (state^.activesym.typ=typesym) and
+               assigned(ttypesym(state^.activesym).typedef) and
+               (ttypesym(state^.activesym).typedef.typ<>errordef) and
+               names_redeclared(state^.activeparamlist) then
+              begin
+                result:=ttypesym(state^.activesym).typedef;
+                { replaced by an interface once it is read }
+                if (result.typ=procvardef) and is_funcref(genericdef) then
+                  result:=genericdef;
+                exit;
+              end;
+            state:=state^.oldspecializestate;
+          end;
+      end;
+
+
+    { what is declared in st is not freed before the module, unlike what is in the
+      header of a method's implementation, which is only compared with the
+      declaration, or in a routine that is a candidate for a call: neither has an
+      owner.  Only what is generic keeps its symtables once code was generated }
+    function symtable_stays(st:tsymtable):boolean;
+      var
+        routine : tprocdef;
+      begin
+        result:=false;
+        while assigned(st) and not (st.symtabletype in [globalsymtable,staticsymtable]) do
+          begin
+            if not assigned(st.defowner) then
+              exit;
+            if tdef(st.defowner).typ=procdef then
+              begin
+                routine:=tprocdef(st.defowner);
+                if not (df_generic in routine.defoptions) and
+                   not (assigned(routine.struct) and
+                        (df_generic in routine.struct.defoptions)) then
+                  exit;
+              end;
+            st:=tdef(st.defowner).owner;
+          end;
+        result:=assigned(st) and st.iscurrentunit;
+      end;
+
+
+    { remember a specialization made for a generic for the rest of the module }
+    procedure keep_partial_specialization(const name:TIDString;def:tdef);
+      begin
+        if not symtable_stays(def.owner) then
+          exit;
+        if module_partial_specializations_owner<>current_module then
+          begin
+            module_partial_specializations.free;
+            module_partial_specializations:=nil;
+          end;
+        if not assigned(module_partial_specializations) then
+          begin
+            module_partial_specializations:=tfphashobjectlist.create(false);
+            module_partial_specializations_owner:=current_module;
+          end;
+        if module_partial_specializations.findindexof(name)<0 then
+          module_partial_specializations.add(name,def);
+      end;
+
+
+    procedure keep_partial_specializations;
+      var
+        i : longint;
+      begin
+        for i:=0 to partial_specializations.count-1 do
+          keep_partial_specialization(partial_specializations.nameofindex(i),
+            tdef(partial_specializations[i]));
       end;
 
 
@@ -2265,8 +2442,8 @@ uses
                           end;
                       end;
                   end;
-                if assigned(def.owner) then
-                  def:=tstoreddef(def.owner.defowner)
+                if assigned(declaring_symtable(tstoreddef(def))) then
+                  def:=tstoreddef(declaring_symtable(tstoreddef(def)).defowner)
                 else
                   def:=nil;
               end;
@@ -2358,11 +2535,13 @@ uses
         old_current_specializedef,
         old_current_genericdef : tstoreddef;
         old_current_procinfo : tprocinfo;
+        old_replay_routine : tprocdef;
+        old_replay_genericdef : tdef;
         old_module_procinfo : tobject;
         hmodule : tmodule;
         oldcurrent_filepos,
         oldcurrent_tokenpos : tfileposinfo;
-        recordbuf : tdynamicarray;
+        recording : trecordstack;
         hadtypetoken : boolean;
         i,
         replaydepth : longint;
@@ -2513,6 +2692,11 @@ uses
                 method (Start<T>(function ... end) in Run<T>): specialize into
                 the enclosing generic routine }
               specializest:=enclosing_generic_procinfo(current_procinfo).procdef.getsymtable(gs_local)
+            else if assigned(replay_routine) and (current_genericdef=replay_genericdef) then
+              { as above, for what is named in a type that is specialized there:
+                its class or record is complete, and in a unit's interface
+                written (internal error 2019022201) }
+              specializest:=replay_routine.getsymtable(gs_local)
             else if not assigned(current_genericdef) and assigned(enclosing_generic_routine_symtable) then
               specializest:=enclosing_generic_routine_symtable
             else
@@ -2675,6 +2859,54 @@ uses
                (tstoreddef(result).genericdef<>genericdef) then
               result:=nil;
           end;
+        if not assigned(result) and
+           parse_generic and
+           not assigned(context.forwarddef) and
+           assigned(module_partial_specializations) and
+           (module_partial_specializations_owner=current_module) then
+          begin
+            result:=tdef(module_partial_specializations.find(finalspecializename));
+            if assigned(result) and
+               (tstoreddef(result).genericdef<>genericdef) then
+              result:=nil;
+          end;
+
+        { a function reference is read as a procedural type and replaced by an
+          interface when that is done, so what is found while it is read does
+          not stay }
+        if assigned(result) and
+           (result.typ=procvardef) and
+           is_funcref(genericdef) then
+          begin
+            if parse_generic then
+              result:=genericdef
+            else
+              begin
+                Message1(type_e_type_is_not_completly_defined,prettyname);
+                result:=generrordef;
+              end;
+          end;
+
+        { a generic that is still read: inside a generic it stands for its
+          specializations, as in find_in_hierarchy; elsewhere there is nothing
+          to make one of }
+        if not assigned(result) and
+           (genericdef.typ<>procdef) and
+           parse_generic then
+          result:=partial_specialization_returns(genericdef,context.paramlist);
+
+        if not assigned(result) and
+           (genericdef.typ<>procdef) and
+           not assigned(genericdef.generictokenbuf) then
+          begin
+            if parse_generic then
+              result:=genericdef
+            else
+              begin
+                Message1(type_e_type_is_not_completly_defined,prettyname);
+                result:=generrordef;
+              end;
+          end;
 
         if not assigned(result) and
            specialization_grows(genericdef,context.paramlist) then
@@ -2708,6 +2940,16 @@ uses
                 old_current_specializedef:=nil;
                 old_current_genericdef:=nil;
                 old_current_structdef:=nil;
+                old_replay_routine:=replay_routine;
+                old_replay_genericdef:=replay_genericdef;
+                if parse_generic and
+                   assigned(current_procinfo) and
+                   assigned(current_genericdef) and
+                   (current_genericdef.typ in [recorddef,objectdef]) then
+                  begin
+                    replay_routine:=current_procinfo.procdef;
+                    replay_genericdef:=current_genericdef;
+                  end;
                 old_current_procinfo:=current_procinfo;
                 old_module_procinfo:=current_module.procinfo;
 
@@ -2726,6 +2968,15 @@ uses
                       current_structdef:=nil;
                     current_genericdef:=nil;
                     current_specializedef:=nil;
+                  end
+                else if (genericdef.typ in [procvardef,arraydef]) or is_funcref(genericdef) then
+                  begin
+                    { unlike a class or record such a type does not become the
+                      current one itself; what it names, such as the type
+                      parameters around it, is private to the type it is in }
+                    old_current_structdef:=current_structdef;
+                    if genericdef.owner.symtabletype in [recordsymtable,objectsymtable] then
+                      current_structdef:=tabstractrecorddef(genericdef.owner.defowner);
                   end;
 
                 maybe_add_waiting_unit(genericdef);
@@ -2772,13 +3023,9 @@ uses
                 { use the index the module got from the current compilation process }
                 current_filepos.moduleindex:=hmodule.moduleid;
                 current_tokenpos:=current_filepos;
-                if parse_generic then
-                  begin
-                    recordbuf:=current_scanner.recordtokenbuf;
-                    current_scanner.recordtokenbuf:=nil;
-                  end
-                else
-                  recordbuf:=nil;
+                { the generics around this one that are being read do not get
+                  the tokens that are replayed for it }
+                recording:=current_scanner.suspendrecording;
                 replaydepth:=current_scanner.replay_stack_depth;
                 if genericdef.typ=procdef then
                   begin
@@ -2956,22 +3203,21 @@ uses
                 while current_scanner.replay_stack_depth>replaydepth do
                   consume(current_scanner.token);
 
-                if assigned(recordbuf) then
-                  begin
-                    if assigned(current_scanner.recordtokenbuf) then
-                      internalerror(2014050909);
-                    current_scanner.recordtokenbuf:=recordbuf;
-                  end;
+                current_scanner.resumerecording(recording);
 
                 block_type:=old_block_type;
                 current_procinfo:=old_current_procinfo;
                 current_module.procinfo:=old_module_procinfo;
+                replay_routine:=old_replay_routine;
+                replay_genericdef:=old_replay_genericdef;
                 if parse_class_parent then
                   begin
                     current_structdef:=old_current_structdef;
                     current_genericdef:=old_current_genericdef;
                     current_specializedef:=old_current_specializedef;
-                  end;
+                  end
+                else if (genericdef.typ in [procvardef,arraydef]) or is_funcref(genericdef) then
+                  current_structdef:=old_current_structdef;
               end;
 
             { extract all created symbols and defs from the temporary symtable
@@ -3012,12 +3258,17 @@ uses
 
             if outermost_partial then
               begin
+                keep_partial_specializations;
+                if (result.typ<>procdef) and
+                   not assigned(context.forwarddef) then
+                  keep_partial_specialization(finalspecializename,result);
                 partial_specializations.free;
                 partial_specializations:=nil;
               end
             else if parse_generic and
-                    (result.typ in [objectdef,recorddef]) and
-                    (specializest.symtabletype in [objectsymtable,recordsymtable]) and
+                    (result.typ<>procdef) and
+                    ((specializest.symtabletype in [objectsymtable,recordsymtable,arraysymtable]) or
+                     symtable_stays(specializest)) and
                     not assigned(context.forwarddef) then
               partial_specializations.add(finalspecializename,result);
 
@@ -3684,13 +3935,8 @@ uses
           genericdef:=tdef(symtable.defowner);
           if not assigned(genericdef) then
             symtable:=nil
-          else if (df_specialization in tstoreddef(genericdef).defoptions) and
-             assigned(tstoreddef(genericdef).genericdef) and
-             is_generic_of_specialization(tstoreddef(genericdef).genericdef) then
-            { a specialization is not in the type its generic is in }
-            symtable:=tstoreddef(genericdef).genericdef.owner
           else
-            symtable:=genericdef.owner;
+            symtable:=declaring_symtable(tstoreddef(genericdef));
         end;
     end;
 

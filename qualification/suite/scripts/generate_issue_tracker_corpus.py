@@ -1080,8 +1080,7 @@ end;
   var B := Curried2('B');
   Check(A(1) = 'A:1', 'a1'); Check(B(2) = 'B:2', 'b2');
   Check(A(3) = 'A:3', 'a3'); Check(B(4) = 'B:4', 'b4');
-""", placement="corpus+omni", fpc_expected="compile_error",
-expected_diagnostic='identifier REFERENCE" found')
+""", placement="corpus+omni")
 
 runtime_case("QP-34", r"""
 type

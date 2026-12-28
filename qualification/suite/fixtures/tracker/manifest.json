@@ -191,9 +191,7 @@
       "id": "QP-32",
       "source": "fixtures/tracker/qp-32/qp_32.dpr",
       "oracle": "runtime-self-check",
-      "placement": "corpus+omni",
-      "fpc_expected": "compile_error",
-      "expected_diagnostic": "identifier REFERENCE\" found"
+      "placement": "corpus+omni"
     },
     {
       "id": "QP-34",
