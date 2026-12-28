@@ -4959,6 +4959,9 @@ implementation
                         call }
                     end;
 
+                   if procdefinition.typ=procdef then
+                     candidates.warn_integer_as_single(procdefinition);
+
                    { assign procdefinition }
                    if symtableproc=nil then
                      symtableproc:=procdefinition.owner;

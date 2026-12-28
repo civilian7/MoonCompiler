@@ -2031,7 +2031,7 @@ parser_w_aligned_useless=03376_W_Aligned is useless here.
 #
 # 03431 is the last used parser one
 #
-# 04143 is the last used one
+# 04144 is the last used one
 #
 % \section{Type checking errors}
 % This section lists all errors that can occur when type checking is
@@ -2532,6 +2532,13 @@ type_w_suspicious_typecast=04143_W_Suspicious typecast of "$1" to "$2": the char
 % wrongly. Convert the string first: \var{PAnsiChar(AnsiString(S))}. A cast
 % through \var{Pointer} says that the memory itself is meant. The warning can be
 % switched with \var{\{\$WARN SUSPICIOUS\_TYPECAST OFF\}}.
+type_w_integer_to_single_overload=04144_W_An integer selects the Single overload of "$1": write 1.0 or Double(X) to calculate in Double
+% An overloaded routine takes a \var{Single} or a \var{Double}, and the call
+% passes an integer. The \var{Single} overload is chosen, as in Delphi, so the
+% routine calculates with the 24 bits of a \var{Single}: \var{LdExp(1, 1015)}
+% is infinite and \var{Power(10, 12)} is 999999995904. The warning is not given
+% when another argument is a \var{Single}. It can be switched with
+% \var{\{\$WARN INTEGER\_TO\_SINGLE\_OVERLOAD OFF\}}.
 %
 % \end{description}
 #

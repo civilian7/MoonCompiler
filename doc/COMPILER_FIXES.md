@@ -5709,3 +5709,14 @@ routine with a `Double` and a record of 24 bytes passed by value.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/sse_copy_kept.pas](../qualification/suite/tests/smoke/sse_copy_kept.pas)
+
+## A warning for an integer that selects the Single overload
+
+Where a routine is overloaded for `Single` and `Double`, an integer argument
+selects `Single`, in Delphi 13 as well: `LdExp(1, 1015)` is infinite and
+`Power(10, 12)` is 999999995904. The choice is the same as before; warning 4144
+says so, unless an argument that is a `Single` asks for it. Write `1.0` or
+`Double(X)`. `{$WARN INTEGER_TO_SINGLE_OVERLOAD OFF}` switches it.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/integer_to_single.pas](../qualification/suite/tests/smoke/integer_to_single.pas)

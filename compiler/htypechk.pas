@@ -101,6 +101,9 @@ interface
 {$endif EXTDEBUG}
         procedure get_information;
         function  choose_best(var bestpd:tabstractprocdef; singlevariant: boolean):integer;
+        { warns when the overload bestpd, which has been chosen, calculates with
+          Single only because an integer has been passed }
+        procedure warn_integer_as_single(bestpd: tabstractprocdef);
         procedure find_wrong_para;
         property  Count:integer read FProcCnt;
         { list of symbols for anonymous types required for implicit specializations;
@@ -4862,6 +4865,89 @@ implementation
 
 
 
+
+
+    { "LdExp(1,1015)": an integer goes to the Single overload rather than to the
+      Double one, in Delphi as well.  The routine then calculates with the 24
+      bits of a Single, and the result overflows or loses digits without a word.
+      Nothing is said when a Single is passed as well: that is what the overload
+      is for. }
+    procedure tcallcandidates.warn_integer_as_single(bestpd: tabstractprocdef);
+
+      function visible_paras(pd: tabstractprocdef): tfplist;
+        var
+          i: longint;
+        begin
+          result:=tfplist.create;
+          for i:=0 to pd.paras.count-1 do
+            if not(vo_is_hidden_para in tparavarsym(pd.paras[i]).varoptions) then
+              result.add(pd.paras[i]);
+        end;
+
+      var
+        hp: pcandidate;
+        pt: tcallparanode;
+        bestparas,paras: tfplist;
+        bestdef,def: tdef;
+        nr,wider: longint;
+        fits: boolean;
+      begin
+        if not assigned(FCandidateProcs) or
+           not assigned(FCandidateProcs^.next) or
+           not assigned(FParaNode) then
+          exit;
+        bestparas:=visible_paras(bestpd);
+        { the arguments are chained from the last one to the first }
+        fits:=bestparas.count>=FParalength;
+        wider:=0;
+        nr:=FParalength-1;
+        pt:=tcallparanode(FParaNode);
+        while fits and assigned(pt) and (nr>=0) do
+          begin
+            if not(vo_is_hidden_para in tparavarsym(bestparas[nr]).varoptions) and
+               is_single(tparavarsym(bestparas[nr]).vardef) then
+              if is_integer(pt.left.resultdef) then
+                inc(wider)
+              else if is_single(pt.left.resultdef) then
+                fits:=false;
+            dec(nr);
+            pt:=tcallparanode(pt.right);
+          end;
+        if fits and (wider>0) then
+          begin
+            hp:=FCandidateProcs;
+            while assigned(hp) do
+              begin
+                if hp^.data<>bestpd then
+                  begin
+                    paras:=visible_paras(hp^.data);
+                    fits:=paras.count=bestparas.count;
+                    wider:=0;
+                    for nr:=0 to bestparas.count-1 do
+                      if fits then
+                        begin
+                          bestdef:=tparavarsym(bestparas[nr]).vardef;
+                          def:=tparavarsym(paras[nr]).vardef;
+                          if equal_defs(bestdef,def) then
+                            continue;
+                          if is_single(bestdef) and
+                             (is_double(def) or is_extended(def)) then
+                            inc(wider)
+                          else
+                            fits:=false;
+                        end;
+                    paras.free;
+                    if fits and (wider>0) then
+                      begin
+                        CGMessage1(type_w_integer_to_single_overload,tprocdef(bestpd).procsym.realname);
+                        break;
+                      end;
+                  end;
+                hp:=hp^.next;
+              end;
+          end;
+        bestparas.free;
+      end;
 
 
     procedure tcallcandidates.find_wrong_para;
