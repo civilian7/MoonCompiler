@@ -3166,6 +3166,14 @@ unit aoptx86;
                       ) then
                       begin
                         DebugMsg(SPeepholeOptimization + '(V)MOVA*(V)MOVA*2(V)MOVA* 2',p);
+                        { reg1 keeps its value up to hp1: without this it is
+                          marked free in between, and a later step takes it for
+                          a copy of a record }
+                        if taicpu(p).oper[0]^.typ=top_reg then
+                          begin
+                            TransferUsedRegs(TmpUsedRegs);
+                            AllocRegBetween(taicpu(p).oper[0]^.reg,p,hp1,TmpUsedRegs);
+                          end;
                         RemoveInstruction(hp1);
                         result:=true;
                         exit;

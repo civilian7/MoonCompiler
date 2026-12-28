@@ -5699,3 +5699,13 @@ last one that may change it, and the routine sees the new text, as in Delphi.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/inline_argument_order.pas](../qualification/suite/tests/smoke/inline_argument_order.pas)
+
+## An SSE register reused before its last use
+
+At `-O3` a `Double` result of a call that was still needed could be replaced by
+bytes of a record copied after the call: the optimizer had removed the move that
+fetched it again without keeping its register reserved. Found in an inlined
+routine with a `Double` and a record of 24 bytes passed by value.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/sse_copy_kept.pas](../qualification/suite/tests/smoke/sse_copy_kept.pas)
