@@ -371,6 +371,9 @@ Invoke-Case generic_anonymous_record GENERIC_ANONYMOUS_RECORD_OK
 Invoke-Case generic_method_headers GENERIC_METHOD_HEADERS_OK
 # generic types nested in generic types, from another unit and in every position
 Invoke-Case generic_nested_types GENERIC_NESTED_TYPES_OK
+# the constraint "constructor" with a type that has none
+Invoke-Case generic_constructor_value GENERIC_CONSTRUCTOR_VALUE_OK
+Invoke-Rejected generic_constructor_value 'Class type expected, but got "TPlain"' @('-dREJECTED')
 # an open string or array parameter used by a nested routine
 Invoke-Case nested_open_string NESTED_OPEN_STRING_OK
 # a method of a value (record, object, type of a helper) given to a method
@@ -513,6 +516,7 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\generic_method_headers.pas'),
   (Join-Path $Root 'tests\smoke\generic_nested_types.pas'),
   (Join-Path $Root 'tests\smoke\generic_nested_types_unit.pas'),
+  (Join-Path $Root 'tests\smoke\generic_constructor_value.pas'),
   (Join-Path $Root 'tests\smoke\nested_open_string.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers_unit.pas'),
@@ -547,6 +551,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=63 warned=4 negative=17 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=64 warned=4 negative=18 modes=3'
 
 exit 0

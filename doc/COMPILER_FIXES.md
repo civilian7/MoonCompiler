@@ -5796,3 +5796,12 @@ hidden length parameter stayed in a register the nested routine cannot reach.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [nested_open_string.pas](../qualification/suite/tests/smoke/nested_open_string.pas)
+
+## `T: constructor` with a type that has no constructor
+
+As in Delphi, an ordinal, a string, an array, a set or a pointer is accepted for
+a type parameter with the constraint `constructor` alone; `T.Create` is its
+default value. Records and interfaces are refused, as there.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[generic_constructor_value.pas](../qualification/suite/tests/smoke/generic_constructor_value.pas)

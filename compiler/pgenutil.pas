@@ -693,6 +693,14 @@ uses
                       tsym(genericdef.genericparas[i]).realname);
                     result:=false;
                   end;
+                { "constructor" alone takes a type without constructors as well,
+                  whose T.Create is the default value }
+                if (formaldef.genconstraintdata.flags=[gcf_constructor]) and
+                    (formaldef.genconstraintdata.interfaces.count=0) and
+                    (formaldef.typ=objectdef) and
+                    (tobjectdef(formaldef).childof=class_tobject) and
+                    is_constructible_value_type(paradef) then
+                  continue;
                 if paradef.typ<>formaldef.typ then
                   begin
                     case formaldef.typ of

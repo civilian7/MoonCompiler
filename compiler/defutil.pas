@@ -206,6 +206,10 @@ interface
                           String helper functions
  *****************************************************************************}
 
+    { type without constructors that a type parameter with the constraint
+      "constructor" takes: T.Create is its default value }
+    function is_constructible_value_type(p : tdef) : boolean;
+
     {# Returns true if p points to an open string type }
     function is_open_string(p : tdef) : boolean;
 
@@ -914,6 +918,15 @@ implementation
             (tstringdef(def).stringtype in [st_ansistring,st_widestring,st_unicodestring])
           )
         );
+      end;
+
+
+    function is_constructible_value_type(p : tdef) : boolean;
+      begin
+        result:=(p.typ in [orddef,floatdef,enumdef,setdef,stringdef,pointerdef,
+            procvardef,variantdef]) or
+          is_dynamic_array(p) or
+          ((p.typ=arraydef) and not is_special_array(p));
       end;
 
 

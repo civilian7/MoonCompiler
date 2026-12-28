@@ -3567,6 +3567,23 @@ implementation
                  end
                else
                  isspecialize:=false;
+               { T.Create of a type parameter with the constraint "constructor",
+                 specialized with a type that has none: its default value }
+               if (p1.nodetype=typen) and
+                   (current_scanner.token=_ID) and (current_scanner.pattern='CREATE') and
+                   assigned(ttypenode(p1).typesym) and
+                   (sp_generic_para in ttypenode(p1).typesym.symoptions) and
+                   is_constructible_value_type(p1.resultdef) then
+                 begin
+                   consume(_ID);
+                   if try_to_consume(_LKLAMMER) then
+                     consume(_RKLAMMER);
+                   p2:=geninlinenode(in_default_x,false,ctypenode.create(p1.resultdef));
+                   p1.free;
+                   p1:=p2;
+                   goto skippointdefcheck;
+                 end;
+
                autoderef:=false;
                if (p1.resultdef.typ=pointerdef) and
                   (m_autoderef in current_settings.modeswitches) and
