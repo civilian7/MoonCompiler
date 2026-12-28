@@ -114,6 +114,9 @@ interface
 
         { lookup table for def -> DWARF-labels }
         dwarflabels: TDwarfLabHashSet;
+        { types of other units referred to by name, which get a weak
+          placeholder here (write_weak_type_placeholders) }
+        weaktypedefs: TFPObjectList;
 
         // The current entry in dwarf_info with the link to the abbrev-section
         dwarf_info_abbref_tai: tai_const;
@@ -123,6 +126,7 @@ interface
         CurrentSearchTreeItem: pAbbrevSearchTreeItem;
         // Is true when the abbrev-section is newly created
         NewAbbrev: boolean;
+        procedure write_weak_type_placeholders(list:TAsmList);
         procedure StartAbbrevSearch;
         procedure AddConstToAbbrev(Value: QWord; bit8:boolean=false);
         procedure StartAbbrevSectionFromSearchtree;
@@ -673,6 +677,80 @@ implementation
       end;
 
 
+    { x86_64 Linux: the debug information of a unit that comes from a package
+      is in that package's library. Its types are written again where they are
+      used instead of being referred to by name, which the program's link
+      could not resolve. }
+    function is_of_packaged_unit(def: tdef): boolean;
+      var
+        st: tsymtable;
+        hp: tmodule;
+      begin
+        result:=false;
+        if target_info.system<>system_x86_64_linux then
+          exit;
+        st:=findunitsymtable(def.owner);
+        if not assigned(st) or st.iscurrentunit then
+          exit;
+        hp:=find_module_from_symtable(st);
+        result:=assigned(hp) and assigned(hp.package);
+      end;
+
+
+    function is_declared_in_current_unit(def: tdef): boolean;
+      var
+        st: tsymtable;
+      begin
+        st:=findunitsymtable(def.owner);
+        result:=assigned(st) and st.iscurrentunit;
+      end;
+
+
+    { x86_64 Linux, position independent code (the RTL, units of packages): an
+      object file may end up linked against a package that holds the unit
+      whose type labels it refers to. Debug sections are not loaded, so a
+      library cannot export those labels. }
+    function weak_type_placeholders: boolean;
+      begin
+        result:=(target_info.system=system_x86_64_linux) and
+          (cs_create_pic in current_settings.moduleswitches);
+      end;
+
+
+    { A weak definition of each of those labels, on a type of the same name
+      with no content: the declaring unit's definition takes its place when
+      that unit is linked into the same image. }
+    procedure TDebugInfoDwarf.write_weak_type_placeholders(list:TAsmList);
+
+      procedure weaklabel(sym: tasmsymbol);
+        begin
+          sym.bind:=AB_NONE;
+          list.concat(tai_symbol.Create_Weak(sym,0));
+        end;
+
+      var
+        i: longint;
+        def: tdef;
+        labs: PDwarfHashSetItem;
+      begin
+        for i:=0 to weaktypedefs.count-1 do
+          begin
+            def:=tdef(weaktypedefs[i]);
+            labs:=get_def_dwarf_labs(def);
+            weaklabel(labs^.lab);
+            weaklabel(labs^.ref_lab);
+            { struct_lab is not initialised for other types }
+            if is_implicit_pointer_object_type(def) then
+              weaklabel(labs^.struct_lab);
+            append_entry(DW_TAG_base_type,false,[
+              DW_AT_name,DW_FORM_string,symname(def.typesym,false),
+              DW_AT_encoding,DW_FORM_data1,DW_ATE_unsigned,
+              DW_AT_byte_size,DW_FORM_data1,0]);
+            finish_entry;
+          end;
+      end;
+
+
     function TDebugInfoDwarf.get_def_dwarf_labs(def:tdef): PDwarfHashSetItem;
       var
         needstructdeflab: boolean;
@@ -693,7 +771,8 @@ implementation
             needstructdeflab:=is_implicit_pointer_object_type(def);
             if not(tf_dwarf_only_local_labels in target_info.flags) then
               begin
-                if (ds_dwarf_dbg_info_written in def.defstates) then
+                if (ds_dwarf_dbg_info_written in def.defstates) and
+                   not is_of_packaged_unit(def) then
                   begin
                     if not assigned(def.typesym) then
                       internalerror(200610011);
@@ -702,6 +781,9 @@ implementation
                     if needstructdeflab then
                       result^.struct_lab:=current_asmdata.RefAsmSymbol(make_mangledname('DBG2',def.typesym.owner,symname(def.typesym, true)),AT_METADATA);
                     def.dbg_state:=dbg_state_written;
+                    if weak_type_placeholders and
+                       not is_declared_in_current_unit(def) then
+                      weaktypedefs.Add(def);
                   end
                 else
                   begin
@@ -3772,6 +3854,7 @@ implementation
 
         defnumberlist:=TFPObjectList.create(false);
         deftowritelist:=TFPObjectList.create(false);
+        weaktypedefs:=TFPObjectList.create(false);
 
         { not exported (FK)
             FILEREC
@@ -3956,6 +4039,8 @@ implementation
 
           end;
 
+        write_weak_type_placeholders(current_asmdata.asmlists[al_dwarf_info]);
+
         { close compilation unit entry }
         finish_children;
 
@@ -3998,6 +4083,8 @@ implementation
         defnumberlist:=nil;
         deftowritelist.free;
         deftowritelist:=nil;
+        weaktypedefs.free;
+        weaktypedefs:=nil;
 
         current_filepos:=storefilepos;
       end;

@@ -900,7 +900,8 @@ implementation
             end;
           AB_EXTERNAL :
             elfsym.st_info:=STB_GLOBAL shl 4;
-          AB_WEAK_EXTERNAL :
+          AB_WEAK_EXTERNAL,
+          AB_WEAK : { a weak definition: the debug type placeholders }
             elfsym.st_info:=STB_WEAK shl 4;
           AB_GLOBAL :
             elfsym.st_info:=STB_GLOBAL shl 4;
