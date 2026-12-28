@@ -1,0 +1,11 @@
+package toppkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg, apipkg, lowpkg, midpkg;
+
+contains
+  TopUnit;
+
+end.

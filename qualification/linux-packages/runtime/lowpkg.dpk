@@ -1,0 +1,11 @@
+package lowpkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg, apipkg;
+
+contains
+  LowUnit;
+
+end.

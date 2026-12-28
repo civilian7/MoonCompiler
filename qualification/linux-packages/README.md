@@ -15,17 +15,23 @@ python3 -I qualification/linux-packages/run_gate.py \
   dynamic arrays, exceptions in both directions, a thread variable, unit
   initialization and finalization order, and a `resourcestring` replaced at run
   time cross the package borders.
+- `runtime`, `runtime-release`, `runtime-nodebug`: packages loaded while the
+  program runs. Order of initialization and finalization, loading one a second
+  time, thread variables in threads made before and after the package came,
+  types and exceptions, a failing initialization, what is refused, and the end
+  of a program with packages loaded and threads running in them.
 - `stageN`: sources of `qualification/dynamic-packages` (the Win64 stages),
-  each built without and with `-gw3`. In stage6 the one import from kernel32 is
-  replaced by the same kind of import from libc. Stages that test what is
-  specific to PE, or `LoadPackage`, are not listed.
+  each built without and with `-gw3`. The runner changes what names Windows:
+  `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows
+  unit, and one import from kernel32 is replaced by one from libc.
 - `no-pic`: a package refuses units compiled without `-Cg`.
 
 ## Contract
 
 1. The units a package contains are compiled first, with `-Cg` and without
    `-FP`.
-2. The `.dpk` is compiled; it yields `lib<name>.so` and `<name>.pcp`.
+2. The `.dpk` is compiled; it yields `lib<name>.so` and `<name>.fcp`. With
+   `$LIBPREFIX` the prefix stands instead of `lib`.
 3. A program names the packages with `-FP<name>` (their folder with `-Fp`).
    The compiler makes its code position independent and the linker is told not
    to copy objects out of the libraries (`-z nocopyreloc`).
@@ -33,4 +39,24 @@ python3 -I qualification/linux-packages/run_gate.py \
 A program and its packages find the libraries in their own folder
 (`$ORIGIN`); no `LD_LIBRARY_PATH` is needed.
 
-Not supported: `LoadPackage` of a package at run time.
+## Loading while the program runs
+
+`SysUtils` has `LoadPackage`, `InitializePackage`, `FinalizePackage`,
+`UnloadPackage`, `AddModuleUnloadProc`/`RemoveModuleUnloadProc` and, here only,
+`GetModuleHandle` and `IsStaleModuleAddress`.
+
+- A name is a file name or path as `dlopen` takes it (`libSales.so`); nothing
+  is added to it.
+- The program must be linked with the RTL package (`-FP`); otherwise
+  `LoadPackage` raises `EPackageError`.
+- As on Windows only the package named is initialized. Load a package the
+  program is not linked with before the ones that require it, or its units are
+  not initialized and their thread variables have no place.
+- Threads that use a package's thread variables need `cthreads` in the
+  program. Each thread then reserves 16 MB of address space for them and makes
+  as much of it usable as the loaded units need.
+
+## Differences from Windows
+
+- A `WideString` typed constant of a package's unit is empty after
+  `FinalizePackage` followed by `InitializePackage` without an unload.

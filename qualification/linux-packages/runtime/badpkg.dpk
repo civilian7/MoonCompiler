@@ -1,0 +1,11 @@
+package badpkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg, apipkg;
+
+contains
+  BadFirst, BadSecond;
+
+end.

@@ -1,0 +1,11 @@
+package apipkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg;
+
+contains
+  Api;
+
+end.

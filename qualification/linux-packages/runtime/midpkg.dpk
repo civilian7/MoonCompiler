@@ -1,0 +1,11 @@
+package midpkg;
+
+{$mode delphi}
+
+requires
+  rtlpkg, apipkg, lowpkg;
+
+contains
+  MidUnit;
+
+end.

@@ -4,10 +4,13 @@ check the lines they print and what the ELF files hold.
 python3 -I run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --product-config <fpc.cfg> --output <new folder>
 
 "layers" (here) is three packages one on the other: with the product
-configuration (debug and release) and without debug information. The other cases are
-the load-time stages of qualification/dynamic-packages (their run.ps1 is the
-Win64 runner), each also with debug information; the stages that load a
-package while the program runs are not among them."""
+configuration (debug and release) and without debug information. "runtime" (here)
+loads packages while the program runs: order, reloading, threadvars of threads
+made before and after, exceptions, a failing initialization, the program's end
+with threads still in the packages. The stage cases are those of
+qualification/dynamic-packages (their run.ps1 is the Win64 runner), each also
+with debug information. Their sources are the same but for what names Windows:
+"X.fpl" is "libX.so" here, and shim/Windows.pas stands for the Windows unit."""
 
 import argparse
 import os
@@ -67,7 +70,76 @@ STAGE_CASES = [
      [('host21.pas', ['sent 7', 'host21 ok'])]),
     ('stage13', [('rtlpkg', []), ('ImplPkg', ['GenBox', 'ImplUnit']), ('UsePkg', ['UseUnit'])],
      [('host23.pas', ['4 3 2 2 5 0 3 TRUE', 'host23 ok'])]),
+    # the stages that load packages while the program runs
+    ('stage3rt', [('rtlpkg', []), ('CommonPkg', ['SharedIntf']), ('SalesPkg', ['SalesUnit']),
+                  ('LazyPkg', ['LazyUnit']), ('PlainPkg', ['PlainUnit'])],
+     [('host5.pas', ['GetClass loaded  : TRUE', 'Describe         : sales-plugin', 'GetClass unloaded: FALSE']),
+      ('host6.pas', ['host6 ok']), ('host7.pas', ['getclass: TRUE', 'final   : done', 'host7 ok']),
+      ('host10.pas', ['host10 ok']), ('host11.pas', ['GetClass unloaded: FALSE', 'host11 ok']),
+      ('host12.pas', ['host12 ok'])]),
+    ('stage4', [('rtlpkg', []), ('BasePkg', ['BaseRegUnit']), ('RegPkg', ['RegUnit', 'RegUnit2']),
+                ('Reg2Pkg', ['Reg2Unit']), ('RunPkg', ['PlainUnit']), ('DirOk', []), ('DirRun', [])],
+     [('host13.pas', ['host13 ok']), ('host14.pas', ['host14 ok']),
+      ('Probe.pas', ['PACKAGEFLAGS = 1'], ['libDirOk.so']), ('Probe.pas', ['PACKAGEFLAGS = 0'], ['libDirRun.so']),
+      ('Probe.pas', ['PACKAGEFLAGS = 2'], ['libRunPkg.so'])]),
+    ('stage5', [('rtlpkg', []), ('BaseVerPkg', ['BaseVerUnit']), ('PlugVerPkg', ['PlugVerUnit'])],
+     [('host15.pas', ['plugin(base)', 'host15 ok'])]),
+    ('stage9', [('rtlpkg', []), ('FormPkg', ['FormUnit', 'FormReg'])], [('host19.pas', ['host19 ok'])]),
+    ('stage12', [('rtlpkg', []), ('LatePkg', ['LateQuiet', 'LateUnit'])],
+     [('host22.pas', ['late 1 2 kept TRUE TRUE', 'quiet 1 2 1 2', 'thread 00 56 main 1 2', 'early thread 1 2',
+                      'exit procedure', 'late gone kept', 'unloaded'] * 2 + ['host22 ok'])]),
 ]
+
+ROUND = [
+    'late init: late -one latewide latehidden', 'late: late late -one latewide latehidden',
+    'late: +late +late +one latewide latehidden', 'late: -late -late +one latewide latehidden', 'reset: one',
+    'late: late late -one latewide latehidden', 'late end: late latewide',
+    'late init: late -one latewide latehidden', 'late: late late -one latewide latehidden',
+    'late end: late latewide', 'unloaded +one +one changed']
+SAME = [
+    'start: onetwowide',
+    'default: one one two wide hidden two', 'default user: one w1 user w2', 'default host: host one user hostwide',
+    'set: +one +one +two wide hidden +two', 'set user: +one w1 +user w2', 'set host: +host +one +user hostwide',
+    'unit: -one -one -two wide hidden -two', 'unit user: -one w1 +user w2', 'unit host: +host -one +user hostwide']
+# One difference from Windows: a WideString typed constant is a literal in the
+# image here (Windows makes it anew from a table), and finalizing its unit
+# clears it: finalized and initialized again in the same image (the last three
+# lines before the unload) it is empty
+AGAIN = [line.replace(' latewide latehidden', '').replace(' latewide', '') for line in ROUND[7:10]]
+ROUND = ROUND[:7] + AGAIN + ROUND[10:]
+# a host whose expected lines are all it prints
+EXACT = {
+    'host24.pas': SAME + ROUND + ROUND + ['late init: late -one latewide latehidden',
+                                          'late: +late +late +one latewide latehidden', 'host24 ok'],
+    'plain24.pas': SAME + ['plain24 ok'],
+}
+STAGE_CASES.append(('stage14', [('rtlpkg', []), ('TextPkg', ['TextUnit', 'QuietUnit']), ('UserPkg', ['UserUnit']),
+                                ('LatePkg', ['LateQuiet', 'LateUnit'])],
+                    [('host24.pas', []), ('plain24.pas', [])]))
+# packages a host is linked with that its uses clause does not show at a line's start
+EXTRA_PACKAGES = {'host15.pas': ['-FPBaseVerPkg']}
+# hosts linked with the RTL package only, whatever their uses clause names
+# (run.ps1: linking BasePkg would pin it)
+ONLY_RTL = {'host13.pas', 'host14.pas', 'Probe.pas'}
+LINKED_FORM = '''program linked;
+
+{$mode delphi}
+
+uses
+  Windows, SysUtils, Classes, FormUnit;
+
+var
+  Module: HMODULE;
+begin
+  GetModuleHandleExW(6, Pointer(TOrderForm), Module);
+  { its text is the package's resource, not the program's }
+  WriteLn(FindResource(Module, 'TORDERFORM', PChar(RT_RCDATA)) <> 0, ' ',
+    LockResource(LoadResource(Module, FindResource(Module, 'TORDERFORM', 'FORMFILE'))) <> nil, ' ',
+    FindResource(HInstance, 'TORDERFORM', PChar(RT_RCDATA)) <> 0);
+end.
+'''
+# options a package of a stage is built with
+PACKAGE_OPTIONS = {('stage9', 'FormPkg'): ['-FaFormReg']}
 
 
 WINDOWS_IMPORT = b"stdcall; external 'kernel32.dll' name 'GetCurrentProcessId';"
@@ -91,11 +163,20 @@ class Gate:
     def folder(self, name, source):
         work = self.output / name
         shutil.copytree(source, work)
-        # one source imports a routine of kernel32: the same test with libc's
         for unit in work.glob('*.pas'):
             text = unit.read_bytes()
-            if WINDOWS_IMPORT in text:
-                unit.write_bytes(text.replace(WINDOWS_IMPORT, LINUX_IMPORT))
+            # one source imports a routine of kernel32: the same test with libc's
+            changed = text.replace(WINDOWS_IMPORT, LINUX_IMPORT)
+            # a package is libX.so here
+            # (with $LIBPREFIX the prefix stands instead of "lib")
+            changed = changed.replace(b"'xPlugVerPkg42.fpl'", b"'xPlugVerPkg42.so'")
+            changed = re.sub(rb"'(\w+)\.fpl'", rb"'lib\1.so'", changed)
+            # one declares a routine of kernel32 itself: the shim has it
+            changed = re.sub(rb"function GetModuleHandleExW\([^)]*\): LongBool; stdcall;\s*"
+                             rb"external 'kernel32.dll';", b'', changed)
+            if changed != text:
+                unit.write_bytes(changed)
+        shutil.copy(HERE / 'shim' / 'Windows.pas', work)
         (work / 'out').mkdir()
         return work
 
@@ -112,18 +193,21 @@ class Gate:
         code, log = self.compile(work, config, source, options)
         return self.check(f'{case} build {source}', code == 0, log)
 
-    def run(self, case, work, program, expected, exact=False):
+    def run(self, case, work, program, expected, exact=False, arguments=()):
         # from another folder and without LD_LIBRARY_PATH: the libraries are found next to the program
         environment = {k: v for k, v in os.environ.items() if k != 'LD_LIBRARY_PATH'}
-        ran = subprocess.run([str(work / 'out' / program)], cwd='/', env=environment, capture_output=True,
-                             timeout=60)
+        try:
+            ran = subprocess.run([str(work / 'out' / program), *arguments], cwd='/', env=environment,
+                                 capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired as expired:
+            return self.check(f'{case} run {program}', False, f'no end within 60 s\n{expired.stdout}')
         text = ran.stdout.decode(errors='replace')
         lines = [line.rstrip() for line in text.splitlines() if line.strip()]
         if exact:
             ok = lines == expected
         else:
             ok = all(wanted in text for wanted in expected)
-        self.check(f'{case} run {program}', ran.returncode == 0 and ok,
+        self.check(' '.join([f'{case} run {program}', *arguments]), ran.returncode == 0 and ok,
                    f'exit {ran.returncode}\n{text}{ran.stderr.decode(errors="replace")}')
 
     def elf(self, case, work, names):
@@ -160,18 +244,57 @@ def stage(gate, config, source_folder, packages, hosts, options=()):
         for unit in units:
             if not gate.build(name, work, config, unit + '.pas', ['-Cg', *options]):
                 return
+        extra = PACKAGE_OPTIONS.get((source_folder, package), [])
+        if not gate.build(name, work, config, package + '.dpk', [*options, *extra]):
+            return
+    built = set()
+    for source, expected, *arguments in hosts:
+        arguments = arguments[0] if arguments else []
+        program = Path(source).stem
+        exact = source in EXACT
+        if source not in built:
+            text = (work / source).read_text(encoding='utf-8-sig', errors='replace')
+            used = [] if program.startswith('plain') else ['-FPrtlpkg', *EXTRA_PACKAGES.get(source, [])]
+            for package, units in packages:
+                if package != 'rtlpkg' and used and source not in ONLY_RTL and any(
+                        re.search(rf'(?m)^\s*{unit}\s*[,;]', text) for unit in units):
+                    used.append('-FP' + package)
+            if not gate.build(name, work, config, source, [*used, *options]):
+                continue
+            built.add(source)
+            gate.elf(name, work, [program])
+        gate.run(name, work, program, EXACT[source] if exact else expected, exact, arguments)
+    if source_folder == 'stage9':
+        # the same form in a package the program is linked with
+        (work / 'linked.pas').write_text(LINKED_FORM, encoding='utf-8')
+        if gate.build(name, work, config, 'linked.pas', ['-FPrtlpkg', '-FPFormPkg', *options]):
+            gate.run(name, work, 'linked', ['TRUE TRUE FALSE'], True)
+    if source_folder == 'stage4':
+        rejected(gate, config, name, work, 'DirBad.dpk', '13030')
+        rejected(gate, config, name, work, 'Host1.pas', '13031', ['-FPDirOk'])
+
+
+def rejected(gate, config, case, work, source, message, options=()):
+    code, log = gate.compile(work, config, source, ['-vq', *options])
+    text = (work / f'compile-{source}.log').read_text(encoding='utf-8')
+    gate.check(f'{case} {source} rejected with {message}', code != 0 and f'({message})' in text, log)
+
+
+def runtime(gate, config, name, options):
+    work = gate.folder(name, HERE / 'runtime')
+    for unit in ('Api.pas', 'LowUnit.pas', 'MidUnit.pas', 'TopUnit.pas', 'BadFirst.pas', 'BadSecond.pas'):
+        if not gate.build(name, work, config, unit, ['-Cg', *options]):
+            return
+    for package in ('rtlpkg', 'apipkg', 'lowpkg', 'midpkg', 'toppkg', 'badpkg'):
         if not gate.build(name, work, config, package + '.dpk', options):
             return
-    for source, expected in hosts:
-        text = (work / source).read_text(encoding='utf-8-sig', errors='replace')
-        used = ['-FPrtlpkg']
-        for package, units in packages:
-            if any(re.search(rf'(?m)^\s*{unit}\s*[,;]', text) for unit in units):
-                used.append('-FP' + package)
-        if gate.build(name, work, config, source, [*used, *options]):
-            program = Path(source).stem
-            gate.run(name, work, program, expected)
-            gate.elf(name, work, [program])
+    if not gate.build(name, work, config, 'host.dpr', [*options, '-FPrtlpkg', '-FPapipkg']):
+        return
+    gate.run(name, work, 'host', ['host done'])
+    gate.elf(name, work, ['host'])
+    if gate.build(name, work, config, 'static.dpr', options):
+        gate.run(name, work, 'static',
+                 ['Could not load package libapipkg.so: the program is not linked with the RTL package'], True)
 
 
 def not_position_independent(gate, config):
@@ -209,6 +332,10 @@ def main():
         'layers-nodebug': lambda: layers(gate, base, 'layers-nodebug', ['-Mdelphi', '-Municodestrings',
                                          '-Manonymousfunctions', '-Mfunctionreferences']),
         'no-pic': lambda: not_position_independent(gate, product),
+        'runtime': lambda: runtime(gate, product, 'runtime', []),
+        'runtime-release': lambda: runtime(gate, product, 'runtime-release', ['-dRELEASE']),
+        'runtime-nodebug': lambda: runtime(gate, base, 'runtime-nodebug', ['-Mdelphi', '-Municodestrings',
+                                           '-Manonymousfunctions', '-Mfunctionreferences']),
     }
     for case in STAGE_CASES:
         cases[case[0]] = lambda case=case: stage(gate, base, *case)
