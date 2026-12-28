@@ -5672,3 +5672,19 @@ copy/EH peepholes. Delphi 12.2 agrees with the bit values and caught exception
 through its Move-based bit-view oracle; that oracle uses a different lowering.
 The ordinary Linux pointer store and read-before-store functions have identical
 instructions before and after the repair.
+
+## A call in an index that gives the array another storage
+
+`Items[AddItem]` read the old block when `AddItem` set the length of `Items`, and
+a write to it was lost: the pointer to the elements was read before the call. The
+same happened with strings, nested arrays, elements that are records, and where
+the call stood beside the element instead of in its index:
+`Items[0] + AddItem`, `Flags[0] := AddItem > 3`, and `Inc(Items[I], AddItem)` with
+range or overflow checks. The indices are now calculated first, and a value that a
+call may take away is loaded before it, as in Delphi. The code is the same as
+before where neither the index nor the value has a side effect. In an assignment
+the index is still calculated before the value; Delphi does it the other way
+round in some forms.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/index_moves_array.pas](../qualification/suite/tests/smoke/index_moves_array.pas)

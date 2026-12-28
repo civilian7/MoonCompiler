@@ -187,6 +187,23 @@ interface
     function ordinal_conversion_needs_runtime_check(n: tnode): boolean;
 
     { returns true, if n contains nodes which might be conditionally executed }
+    { returns true if the evaluation of n may give a variable of the program
+      another value: a call, assembler code, or a store to anything but a temp
+      of the compiler, which is what is left of an inlined function }
+    function may_change_variables(n : tnode) : boolean;
+
+    { returns true if n is a place in storage that is reached through a pointer
+      which the program can change while the place is in use: an element of a
+      dynamic array or of a long string, or what a pointer points to.  A call
+      may move or free that storage. }
+    function in_movable_storage(n : tnode) : boolean;
+
+    { returns true if the index of the vecnode n has a side effect, the element
+      is in movable storage, and nothing on the way to it but the indices of
+      arrays has a side effect: then all indices can be calculated, from left
+      to right, before the way is followed }
+    function index_moves_storage(n : tnode) : boolean;
+
     function has_conditional_nodes(n : tnode) : boolean;
 
     { count the number of nodes in the node tree,
@@ -1788,6 +1805,118 @@ implementation
         result:=assigned(n) and
           (foreachnodestatic(n,@check_for_call,nil) or
            tree_may_emit_runtime_check_call(n));
+      end;
+
+
+    { the left side of n with its type: the arguments put into an inlined body
+      have not been typechecked yet when a node around them asks }
+    function typed_left(n: tnode): tnode;
+      begin
+        if not assigned(tunarynode(n).left.resultdef) then
+          typecheckpass(tunarynode(n).left);
+        result:=tunarynode(n).left;
+      end;
+
+
+    function check_for_variable_change(var n: tnode; arg: pointer): foreachnoderesult;
+      var
+        dest: tnode;
+      begin
+        result:=fen_false;
+        case n.nodetype of
+          assignn:
+            begin
+              dest:=tassignmentnode(n).left;
+              while (dest.nodetype in [typeconvn,subscriptn]) or
+                    ((dest.nodetype=vecn) and not is_implicit_array_pointer(typed_left(dest).resultdef)) do
+                dest:=tunarynode(dest).left;
+              if (dest.nodetype<>temprefn) or
+                 (ti_reference in ttemprefnode(dest).tempflags) then
+                result:=fen_norecurse_true;
+            end;
+          calln,asmn,finalizetempsn:
+            result:=fen_norecurse_true;
+          inlinen:
+            if tinlinenode(n).may_have_sideeffect_norecurse then
+              result:=fen_norecurse_true;
+          temprefn:
+            if ti_executeinitialisation in ttemprefnode(n).tempflags then
+              begin
+                { the store to the temp itself }
+                dest:=ttemprefnode(n).tempinfo^.tempinitcode;
+                if dest.nodetype=assignn then
+                  dest:=tassignmentnode(dest).right;
+                if may_change_variables(dest) then
+                  result:=fen_norecurse_true;
+              end;
+          else
+            ;
+        end;
+      end;
+
+
+    function may_change_variables(n : tnode) : boolean;
+      begin
+        result:=foreachnodestatic(n,@check_for_variable_change,nil);
+      end;
+
+
+    function in_movable_storage(n : tnode) : boolean;
+      begin
+        result:=false;
+        while assigned(n) do
+          case n.nodetype of
+            typeconvn:
+              begin
+                if ttypeconvnode(n).convtype in [tc_pointer_2_array,tc_dynarray_2_openarray] then
+                  exit(true);
+                n:=ttypeconvnode(n).left;
+              end;
+            subscriptn:
+              begin
+                if is_implicit_pointer_object_type(typed_left(n).resultdef) then
+                  exit;
+                n:=tsubscriptnode(n).left;
+              end;
+            derefn:
+              exit(true);
+            vecn:
+              begin
+                if is_implicit_array_pointer(typed_left(n).resultdef) or
+                   (typed_left(n).resultdef.typ=pointerdef) then
+                  exit(true);
+                n:=tvecnode(n).left;
+              end;
+            else
+              exit;
+          end;
+      end;
+
+
+    function only_indices_have_sideeffects(n : tnode) : boolean;
+      begin
+        while assigned(n) do
+          case n.nodetype of
+            typeconvn,
+            subscriptn,
+            derefn,
+            vecn:
+              n:=tunarynode(n).left;
+            else
+              exit(not may_change_variables(n));
+          end;
+        result:=true;
+      end;
+
+
+    function index_moves_storage(n : tnode) : boolean;
+      begin
+        result:=
+          (n.nodetype=vecn) and
+          not(tvecnode(n).right.nodetype in [ordconstn,rangen]) and
+          in_movable_storage(n) and
+          may_change_variables(tvecnode(n).right) and
+          only_indices_have_sideeffects(tvecnode(n).left);
       end;
 
 

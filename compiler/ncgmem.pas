@@ -58,6 +58,9 @@ interface
        tcgvecnode = class(tvecnode)
          function get_mul_size : asizeint;
        private
+         { the index has been calculated already, by calculate_indices }
+         indexready: boolean;
+         procedure calculate_indices(n: tnode);
          procedure rangecheck_array;
          procedure rangecheck_string;
        protected
@@ -869,6 +872,29 @@ implementation
         paraloc2.done;
       end;
 
+    { "Items[AddItem]", "Rows[NextRow][AddCell]": a call in an index may give
+      the array another storage.  All indices of the element are calculated
+      here, from left to right, before any pointer on the way to it is read. }
+    procedure tcgvecnode.calculate_indices(n: tnode);
+      var
+        vec: tcgvecnode;
+      begin
+        while n.nodetype in [typeconvn,subscriptn,derefn] do
+          n:=tunarynode(n).left;
+        if n.nodetype<>vecn then
+          exit;
+        vec:=tcgvecnode(n);
+        calculate_indices(vec.left);
+        if vec.right.nodetype=ordconstn then
+          exit;
+        secondpass(vec.right);
+        { never in the register of a variable: a later index may change it }
+        hlcg.location_force_reg(current_asmdata.CurrAsmList,vec.right.location,
+          vec.right.resultdef,vec.right.resultdef,false);
+        vec.indexready:=true;
+      end;
+
+
     procedure tcgvecnode.pass_generate_code;
 
       var
@@ -898,7 +924,24 @@ implementation
            bytemulsize:=mulsize div 8;
 
          newsize:=def_cgsize(resultdef);
+         if (vnf_index_first in vecnodeflags) and
+            not indexready then
+           calculate_indices(self);
          secondpass(left);
+         { "GetList.Items[AddItem]": the object comes from a call, which stays
+           the first; the pointer to the elements is read from its field after
+           the index has been calculated }
+         if not indexready and
+            (right.nodetype<>ordconstn) and
+            is_implicit_array_pointer(left.resultdef) and
+            (left.location.loc in [LOC_REFERENCE,LOC_CREFERENCE]) and
+            may_change_variables(right) then
+           begin
+             secondpass(right);
+             hlcg.location_force_reg(current_asmdata.CurrAsmList,right.location,
+               right.resultdef,right.resultdef,false);
+             indexready:=true;
+           end;
          if left.location.loc in [LOC_CREFERENCE,LOC_REFERENCE] then
            location_reset_ref(location,left.location.loc,newsize,left.location.reference.alignment,left.location.reference.volatility)
          else
@@ -1106,6 +1149,7 @@ implementation
                  { need that fancy code (it would be }
                  { buggy)                            }
                  not(cs_check_range in current_settings.localswitches) and
+                 not indexready and
                  (left.resultdef.typ=arraydef) and
                  not is_packed_array(left.resultdef) then
                 begin
@@ -1146,10 +1190,14 @@ implementation
               { calculate from left to right }
               if not(location.loc in [LOC_CREFERENCE,LOC_REFERENCE]) then
                 internalerror(200304237);
-              secondpass(right);
-              if (right.expectloc=LOC_JUMP)<>
-                 (right.location.loc=LOC_JUMP) then
-                internalerror(2006010801);
+              if not indexready then
+                begin
+                  secondpass(right);
+                  if (right.expectloc=LOC_JUMP)<>
+                     (right.location.loc=LOC_JUMP) then
+                    internalerror(2006010801);
+                end;
+              indexready:=false;
 
               { if mulsize = 1, we won't have to modify the index }
               if not(right.location.loc in [LOC_CREGISTER,LOC_REGISTER]) or

@@ -58,6 +58,10 @@ interface
 }
 
     procedure firstcomplex(p : tbinarynode);
+    { "Items[0]+AddItem": loads the operand left, whose code has been generated,
+      into a register if it is still a place in storage that the evaluation of
+      the operand right may move or free }
+    procedure load_operand_before_call(left,right : tnode);
     procedure maketojumpboollabels(list: TAsmList; p: tnode; truelabel, falselabel: tasmlabel);
 //    procedure remove_non_regvars_from_loc(const t: tlocation; var regs:Tsuperregisterset);
 
@@ -186,6 +190,35 @@ implementation
             end;
           else
             internalerror(2004110211);
+        end;
+      end;
+
+
+    procedure load_operand_before_call(left,right : tnode);
+      begin
+        if not(left.location.loc in [LOC_REFERENCE,LOC_CREFERENCE]) or
+           not in_movable_storage(left) or
+           not may_change_variables(right) then
+          exit;
+        case left.resultdef.typ of
+          floatdef:
+            if use_vectorfpu(left.resultdef) then
+              hlcg.location_force_mmregscalar(current_asmdata.CurrAsmList,left.location,left.resultdef,false)
+            else
+              hlcg.location_force_fpureg(current_asmdata.CurrAsmList,left.location,left.resultdef,false);
+          orddef,
+          enumdef,
+          pointerdef,
+          classrefdef,
+          setdef,
+          objectdef:
+            if (left.resultdef.size in [1,2,4,8]) and
+               (left.resultdef.size<=sizeof(aint)) and
+               ((left.resultdef.typ<>objectdef) or
+                is_implicit_pointer_object_type(left.resultdef)) then
+              hlcg.location_force_reg(current_asmdata.CurrAsmList,left.location,left.resultdef,left.resultdef,false);
+          else
+            ;
         end;
       end;
 

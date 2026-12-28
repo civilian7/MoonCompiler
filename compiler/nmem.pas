@@ -155,7 +155,10 @@ interface
            strength reduction.  The maintained pointer may start outside a
            guarded array slice, so keep its signed machine index instead of
            narrowing it to the source array's declared index range. }
-         vnf_internal_address_index
+         vnf_internal_address_index,
+         { The index has a side effect that may move the storage of the array:
+           calculate it before the pointer to that storage is read. }
+         vnf_index_first
        );
 
        TVecNodeFlags = set of TVecNodeFlag;
@@ -1476,6 +1479,14 @@ implementation
     function tvecnode.pass_1 : tnode;
       begin
          result:=nil;
+         { "Items[AddItem]": the call may give Items another storage.  Decide
+           before the left side becomes the call that makes a string unique. }
+         if index_moves_storage(self) and
+            (not(vnf_callunique in vecnodeflags) or
+             not may_change_variables(left)) then
+           include(vecnodeflags,vnf_index_first)
+         else
+           exclude(vecnodeflags,vnf_index_first);
          firstpass(left);
          firstpass(right);
          if codegenerror then

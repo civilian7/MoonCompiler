@@ -110,7 +110,9 @@ interface
 
         secondpass(left);
         if left.location.loc in [LOC_FLAGS,LOC_JUMP] then
-          hlcg.location_force_reg(current_asmdata.CurrAsmList,left.location,left.resultdef,resultdef,false);
+          hlcg.location_force_reg(current_asmdata.CurrAsmList,left.location,left.resultdef,resultdef,false)
+        else
+          load_operand_before_call(left,right);
 {$if defined(x86) and not defined(llvm)}
         { are too few registers free? }
         pushedfpu:=false;

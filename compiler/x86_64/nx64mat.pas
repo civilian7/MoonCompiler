@@ -54,7 +54,8 @@ implementation
       ncon,
       cpubase,
       cgbase,cgutils,cgobj,hlcgobj,cgx86,
-      defutil;
+      defutil,
+      ncgutil;
 
 
 {*****************************************************************************
@@ -78,6 +79,7 @@ implementation
         if is_128bit(left.resultdef) then
           begin
             secondpass(left);
+            load_operand_before_call(left,right);
             secondpass(right);
 
             if nodetype=shln then
@@ -142,6 +144,7 @@ implementation
           end;
 
         secondpass(left);
+        load_operand_before_call(left,right);
         secondpass(right);
 
         { determine operator }

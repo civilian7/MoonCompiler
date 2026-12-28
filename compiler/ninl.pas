@@ -5516,12 +5516,13 @@ implementation
      function tinlinenode.getaddsub_for_incdec : tnode;
        var
          hp,hpp,resultnode  : tnode;
-         tempnode: ttempcreatenode;
+         tempnode,valuetemp: ttempcreatenode;
          newstatement: tstatementnode;
          newblock: tblocknode;
          hdef: tdef;
        begin
          newblock := internalstatements(newstatement);
+         valuetemp := nil;
          { extra parameter? }
          if assigned(tcallparanode(left).right) then
            begin
@@ -5541,6 +5542,19 @@ implementation
              hpp:=cordconstnode.create(1,hdef,false)
            end;
          typecheckpass(hpp);
+
+         { "Inc(Items[I],AddItem)": the address below is that of an element that
+           the call may move }
+         if may_change_variables(hpp) and
+            in_movable_storage(tcallparanode(left).left) and
+            (hpp.resultdef.typ in [orddef,enumdef]) then
+           begin
+             valuetemp := ctempcreatenode.create(hpp.resultdef,hpp.resultdef.size,tt_persistent,true);
+             addstatement(newstatement,valuetemp);
+             addstatement(newstatement,cassignmentnode.create_internal(ctemprefnode.create(valuetemp),hpp));
+             hpp := ctemprefnode.create(valuetemp);
+             typecheckpass(hpp);
+           end;
 
          { make sure we don't call functions part of the left node twice (and generally }
          { optimize the code generation)                                                }
@@ -5635,6 +5649,8 @@ implementation
          { deallocate the temp }
          if assigned(tempnode) then
            addstatement(newstatement,ctempdeletenode.create(tempnode));
+         if assigned(valuetemp) then
+           addstatement(newstatement,ctempdeletenode.create(valuetemp));
          { firstpass it }
          firstpass(tnode(newblock));
          { return new node }

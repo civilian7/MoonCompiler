@@ -602,6 +602,7 @@ implementation
          { Only process the right if we are not generating jumps }
          if not genjumps then
           begin
+            load_operand_before_call(left,right);
             secondpass(right);
           end;
          if codegenerror then

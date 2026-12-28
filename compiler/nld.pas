@@ -1297,6 +1297,126 @@ implementation
             equal_defs(n.resultdef,left.resultdef);
         end;
 
+      { The place "Items[AddItem]", where the call may give Items another
+        storage: calculates the indices, from left to right, into temps before
+        anything else of the assignment.  An object or a pointer that a call
+        on the way returns is calculated in its turn, and an index without a
+        side effect as well when one after it has one. }
+      function indices_to_temps:tnode;
+        var
+          statements: tstatementnode;
+          temps: tfplist;
+          i: longint;
+
+        procedure move_to_temp(var n: tnode);
+          var
+            temp: ttempcreatenode;
+          begin
+            { not create_value: that one is calculated at its first use }
+            temp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+            addstatement(statements,temp);
+            addstatement(statements,cassignmentnode.create_internal(ctemprefnode.create(temp),n));
+            temps.add(temp);
+            n:=ctemprefnode.create(temp);
+            typecheckpass(n);
+          end;
+
+        procedure move_indices(n: tnode; later: boolean);
+          var
+            moves: boolean;
+          begin
+            { the location that was expected may change }
+            exclude(n.transientflags,tnf_pass1_done);
+            moves:=(n.nodetype=vecn) and may_change_variables(tvecnode(n).right);
+            if tunarynode(n).left.nodetype in [typeconvn,subscriptn,derefn,vecn] then
+              move_indices(tunarynode(n).left,later or moves)
+            else if (later or moves) and may_change_variables(tunarynode(n).left) then
+              move_to_temp(tunarynode(n).left);
+            if (n.nodetype=vecn) and (later or moves) and
+               not is_constnode(tvecnode(n).right) then
+              move_to_temp(tvecnode(n).right);
+          end;
+
+        var
+          n: tnode;
+          found: boolean;
+          assignment: tassignmentnode;
+        begin
+          result:=nil;
+          if not in_movable_storage(left) then
+            exit;
+          found:=false;
+          n:=left;
+          while n.nodetype in [typeconvn,subscriptn,derefn,vecn] do
+            begin
+              if (n.nodetype=vecn) and may_change_variables(tvecnode(n).right) then
+                found:=true;
+              n:=tunarynode(n).left;
+            end;
+          if not found then
+            exit;
+          { a value that owns something stays where it is }
+          if may_change_variables(n) and
+             not((n.resultdef.typ in [pointerdef,classrefdef]) or is_class(n.resultdef)) then
+            exit;
+          result:=internalstatements(statements);
+          temps:=tfplist.create;
+          move_indices(left,false);
+          assignment:=cassignmentnode.create(left,right);
+          assignment.assignmentnodeflags:=assignmentnodeflags;
+          assignment.flags:=flags;
+          assignment.localswitches:=localswitches;
+          assignment.fileinfo:=fileinfo;
+          assignment.resultdef:=resultdef;
+          addstatement(statements,assignment);
+          for i:=0 to temps.count-1 do
+            addstatement(statements,ctempdeletenode.create(ttempcreatenode(temps[i])));
+          temps.free;
+          left:=nil;
+          right:=nil;
+        end;
+
+      { "Flags[0]:=AddItem>3": where the code generator calculates the place
+        before the value (see tcgassignmentnode.pass_generate_code), a value
+        whose evaluation may move that place goes into a temp first. }
+      function value_to_temp:tnode;
+        var
+          statements: tstatementnode;
+          temp: ttempcreatenode;
+          assignment: tassignmentnode;
+        begin
+          result:=nil;
+          if not(
+                 (left.resultdef.typ in [orddef,enumdef,floatdef,pointerdef,classrefdef,setdef]) or
+                 is_implicit_pointer_object_type(left.resultdef)
+                ) or
+             is_managed_type(left.resultdef) or
+             (right.resultdef.typ<>left.resultdef.typ) or
+             not(
+                 (right.expectloc in [LOC_FLAGS,LOC_JUMP]) or
+                 has_conditional_nodes(right) or
+                 (node_complexity(right)<=node_complexity(left))
+                ) or
+             not in_movable_storage(left) or
+             not may_change_variables(right) then
+            exit;
+          result:=internalstatements(statements);
+          temp:=ctempcreatenode.create(right.resultdef,right.resultdef.size,tt_persistent,true);
+          addstatement(statements,temp);
+          addstatement(statements,cassignmentnode.create_internal(ctemprefnode.create(temp),right));
+          assignment:=cassignmentnode.create(left,ctemprefnode.create(temp));
+          typecheckpass(assignment.right);
+          assignment.assignmentnodeflags:=assignmentnodeflags;
+          assignment.flags:=flags;
+          assignment.localswitches:=localswitches;
+          assignment.fileinfo:=fileinfo;
+          assignment.resultdef:=resultdef;
+          addstatement(statements,assignment);
+          addstatement(statements,ctempdeletenode.create(temp));
+          left:=nil;
+          right:=nil;
+        end;
+
       var
         hp: tnode;
         oldassignmentnode : tassignmentnode;
@@ -1310,6 +1430,10 @@ implementation
          expectloc:=LOC_VOID;
 
          defaultarrayassign:=false;
+
+         result:=indices_to_temps;
+         if assigned(result) then
+           exit;
 
          firstpass(left);
 
@@ -1331,6 +1455,10 @@ implementation
            end;
 
          if codegenerror then
+           exit;
+
+         result:=value_to_temp;
+         if assigned(result) then
            exit;
 
          { assignment to refcounted variable -> inc/decref }

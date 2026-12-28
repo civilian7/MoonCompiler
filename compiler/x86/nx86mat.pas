@@ -66,7 +66,8 @@ interface
       ncon,
       cpubase,cpuinfo,
       cga,cgobj,hlcgobj,cgx86,cgutils,
-      tgobj;
+      tgobj,
+      ncgutil;
 
 
 {*****************************************************************************
@@ -742,6 +743,7 @@ interface
         secondpass(left);
         if codegenerror then
           exit;
+        load_operand_before_call(left,right);
         secondpass(right);
         if codegenerror then
           exit;
@@ -1008,6 +1010,7 @@ DefaultDiv:
         secondpass(left);
         if codegenerror then
           exit;
+        load_operand_before_call(left,right);
         secondpass(right);
         if codegenerror then
           exit;

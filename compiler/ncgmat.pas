@@ -146,7 +146,8 @@ implementation
       parabase,
       pass_2,
       ncon,
-      tgobj,cgobj,cgutils,paramgr,hlcgobj;
+      tgobj,cgobj,cgutils,paramgr,hlcgobj,
+      ncgutil;
 
 {*****************************************************************************
                           TCGUNARYMINUSNODE
@@ -406,6 +407,7 @@ implementation
          secondpass(left);
          if codegenerror then
           exit;
+         load_operand_before_call(left,right);
          secondpass(right);
          if codegenerror then
           exit;
@@ -672,6 +674,7 @@ implementation
     procedure tcgshlshrnode.pass_generate_code;
       begin
          secondpass(left);
+         load_operand_before_call(left,right);
          secondpass(right);
 {$ifdef SUPPORT_MMX}
            if (cs_mmx in current_settings.localswitches) and is_mmx_able_array(left.resultdef) then
