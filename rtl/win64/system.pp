@@ -50,7 +50,15 @@ interface
 {$I syswinh.inc}
 
 var
+  { the program (.exe); 0 in a library that brings its own System, as in Delphi }
   MainInstance : qword;
+{$ifdef FPC_HAS_MODULE_HINSTANCE}
+  { The program, library or package the code that reads it is linked into. Each
+    has its own variable, which the compiler defines with the image's load
+    address as its value: valid before any initialization, in DllMain too.
+    Delphi declares it in SysInit, and SysInit.HInstance is accepted. }
+  HInstance : THandle; external name 'FPC_MODULE_HINSTANCE';
+{$endif}
 
 implementation
 
@@ -424,8 +432,10 @@ initialization
   GetStartupInfo(@startupinfo);
   { some misc Win32 stuff }
   if not IsLibrary then
-    FPCSysInstance^:=getmodulehandle(nil);
-  MainInstance:=FPCSysInstance^;
+    begin
+      FPCSysInstance^:=getmodulehandle(nil);
+      MainInstance:=FPCSysInstance^;
+    end;
   cmdshow:=startupinfo.wshowwindow;
   { Setup heap and threading, these may be already initialized from TLS callback }
   if not Assigned(CurrentTM.BeginThread) then

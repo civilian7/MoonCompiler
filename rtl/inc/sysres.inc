@@ -167,12 +167,12 @@ end;
 *****************************************************************************)
 { These functions will call the specified resource manager functions }
 
-{$ifndef Win16}
+{$if not defined(Win16) and not defined(FPC_HAS_MODULE_HINSTANCE)}
 Function HINSTANCE : TFPResourceHMODULE;
 begin
   Result:=resourcemanager.HINSTANCEFunc();
 end;
-{$endif Win16}
+{$endif}
 
 Function EnumResourceTypes(ModuleHandle : TFPResourceHMODULE; EnumFunc : EnumResTypeProc; lParam : PtrInt) : LongBool;
 begin

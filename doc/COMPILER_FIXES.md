@@ -5809,3 +5809,23 @@ default value. Records and interfaces are refused, as there.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [generic_constructor_value.pas](../qualification/suite/tests/smoke/generic_constructor_value.pas)
+
+## HInstance is the module a unit is linked into (Win64)
+
+`HInstance` was the program's handle everywhere, so a unit of a package did not
+find its own resources with it. As in Delphi 13 it is now a variable of each
+image: the compiler defines `FPC_MODULE_HINSTANCE` in every program, library and
+package with the image's own load address as its value (a relocation, so it is
+right in `DllMain` and before any initialization). A unit's object file refers to
+it directly, never through a package's import table. `SysInit.HInstance`,
+`@HInstance` and an assignment (seen by that image alone) work.
+
+A routine that reads `HInstance` is not expanded inline: called from another
+package it has the value of the unit it is written in, as in Delphi. A
+specialization has that of the image it is made in. `MainInstance` is the program
+and, as in Delphi, 0 in a library with a `System` of its own; before it was the
+library. In `Classes`, a component's resource is looked for in the module of its
+class first, then in the program.
+
+Permanent regression test: stage 15 of
+[dynamic-packages](../qualification/dynamic-packages/run.ps1).

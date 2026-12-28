@@ -349,6 +349,9 @@ implementation
           begin
             if publiconly and ([vo_is_public,vo_has_global_ref]*tstaticvarsym(sym).varoptions=[]) then
               exit;
+            { HInstance: every image has its own }
+            if tstaticvarsym(sym).mangledname=module_hinstance_name then
+              exit;
             varexport(tsym(sym).mangledname);
           end;
         absolutevarsym:
@@ -1362,6 +1365,10 @@ implementation
                 ) then
               continue;
             if assigned(alreadyloadedset.find(symkey(sym))) then
+              continue;
+            { HInstance: every image has its own }
+            if (sym.typ=staticvarsym) and
+               (tstaticvarsym(sym).mangledname=module_hinstance_name) then
               continue;
             { determine the unit of the symbol }
             srsymtable:=sym.owner;

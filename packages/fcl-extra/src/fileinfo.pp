@@ -137,6 +137,22 @@ Resourcestring
   SErrNoTranslation = 'Translation "%s" not found in version strings.';
   SErrNotVersionQuad = 'Quadruple "%s" is not a valid version';
 
+{ The program, or the library that brings its own System; not the package this
+  unit may be in, which HInstance is. }
+function ProgramModule: THandle;
+{$ifdef FPC_HAS_MODULE_HINSTANCE}
+var
+  Manager: TResourceManager;
+begin
+  GetResourceManager(Manager);
+  Result:=Manager.HINSTANCEFunc();
+end;
+{$else}
+begin
+  Result:=HInstance;
+end;
+{$endif}
+
 { TVersionInfo }
 
 function TVersionInfo.GetFixedInfo: TVersionFixedInfo;
@@ -281,7 +297,7 @@ begin
     if (FileName<>'') and (FileName<>Paramstr(0)) then
       VI.Load(FileName)
     else
-      VI.Load(HInstance);
+      VI.Load(ProgramModule);
     // If no Translation specified, then try to detect.
     If (FTranslation='') then
       begin
@@ -364,7 +380,7 @@ begin
   VI:=TVersionInfo.Create;
   try
     try
-      VI.Load(HInstance);
+      VI.Load(ProgramModule);
       For I:=1 to 4 do
         Version[i]:=VI.FixedInfo.FileVersion[I-1];
       Result:=True;

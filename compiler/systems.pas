@@ -389,6 +389,13 @@ interface
        { all systems that reference symbols in other binaries using indirect imports }
        systems_indirect_var_imports = systems_all_windows+[system_i386_nativent,system_x86_64_nativent];
 
+       { systems on which HInstance is a variable of each image (Delphi's
+         SysInit.HInstance): every program, library and package defines it
+         under module_hinstance_name with its own load address as the value }
+       systems_module_hinstance = [system_x86_64_win64,system_aarch64_win64];
+
+       module_hinstance_name = 'FPC_MODULE_HINSTANCE';
+
        { all systems that support indirect entry information }
        systems_indirect_entry_information = systems_darwin+
                                             [system_i386_win32,system_x86_64_win64,system_x86_64_linux,

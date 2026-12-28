@@ -138,7 +138,7 @@ interface
 implementation
 
     uses
-       cmsgs,globals,scanner,verbose,comphook,fmodule,procinfo,ngenutil;
+       cmsgs,systems,globals,scanner,verbose,comphook,fmodule,procinfo,ngenutil;
 
 {****************************************************************************
                                Token Parsing
@@ -641,6 +641,7 @@ implementation
         sourcesym:tsym;
         sourcesymtable:TSymtable;
         nsitem : TCmdStrListItem;
+        issysinit : boolean;
 
         procedure consume_namespace;
           begin
@@ -683,6 +684,26 @@ implementation
                   break;
 
                 nsitem:=TCmdStrListItem(nsitem.next);
+              end;
+          end;
+
+        { Delphi's SysInit is used implicitly by every unit, as System is; the
+          one name source asks it for is HInstance, which System declares here }
+        issysinit:=(sympattern='SYSINIT') and
+          (target_info.system in systems_module_hinstance) and
+          (not assigned(srsym) or (srsym.typ=unitsym));
+        if issysinit and not assigned(srsym) then
+          begin
+            hmodule:=get_module(current_filepos.moduleindex);
+            if assigned(hmodule) and
+               searchsym_in_module(hmodule,'SYSTEM',srsym,srsymtable) and
+               (srsym.typ=namespacesym) then
+              { a unit System.X in the uses clause hides the unit's own name }
+              srsym:=tnamespacesym(srsym).unitsym;
+            if not assigned(srsym) or (srsym.typ<>unitsym) then
+              begin
+                srsym:=nil;
+                srsymtable:=nil;
               end;
           end;
 
@@ -759,7 +780,18 @@ implementation
                         16 bit.  Keep an explicit System.Integer lookup
                         consistent with that language-level type instead of
                         exposing System's bootstrap SmallInt alias. }
-                      if (current_scanner.pattern='INTEGER') and
+                      if issysinit and (current_scanner.pattern='HINSTANCE') then
+                        begin
+                          srsym:=tsym(systemunit.Find('HINSTANCE'));
+                          srsymtable:=systemunit;
+                        end
+                      else if issysinit and
+                         (tmodule(tunitsym(srsym).module).globalsymtable=systemunit) then
+                        begin
+                          srsym:=nil;
+                          srsymtable:=nil;
+                        end
+                      else if (current_scanner.pattern='INTEGER') and
                          (m_objpas in current_settings.modeswitches) and
                          (tmodule(tunitsym(srsym).module).globalsymtable=systemunit) then
                         begin

@@ -6692,6 +6692,9 @@ begin
   if target_info.system in systems_indirect_var_imports then
     def_system_macro('FPC_HAS_INDIRECT_VAR_ACCESS');
 
+  if target_info.system in systems_module_hinstance then
+    def_system_macro('FPC_HAS_MODULE_HINSTANCE');
+
   if cs_compilesystem in init_settings.moduleswitches then
     for i:=low(tfeature) to high(tfeature) do
       if i in features then

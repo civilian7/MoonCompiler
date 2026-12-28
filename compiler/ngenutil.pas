@@ -123,6 +123,7 @@ interface
       class procedure InsertInitFinalTable(main : tmodule);
       class procedure InsertPackageFlags(main : tmodule);
       class procedure InsertRegProcsTable(main : tmodule);
+      class procedure InsertModuleHInstance;
      protected
       class procedure InsertRuntimeInits(const prefix:string;list:TLinkedList;unitflag:tmoduleflag); virtual;
       class procedure InsertRuntimeInitsTablesTable(const prefix,tablename:string;unitflag:tmoduleflag); virtual;
@@ -1574,6 +1575,29 @@ implementation
         )
       );
 
+      tcb.free;
+    end;
+
+
+  { The variable HInstance of the image being linked. Units refer to it as an
+    external symbol, never through a package's import table, so the same object
+    file reads the handle of whatever image it is linked into. The value is a
+    relocated address: it is right before any code of the image runs. }
+  class procedure tnodeutils.InsertModuleHInstance;
+    var
+      tcb : ttai_typedconstbuilder;
+    begin
+      if not (target_info.system in systems_module_hinstance) then
+        exit;
+      tcb:=ctai_typedconstbuilder.create([tcalo_make_dead_strippable,tcalo_new_section]);
+      tcb.emit_tai(Tai_const.Createname('__image_base__',0),voidpointertype);
+      current_asmdata.asmlists[al_globals].concatlist(
+        tcb.get_final_asmlist(
+          current_asmdata.DefineAsmSymbol(module_hinstance_name,AB_GLOBAL,AT_DATA_NOINDIRECT,voidpointertype),
+          voidpointertype,
+          sec_data,module_hinstance_name,const_align(sizeof(pint))
+        )
+      );
       tcb.free;
     end;
 

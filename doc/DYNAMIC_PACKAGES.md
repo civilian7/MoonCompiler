@@ -101,6 +101,13 @@ unloaded image. A class registered by the package, a string constant from its
 data section or a method pointer into its code that outlives `UnloadPackage`
 is a use-after-unmap in the program, not in the toolchain.
 
+## HInstance
+
+In the code of a package `HInstance` is the package and `MainInstance` the
+program, as in Delphi: `TResourceStream.Create(HInstance, ...)` finds the
+resources linked with the unit. Every image defines the variable itself; it is
+neither exported nor imported.
+
 ## Runtime prefix
 
 A package does not take the product runtime prefix (bundled memory manager,
@@ -126,7 +133,8 @@ stages: import from a required package, cross-package inheritance and
 library names (`LIBSUFFIX`/`LIBPREFIX`) at load time and at run time; and the
 thread variables and exit procedures of a package loaded at run time
 (stage 12); and typed constants with a resourcestring or a `WideString` value,
-in linked packages and in one loaded at run time (stage 14).
+in linked packages and in one loaded at run time (stage 14); and `HInstance` in
+packages, a library and a program (stage 15).
 
 ## Limitations
 

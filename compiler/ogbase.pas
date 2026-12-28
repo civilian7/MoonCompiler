@@ -3951,6 +3951,15 @@ implementation
           while ObjSectionWorkList.Count>0 do
             begin
               objsec:=TObjSection(ObjSectionWorkList.Last);
+              { __image_base__ (Load_ImageBase) stands for an address, not for
+                contents: its section is in no section of the image }
+              if (objsec.objdata=internalObjData) and
+                 (copy(objsec.name,1,1)='*') and
+                 (objsec.size=0) then
+                begin
+                  ObjSectionWorkList.Delete(ObjSectionWorkList.Count-1);
+                  continue;
+                end;
               if not assigned(objsec.exesection) then
 {$ifdef i8086}
                 if current_settings.x86memorymodel <> mm_tiny then

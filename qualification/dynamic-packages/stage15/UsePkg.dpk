@@ -1,0 +1,10 @@
+package UsePkg;
+
+requires
+  rtlpkg,
+  OwnPkg;
+
+contains
+  UseUnit;
+
+end.

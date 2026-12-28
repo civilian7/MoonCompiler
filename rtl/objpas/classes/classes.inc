@@ -1568,6 +1568,30 @@ begin
 end;
 
 
+{ The image whose resources hold ResName, the form of AClass: the one the class
+  is linked into (a package brings its forms along), else the program, or the
+  library that brings its own System. }
+function ComponentResModule(AClass : TClass; const ResName : string) : THandle;
+{$ifdef FPC_HAS_MODULE_HINSTANCE}
+  var
+    Manager : TResourceManager;
+  begin
+    if Assigned(AClass) then
+      begin
+        Result:=FindClassHInstance(AClass);
+        if (Result<>0) and (System.FindResource(Result,ResName,PAnsiChar(RT_RCDATA))<>0) then
+          Exit;
+      end;
+    GetResourceManager(Manager);
+    Result:=Manager.HINSTANCEFunc();
+  end;
+{$else}
+  begin
+    Result:=HInstance;
+  end;
+{$endif}
+
+
 { all targets should at least include the sysres.inc dummy in the system unit to compile this }
 function CreateComponentfromRes(const res : string;Inst : THandle;var Component : TComponent) : Boolean;
 
@@ -1578,7 +1602,7 @@ function CreateComponentfromRes(const res : string;Inst : THandle;var Component 
   begin
 
     if Inst=0 then
-      Inst:=HInstance;
+      Inst:=ComponentResModule(nil,Res);
     ResId:=System.FindResource(Inst, Res, PAnsiChar(RT_RCDATA));
     result:=ResID<>0;
     try
@@ -1606,7 +1630,7 @@ function DefaultInitHandler(Instance: TComponent; RootAncestor: TClass): Boolean
       if (_class.ClassType=TComponent) or (_class.ClassType=RootAncestor) then
         exit;
       result:=doinit(_class.ClassParent);
-      result:=CreateComponentfromRes(_class.ClassName,0,Instance) or result;
+      result:=CreateComponentfromRes(_class.ClassName,ComponentResModule(_class,_class.ClassName),Instance) or result;
     end;
 
   begin
@@ -1676,8 +1700,14 @@ end;
 
 function ReadComponentRes(const ResName: String; Instance: TComponent): TComponent;
 
+var
+  AClass : TClass;
+
 begin
-  Result:=SysReadComponentRes(Hinstance,Resname,Instance);
+  AClass:=nil;
+  if Assigned(Instance) then
+    AClass:=Instance.ClassType;
+  Result:=SysReadComponentRes(ComponentResModule(AClass,ResName),Resname,Instance);
 end;
 
 function ReadComponentResEx(HInstance: THandle; const ResName: String): TComponent;
@@ -1724,12 +1754,12 @@ begin
   S:=nil;
   if (Instance=Nil) or (Proc=Nil) then
     Raise EArgumentNilException.Create(SArgumentNil);
-  HInst:=HInstance;
   Result:=Instance;
   RootName:=Instance.ClassType.ClassName;
   for Delta in DeltaCandidates do
     begin
     ResName:=RootName+'_'+Delta;
+    HInst:=ComponentResModule(Instance.ClassType,ResName);
     H:=System.FindResource(HInst,ResName,PAnsiChar(RT_RCDATA));
     if PtrInt(H)<>0 then
       try

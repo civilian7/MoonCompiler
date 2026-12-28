@@ -391,6 +391,32 @@ try {
   Test-Lines $Stage 'plain24.exe' ($Same + @('plain24 ok'))
   Test-Lines $Stage 'host24.exe' ($Same + $Round + $Round + @('late init: late -one latewide latehidden',
     'late: +late +late +one latewide latehidden', 'host24 ok'))
+
+  # Stage 15: HInstance is the package a unit is in and MainInstance the program: in packages the host is linked
+  # with, in packages loaded while it runs, in a library with everything of its own and in a program without
+  # packages. An inline routine keeps the value of the unit it is written in, a specialization has that of the
+  # image it is made in (measured with Delphi 13).
+  $Stage = New-Stage 'stage15'
+  $Packages = @(
+    @('rtlpkg', '110000000'),
+    @('OwnPkg', '130000000', 'OwnUnit'),
+    @('UsePkg', '140000000', 'UseUnit'))
+  Build-Packages $Stage $Packages
+  Build-Host $Stage 'host25.pas' $Packages
+  Build-Ok $Stage 'host26.pas' @('-FPrtlpkg', 'host26.pas')
+  Build-Ok $Stage 'plain25.pas' @('plain25.pas')
+  Build-Ok $Stage 'lib25.pas' @('lib25.pas')
+  function Get-ModuleLines([string]$Own, [string]$Use, [string]$Main) {
+    @("own $Own sysinit $Own init $Own thread $Own asm $Own const $Own class $Own", "resource TRUE main $Main",
+      "use $Use inline $Own record $Own address $Own generic $Use $Use",
+      "changed TRUE use $(If ($Own -eq $Use) { 'TRUE' } Else { 'FALSE' }) main $Main")
+  }
+  Test-Lines $Stage 'plain25.exe' (@('init plain25.exe main plain25.exe', 'program TRUE') +
+    (Get-ModuleLines 'plain25.exe' 'plain25.exe' 'plain25.exe') + @('final plain25.exe'))
+  Test-Lines $Stage 'host25.exe' (@('init UsePkg.fpl main host25.exe', 'program TRUE') +
+    (Get-ModuleLines 'OwnPkg.fpl' 'UsePkg.fpl' 'host25.exe') + @('final UsePkg.fpl'))
+  Test-Lines $Stage 'host26.exe' (@('init UsePkg.fpl main host26.exe', 'final UsePkg.fpl', 'init lib25.dll main 0',
+    'library lib25.dll') + (Get-ModuleLines 'lib25.dll' 'lib25.dll' '0') + @('final lib25.dll', 'program TRUE'))
 } catch {
   Add-Failure $_.Exception.Message
 }

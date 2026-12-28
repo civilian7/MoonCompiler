@@ -201,6 +201,19 @@ implementation
 {$endif}
        ;
 
+    function is_module_hinstance_load(var n: tnode; arg: pointer): foreachnoderesult;
+      begin
+        if (n.nodetype=loadn) and
+           assigned(tloadnode(n).symtableentry) and
+           (tloadnode(n).symtableentry.typ=staticvarsym) and
+           (vo_is_external in tstaticvarsym(tloadnode(n).symtableentry).varoptions) and
+           (tstaticvarsym(tloadnode(n).symtableentry).mangledname=module_hinstance_name) then
+          result:=fen_norecurse_true
+        else
+          result:=fen_false;
+      end;
+
+
     function checknodeinlining(procdef: tprocdef): boolean;
 
       procedure _no_inline(const reason: TMsgStr);
@@ -307,6 +320,15 @@ implementation
                 ;
             end;
         end;
+        { HInstance is the image the routine was compiled for, also when a unit
+          of another image calls it, as in Delphi: expanded there it would
+          become that image's }
+        if (target_info.system in systems_module_hinstance) and
+           foreachnodestatic(tcgprocinfo(current_procinfo).code,@is_module_hinstance_load,nil) then
+          begin
+            _no_inline('HInstance');
+            exit;
+          end;
         result:=true;
       end;
 

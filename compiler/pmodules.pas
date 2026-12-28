@@ -2867,6 +2867,7 @@ type
            this image only. }
          cnodeutils.InsertRttiTypesTablesTable;
          cnodeutils.InsertPackageFlags(curr);
+         cnodeutils.InsertModuleHInstance;
          { The design-time registration table. A RUNONLY package is by
            definition not installable, so it gets none; a package with no kind
            directive does get one, because "either use" is Delphi's default
@@ -3293,6 +3294,7 @@ type
 
         { insert Tables and StackLength }
         cnodeutils.InsertInitFinalTable(curr);
+        cnodeutils.InsertModuleHInstance;
         cnodeutils.InsertThreadvarTablesTable;
         cnodeutils.InsertResourceTablesTable;
         cnodeutils.InsertWideInitsTablesTable;

@@ -1,0 +1,9 @@
+package OwnPkg;
+
+requires
+  rtlpkg;
+
+contains
+  OwnUnit;
+
+end.
