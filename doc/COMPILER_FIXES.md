@@ -5728,6 +5728,10 @@ the string last when the call was inlined; the order is 1, 2, 3 now in both form
 `P(Text, SetText)` with `const` for the first parameter passed the text that
 `SetText` had given back: an argument that is only borrowed is taken after the
 last one that may change it, and the routine sees the new text, as in Delphi.
+A record or static array passed by value that does not fit in a register is
+copied at the same point in both forms: `P(Rec, ChangeRec)` passes the changed
+record, as a call that is not inlined does in Delphi; which element `Recs[I]`
+is does not change any more.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/inline_argument_order.pas](../qualification/suite/tests/smoke/inline_argument_order.pas)

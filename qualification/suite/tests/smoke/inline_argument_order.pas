@@ -54,8 +54,44 @@ procedure ConstInts(const P1: TInts; P2: Integer); inline; begin Check('const in
 { Delphi: the length before the call and the elements after it, '1 7' }
 procedure OpenInts(const P1: array of Integer; P2: Integer); begin Check('open ints', IntToStr(Length(P1)) + ' ' + IntToStr(P1[0]), '400 7'); end;
 procedure VarInt(var P1: Integer; P2: Integer); begin Check('var element', IntToStr(P1), '7'); Inc(P1, P2); end;
+{ A record or array too large for a register is copied by the routine that is called: with what a later argument
+  changed in it, as dcc64 37.0 does when the call is not inlined. The element is chosen in its turn; there dcc64
+  reads the global variable At after the call, as it does with every global variable. }
+type
+  TLarge = record A, B, C, D: Integer; Items: array[0..3] of Integer; end;
+  TNamed = record A: Integer; Name: string; end;
+var
+  Large: array[0..1] of TLarge;
+  Named: array[0..1] of TNamed;
+  At: Integer;
+function NewLarge: Integer;
+begin
+  Large[0].A := 9; Large[0].Items[1] := 8; Named[0].A := 7; Named[0].Name := 'new'; At := 1;
+  Result := 1;
+end;
+function LargeText(R: TLarge; N: Integer): string; inline; begin R.B := N; Result := IntToStr(R.A) + IntToStr(R.B); end;
+function LargeTextPlain(R: TLarge; N: Integer): string; noinline; begin R.B := N; Result := IntToStr(R.A) + IntToStr(R.B); end;
+function NamedText(R: TNamed; N: Integer): string; inline; begin Inc(R.A, N); Result := R.Name + IntToStr(R.A); end;
+function NamedTextPlain(R: TNamed; N: Integer): string; noinline; begin Inc(R.A, N); Result := R.Name + IntToStr(R.A); end;
+procedure ResetLarge;
+begin
+  FillChar(Large, SizeOf(Large), 0); Large[0].A := 1; Large[1].A := 5;
+  Named[0].A := 1; Named[0].Name := 'old'; Named[1].A := 5; Named[1].Name := 'other'; At := 0;
+end;
+procedure RunLarge;
+begin
+  ResetLarge; Check('large', LargeText(Large[0], NewLarge), '91');
+  ResetLarge; Check('large plain', LargeTextPlain(Large[0], NewLarge), '91');
+  ResetLarge; Check('large element', LargeText(Large[At], NewLarge), '91');
+  ResetLarge; Check('large element plain', LargeTextPlain(Large[At], NewLarge), '91');
+  ResetLarge; Check('named', NamedText(Named[0], NewLarge), 'new8');
+  ResetLarge; Check('named plain', NamedTextPlain(Named[0], NewLarge), 'new8');
+  ResetLarge; Check('named element', NamedText(Named[At], NewLarge), 'new8');
+  ResetLarge; Check('named element plain', NamedTextPlain(Named[At], NewLarge), 'new8');
+end;
 procedure Run;
 begin
+  RunLarge;
   Log := ''; Values(I(1), D(2), S(3), S(4), A(5), D(6), S(7), I(8)); Check('values order', Log, '12345678');
   Log := ''; Few(I(1), S(2), I(3)); Check('few order', Log, '123');
   Log := ''; Plain(I(1), S(2), S(3), D(4)); Check('plain order', Log, '1234');

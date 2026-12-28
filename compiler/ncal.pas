@@ -125,6 +125,9 @@ interface
             callee's return point on the normal path and during unwind on
             the exception path (transient, consumed by optcall.doinline) }
           inlinemanagedcleanupblock : tblocknode;
+          { copies of parameters that come after all arguments; only used by
+            createinlineparas }
+          inlinelatecopies : tfplist;
           { checks whether we have to create a temp to store the value of a
             parameter passed to an inline routine to preserve correctness.
             On exit, complexpara contains true if the parameter is a complex
@@ -133,6 +136,7 @@ interface
             Returns true if the temp creation has been handled, false otherwise
           }
           function paraneedsinlinetemp(para: tcallparanode; const pushconstaddr, complexpara: boolean): boolean; virtual;
+          function copied_by_called_routine(para: tcallparanode): boolean;
           function maybecreateinlineparatemp(para: tcallparanode; out complexpara: boolean): boolean;
           { flat index of an inlined routine's local in inlinelocals: localst
             entries first, block-scoped locals follow in blocklocalsymtables
@@ -7286,6 +7290,34 @@ implementation
       end;
 
 
+    { A record or static array passed by value, but by address: a routine that is
+      not inlined copies it on entry, thus after the arguments right of it were
+      calculated and with what they changed in it, as in Delphi.  The copy an
+      inlined call makes has to come at the same point. }
+    function tcallnode.copied_by_called_routine(para: tcallparanode): boolean;
+      var
+        other: tcallparanode;
+      begin
+        result:=false;
+        if not(cnf_source_order in callnodeflags) or
+           (para.parasym.varspez<>vs_value) or
+           not(para.parasym.vardef.typ in [recorddef,arraydef]) or
+           not(para.left.nodetype in [loadn,temprefn,subscriptn,vecn,derefn]) or
+           not(para.left.expectloc in [LOC_REFERENCE,LOC_CREFERENCE]) or
+           not valid_for_addr(para.left,false) or
+           may_change_variables(para.left) or
+           not paramanager.push_addr_param(vs_value,para.parasym.vardef,procdefinition.proccalloption) then
+          exit;
+        other:=tcallparanode(para.right);
+        while assigned(other) do
+          begin
+            if may_change_variables(other.left) then
+              exit(true);
+            other:=tcallparanode(other.right);
+          end;
+      end;
+
+
     function tcallnode.maybecreateinlineparatemp(para: tcallparanode; out complexpara: boolean): boolean;
       var
         tempnode: ttempcreatenode;
@@ -7368,8 +7400,20 @@ implementation
 
             addstatement(inlinecleanupstatement,ctempdeletenode.create(tempnode));
 
-            addstatement(inlineinitstatement,cassignmentnode.create(ctemprefnode.create(tempnode),
-              para.left));
+            if copied_by_called_routine(para) then
+              begin
+                { where the value is: in its turn. What it is: after the
+                  arguments right of it }
+                if not(para.left.nodetype in [loadn,temprefn]) then
+                  wrapcomplexinlinepara(para);
+                if not assigned(inlinelatecopies) then
+                  inlinelatecopies:=tfplist.create;
+                inlinelatecopies.add(cassignmentnode.create(ctemprefnode.create(tempnode),
+                  para.left));
+              end
+            else
+              addstatement(inlineinitstatement,cassignmentnode.create(ctemprefnode.create(tempnode),
+                para.left));
 
             para.left := ctemprefnode.create(tempnode);
             { inherit addr_taken flag }
@@ -7451,6 +7495,7 @@ implementation
         delphidefs:=nil;
         delphiassigns:=nil;
         heldtemps:=nil;
+        inlinelatecopies:=nil;
         { parameters }
         para := tcallparanode(left);
         while assigned(para) do
@@ -7501,6 +7546,10 @@ implementation
                   begin
                     if not is_delphi_assign_record(para.parasym.vardef) then
                       hold_value_in_turn(para);
+                    { which element it is does not change any more }
+                    if copied_by_called_routine(para) and
+                       not(para.left.nodetype in [loadn,temprefn]) then
+                      wrapcomplexinlinepara(para);
                     if is_delphi_assign_record(para.parasym.vardef) then
                       temparraydef:=carraydef.getreusable(u8inttype,
                         delphi_copy_flag_offset(para.parasym.vardef)+sizeof(pint))
@@ -7554,6 +7603,13 @@ implementation
                   wrapcomplexinlinepara(para);
               end;
             para := tcallparanode(para.right);
+          end;
+        if assigned(inlinelatecopies) then
+          begin
+            for blk_i:=0 to inlinelatecopies.count-1 do
+              addstatement(inlineinitstatement,tnode(inlinelatecopies[blk_i]));
+            inlinelatecopies.free;
+            inlinelatecopies:=nil;
           end;
         { local variables }
         localcount:=0;
