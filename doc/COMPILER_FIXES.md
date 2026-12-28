@@ -5688,3 +5688,14 @@ round in some forms.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/index_moves_array.pas](../qualification/suite/tests/smoke/index_moves_array.pas)
+
+## The order of the arguments of an inlined call, and arguments that are borrowed
+
+In unleashed mode `P(I(1), S(2), I(3))` with a string passed by value calculated
+the string last when the call was inlined; the order is 1, 2, 3 now in both forms.
+`P(Text, SetText)` with `const` for the first parameter passed the text that
+`SetText` had given back: an argument that is only borrowed is taken after the
+last one that may change it, and the routine sees the new text, as in Delphi.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/inline_argument_order.pas](../qualification/suite/tests/smoke/inline_argument_order.pas)

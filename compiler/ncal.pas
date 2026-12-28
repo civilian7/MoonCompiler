@@ -5393,9 +5393,53 @@ implementation
       procedure order_in_source_order;
         var
           all,ordered: array of tcallparanode;
-          count,i,j,k: longint;
+          count,i,j,k,lastchange: longint;
           sideeffect: boolean;
           tmp: tcallparanode;
+
+        { What is passed is a pointer to something that belongs to a variable:
+          the characters of a string, the elements of a dynamic array, an
+          element that a var parameter gets, the target of an assignment.  A
+          call among the arguments right of it may free that, so it is
+          calculated after the last of them, as Delphi does: the routine then
+          gets what the variable holds when it is called. }
+        function borrows_storage(p: tcallparanode): boolean;
+          var
+            n: tnode;
+            byaddr: boolean;
+          begin
+            result:=false;
+            if not assigned(p.parasym) or
+               is_constnode(p.left) or
+               may_change_variables(p.left) then
+              exit;
+            { the bound of an open array goes with the array }
+            if vo_is_high_para in p.parasym.varoptions then
+              exit(true);
+            if vo_is_hidden_para in p.parasym.varoptions then
+              exit;
+            n:=p.left;
+            byaddr:=(p.parasym.varspez in [vs_var,vs_out,vs_constref]) or
+              paramanager.push_addr_param(p.parasym.varspez,p.parasym.vardef,procdefinition.proccalloption);
+            while n.nodetype in [typeconvn,addrn] do
+              begin
+                if n.nodetype=addrn then
+                  byaddr:=true
+                else if ttypeconvnode(n).convtype=tc_dynarray_2_openarray then
+                  exit(true);
+                n:=tunarynode(n).left;
+              end;
+            if byaddr then
+              result:=in_movable_storage(n)
+            else
+              result:=
+                (n.nodetype in [loadn,subscriptn,vecn,derefn]) and
+                (is_ansistring(n.resultdef) or
+                 is_wide_or_unicode_string(n.resultdef) or
+                 is_dynamic_array(n.resultdef) or
+                 is_interfacecom_or_dispinterface(n.resultdef));
+          end;
+
         function keeps_place(p: tcallparanode): boolean;
           begin
             result:=not assigned(p.parasym) or
@@ -5451,6 +5495,24 @@ implementation
                 all[i]:=ordered[j];
                 inc(j);
               end;
+          lastchange:=-1;
+          for i:=0 to count-1 do
+            if may_change_variables(all[i].left) then
+              lastchange:=i;
+          k:=0;
+          i:=0;
+          while i<=lastchange-k do
+            if borrows_storage(all[i]) then
+              begin
+                { behind the last call, keeping the order among themselves }
+                tmp:=all[i];
+                for j:=i to lastchange-1 do
+                  all[j]:=all[j+1];
+                all[lastchange]:=tmp;
+                inc(k);
+              end
+            else
+              inc(i);
           for i:=0 to count-2 do
             all[i].right:=all[i+1];
           all[count-1].right:=nil;
@@ -7341,10 +7403,43 @@ implementation
         delphitemp: ttempcreatenode;
         delphiguard: tlocalvarsym;
         temparraydef: tdef;
+        heldtemps: tfplist;
+
+      { The assignment to the private copy of a managed parameter comes after
+        the initialization of all copies and locals, thus after the values of
+        the parameters right of it.  A value whose calculation has a side
+        effect is calculated in its turn, into a temp, when there is anything
+        right of it that could tell the difference. }
+      procedure hold_value_in_turn(para: tcallparanode);
+        var
+          other: tcallparanode;
+          held: ttempcreatenode;
+        begin
+          if not(cnf_source_order in callnodeflags) or
+             not may_change_variables(para.left) then
+            exit;
+          other:=tcallparanode(para.right);
+          while assigned(other) and is_constnode(other.left) do
+            other:=tcallparanode(other.right);
+          if not assigned(other) then
+            exit;
+          held:=ctempcreatenode.create(para.parasym.vardef,para.parasym.vardef.size,
+            tt_persistent,false);
+          addstatement(inlineinitstatement,held);
+          addstatement(inlineinitstatement,cassignmentnode.create(ctemprefnode.create(held),para.left));
+          addstatement(inlinecleanupstatement,ctempdeletenode.create_normal_temp(held));
+          para.left:=ctemprefnode.create(held);
+          firstpass(para.left);
+          if not assigned(heldtemps) then
+            heldtemps:=tfplist.create;
+          heldtemps.add(held);
+        end;
+
       begin
         delphitemps:=nil;
         delphidefs:=nil;
         delphiassigns:=nil;
+        heldtemps:=nil;
         { parameters }
         para := tcallparanode(left);
         while assigned(para) do
@@ -7393,6 +7488,8 @@ implementation
                   end;
                 if materializecopy then
                   begin
+                    if not is_delphi_assign_record(para.parasym.vardef) then
+                      hold_value_in_turn(para);
                     if is_delphi_assign_record(para.parasym.vardef) then
                       temparraydef:=carraydef.getreusable(u8inttype,
                         delphi_copy_flag_offset(para.parasym.vardef)+sizeof(pint))
@@ -7525,6 +7622,14 @@ implementation
             for blk_i:=0 to delphiassigns.count-1 do
               addstatement(inlineconstructionstatement,tnode(delphiassigns[blk_i]));
             delphiassigns.free;
+            { the copies own the values now }
+            if assigned(heldtemps) then
+              begin
+                for blk_i:=0 to heldtemps.count-1 do
+                  addstatement(inlineconstructionstatement,
+                    cnodeutils.finalize_data_node(ctemprefnode.create(ttempcreatenode(heldtemps[blk_i]))));
+                heldtemps.free;
+              end;
           end;
         { the copies of Delphi-assign parameters die after the callee's
           locals (the callee's epilogue finalizes parameters after the body's

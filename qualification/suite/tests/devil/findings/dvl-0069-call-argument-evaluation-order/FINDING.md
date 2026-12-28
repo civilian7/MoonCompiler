@@ -29,3 +29,11 @@ calling the handler. The [Delphi reference](https://docwiki.embarcadero.com/RADS
 does not promise left-to-right evaluation for the default register convention.
 The observed DCC64 order remains useful for compatibility testing. The portable
 application repair works with the existing call lowering on both compilers.
+
+## Update: unleashed mode
+
+Code written in unleashed mode evaluates its arguments from left to right, as
+DCC64 does; the observation above holds for Delphi mode only. An inlined call
+keeps that order too, and an argument that only borrows its text or its elements
+(`const S: string`) is taken after the last argument that may change it
+([test](../../../smoke/inline_argument_order.pas)).
