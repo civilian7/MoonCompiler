@@ -63,6 +63,7 @@ uses
   {$endif}
   cgbase,
   hlcgobj,hlcgcpu,
+  comphook,
   verbose;
 
 
@@ -193,11 +194,16 @@ begin
         for i:=0 to tprocsym(hp2.sym).procdeflist.count-1 do
           begin
             pd:=tprocdef(tprocsym(hp2.sym).procdeflist[i]);
-            anyhasalias:=pd.has_alias_name(hp2.name^);
+            { an overload of the implementation part has the exported name
+              as its mangled name, not as an alias: a wrapper of that name
+              would define the symbol twice }
+            anyhasalias:=pd.has_alias_name(hp2.name^) or (pd.mangledname=hp2.name^);
             if anyhasalias then
               break;
           end;
-        if not anyhasalias then
+        { a package exports the routines themselves; a second name for one of
+          them collides with the routine whose mangled name it is }
+        if not anyhasalias and not status.ispackage then
           hlcg.g_external_wrapper(current_asmdata.asmlists[al_procedures],pd,hp2.name^,pd.mangledname,true);
 {$endif cpuhighleveltarget}
         exportedsymnames.insert(hp2.name^);

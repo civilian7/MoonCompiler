@@ -8511,7 +8511,16 @@ implementation
             otherwise you get undefined symbol error at linking
             for msdos  target with -CX option for instance }
           (create_smartlink_library and not is_nested_pd(self)) or
-          (po_global in procoptions);
+          (po_global in procoptions) or
+          { x86_64 ELF, the position independent code that packages are made
+            of: a symbol that is hidden in the object file cannot be exported
+            by the library it ends up in. Whether another module calls a
+            routine of the implementation (through an inline body) is known
+            only after its code was written. The export list of a shared
+            library keeps the rest local, and a program exports nothing }
+          ((target_info.system=system_x86_64_linux) and
+           (cs_create_pic in current_settings.moduleswitches) and
+           not is_nested_pd(self));
     end;
 
 

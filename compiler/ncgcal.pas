@@ -131,7 +131,7 @@ implementation
     uses
       systems,
       verbose,globals,cutils,
-      symconst,symtable,symtype,symsym,defutil,paramgr,
+      symconst,symbase,symtable,symtype,symsym,defutil,paramgr,
       pass_2,
       nld,ncnv,
       ncgutil,blockutl,
@@ -1003,6 +1003,25 @@ implementation
       end;
 
 
+    { x86_64 Linux, position independent code: an inline routine of another
+      unit calls routines of that unit's implementation, and the unit may be in
+      a package's library. Such a call goes through the PLT. }
+    function may_be_in_another_library(pd: tprocdef): boolean;
+      var
+        st: tsymtable;
+      begin
+        result:=false;
+        if (target_info.system<>system_x86_64_linux) or
+           not(cs_create_pic in current_settings.moduleswitches) then
+          exit;
+        st:=pd.owner;
+        while assigned(st) and
+          not(st.symtabletype in [globalsymtable,staticsymtable]) do
+          st:=st.defowner.owner;
+        result:=assigned(st) and not st.iscurrentunit;
+      end;
+
+
     procedure tcgcallnode.pass_generate_code;
       var
         name_to_call: TSymStr;
@@ -1222,7 +1241,8 @@ implementation
                       { under certain conditions, a static call (i.e. without PIC) can be generated }
                       else if ((procdefinition.owner=current_procinfo.procdef.owner) or
                          (procdefinition.owner.symtabletype in [localsymtable,staticsymtable])
-                        ) and ((procdefinition.procoptions*[po_weakexternal,po_external])=[]) then
+                        ) and ((procdefinition.procoptions*[po_weakexternal,po_external])=[]) and
+                        not may_be_in_another_library(tprocdef(procdefinition)) then
                         retloc:=hlcg.a_call_name_static(current_asmdata.CurrAsmList,tprocdef(procdefinition),name_to_call,paralocs,typedef)
                       else
                         retloc:=hlcg.a_call_name(current_asmdata.CurrAsmList,tprocdef(procdefinition),name_to_call,paralocs,typedef,po_weakexternal in procdefinition.procoptions);
