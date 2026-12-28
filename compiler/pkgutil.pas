@@ -524,6 +524,9 @@ implementation
       varexport('FPC_RESOURCESTRINGTABLES');
       varexport('FPC_RESSTRINITTABLES');
       varexport('FPC_WIDEINITTABLES');
+      { where the package's resources are, for FindResource on its handle }
+      if (target_info.system=system_x86_64_linux) and (target_res.id=res_elf) then
+        varexport('FPC_RESLOCATION');
     end;
 
 

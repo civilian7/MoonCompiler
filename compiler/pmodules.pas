@@ -295,7 +295,12 @@ implementation
            - loaded_units list, so that the unit object file doesn't get linked
              with the executable. }
         { Note: on windows we always need resources! }
+        { a program linked with packages can find resources in them, in those
+          it loads while it runs as well }
         resources_used:=(target_info.system in systems_all_windows)
+                         or ((target_info.system=system_x86_64_linux) and
+                             (tf_has_winlike_resources in target_info.flags) and
+                             assigned(packagelist) and (packagelist.count>0))
                          or CheckResourcesUsed(curr);
         if (not resources_used) and (tf_has_winlike_resources in target_info.flags) then
           begin
@@ -2939,6 +2944,12 @@ type
          cnodeutils.InsertResStrTablesTable;
          pkgutil.export_package_stringtables;
 
+         { a shared library has no resource directory the loader could read:
+           the package exports where its resources are, or that it has none
+           (else FindResource found those of a package it requires) }
+         if (target_info.system=system_x86_64_linux) and (target_res.id=res_elf) then
+           cnodeutils.InsertResourceInfo(HasOwnResourceFiles);
+
          { force exports }
          uu:=tused_unit(usedunits.first);
          while assigned(uu) do
@@ -3307,7 +3318,12 @@ type
         cnodeutils.InsertMemorySizes;
 
         { Insert symbol to resource info }
-        cnodeutils.InsertResourceInfo(resources_used);
+        { resources of units in packages are in the packages: none of them here }
+        if (target_info.system=system_x86_64_linux) and (target_res.id=res_elf) and
+           assigned(packagelist) and (packagelist.count>0) then
+          cnodeutils.InsertResourceInfo(resources_used and HasOwnResourceFiles)
+        else
+          cnodeutils.InsertResourceInfo(resources_used);
 
         { create callframe info }
         create_dwarf_frame;

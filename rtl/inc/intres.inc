@@ -372,8 +372,7 @@ end;
 
 Function IntLockResource(ResData: TFPResourceHGLOBAL): Pointer;
 begin
-  IntLockResource:=Nil;
-  if ResHeader^=nil then exit;
+  { also with no resources in the program: the data can be a package's }
   IntLockResource:=Pointer(ResData);
 end;
 

@@ -74,6 +74,9 @@ type
 
 procedure CompileResourceFiles;
 procedure CollectResourceFiles;
+{ whether the module being linked has resource files of its own to hold: of
+  itself or of a used unit no loaded package contains }
+function HasOwnResourceFiles : boolean;
 
 Var
   ResCompiler : String;
@@ -568,6 +571,43 @@ begin
 end;
 
 
+{ a unit a loaded package contains: its resources are in that package's
+  image (FindResource on the package's instance finds them), linking them
+  into this module as well gave "Duplicate resource" }
+function InPackage(u : tmodule) : boolean;
+var
+  i,j : longint;
+  pkgentry : ppackageentry;
+begin
+  result:=false;
+  if not assigned(packagelist) then
+    exit;
+  for i:=0 to packagelist.count-1 do
+    begin
+      pkgentry:=ppackageentry(packagelist[i]);
+      if not assigned(pkgentry^.package) then
+        continue;
+      for j:=0 to pkgentry^.package.containedmodules.count-1 do
+        if pcontainedunit(pkgentry^.package.containedmodules[j])^.module=u then
+          exit(true);
+    end;
+end;
+
+
+function HasOwnResourceFiles : boolean;
+var
+  hp : tused_unit;
+begin
+  result:=mf_has_resourcefiles in current_module.moduleflags;
+  hp:=tused_unit(usedunits.first);
+  while assigned(hp) and not result do
+    begin
+      result:=(mf_has_resourcefiles in hp.u.moduleflags) and not InPackage(hp.u);
+      hp:=tused_unit(hp.next);
+    end;
+end;
+
+
 procedure CollectResourceFiles;
 var
   resourcefile : tresourcefile;
@@ -590,28 +630,6 @@ var
           end;
         resourcefile.Collect(s);
         res:=TCmdStrListItem(res.Next);
-      end;
-  end;
-
-  { a unit a loaded package contains: its resources are in that package's
-    image (FindResource on the package's instance finds them), linking them
-    into this module as well gave "Duplicate resource" }
-  function InPackage(u : tmodule) : boolean;
-  var
-    i,j : longint;
-    pkgentry : ppackageentry;
-  begin
-    result:=false;
-    if not assigned(packagelist) then
-      exit;
-    for i:=0 to packagelist.count-1 do
-      begin
-        pkgentry:=ppackageentry(packagelist[i]);
-        if not assigned(pkgentry^.package) then
-          continue;
-        for j:=0 to pkgentry^.package.containedmodules.count-1 do
-          if pcontainedunit(pkgentry^.package.containedmodules[j])^.module=u then
-            exit(true);
       end;
   end;
 
