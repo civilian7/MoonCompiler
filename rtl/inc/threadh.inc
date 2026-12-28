@@ -135,6 +135,15 @@ procedure InitThreadVars(RelocProc : TRelocateThreadVarHandler);
   thread's block.  False: no room left for them.  See rtl/win/systhrd.inc. }
 function RegisterUnitThreadvars(Table : Pointer) : Boolean;
 {$endif windows}
+{$if defined(linux) and defined(cpux86_64) and not defined(FPC_SECTION_THREADVARS)}
+type
+  TThreadvarPlaceProc = function(Table : Pointer) : Boolean;
+var
+  { set by the thread manager that can give places to more threadvars while the program runs (cthreads) }
+  ThreadvarPlaceProc : TThreadvarPlaceProc = nil;
+{ The same for a unit of a package loaded while the program runs. }
+function RegisterUnitThreadvars(Table : Pointer) : Boolean;
+{$endif}
 procedure InitThread(stklen:SizeUInt);
 procedure DoneThread;
 

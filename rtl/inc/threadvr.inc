@@ -100,6 +100,27 @@ begin
       copy_unit_threadvars (tables[i]^);
   end;
 end;
+{$if defined(linux) and defined(cpux86_64)}
+function RegisterUnitThreadvars(Table : Pointer) : Boolean;
+var
+  i : SizeInt;
+begin
+  Result:=true;
+  { no thread manager: threadvars are plain variables }
+  if (Table=nil) or not assigned(fpc_threadvar_relocate_proc) then
+    exit;
+{$ifdef FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+  with PltvInitTablesTable(EntryInformation.ThreadvarTablesTable)^ do
+{$else FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+  with ThreadvarTablesTable do
+{$endif FPC_HAS_INDIRECT_ENTRY_INFORMATION}
+    for i:=1 to count do
+      { one the program started with }
+      if pointer(tables[i]^)=Table then
+        exit;
+  Result:=assigned(ThreadvarPlaceProc) and ThreadvarPlaceProc(Table);
+end;
+{$endif}
 {$endif FPC_SECTION_THREADVARS}
 
 procedure InitThreadVars(RelocProc : TRelocateThreadVarHandler);

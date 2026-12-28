@@ -145,10 +145,15 @@ begin
     module recorded per entry, which this list has never carried. }
   Result:=(HMODULE(info.AllocationBase)=Module) or (info.State<>MEM_COMMIT);
 end;
+{$elseif defined(linux) and defined(cpux86_64) and not defined(android)}
+function StaleRegistryEntry(P: Pointer; Module: HMODULE): Boolean;
+begin
+  Result:=IsStaleModuleAddress(P,Module);
+end;
 {$endif}
 
 procedure UnRegisterModuleClasses(Module: HMODULE);
-{$if defined(WIN32) or defined(WIN64)}
+{$if defined(WIN32) or defined(WIN64) or (defined(linux) and defined(cpux86_64) and not defined(android))}
 var
   i : Integer;
 begin
@@ -379,7 +384,7 @@ end;
 
 
 procedure UnRegisterModuleComponents(Module: HMODULE);
-{$if defined(WIN32) or defined(WIN64)}
+{$if defined(WIN32) or defined(WIN64) or (defined(linux) and defined(cpux86_64) and not defined(android))}
 var
   i,j : Integer;
   pg : TComponentPage;
@@ -415,7 +420,7 @@ begin
 end;
 {$endif}
 
-{$if defined(WIN32) or defined(WIN64)}
+{$if defined(WIN32) or defined(WIN64) or (defined(linux) and defined(cpux86_64) and not defined(android))}
 procedure ModuleUnloadHandler(Module: HMODULE);
 begin
   UnRegisterModuleClasses(Module);

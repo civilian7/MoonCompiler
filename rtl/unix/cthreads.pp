@@ -314,6 +314,82 @@ end;
       CleanupKey : pthread_key_t;
 
 {$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
+{ A program linked with packages can load more of them while it runs, and their
+  threadvars need places in the blocks of the threads that exist: a block
+  cannot move once its thread runs. When System is in a shared library (the RTL
+  package), a block is the start of a reserved range of addresses, of which the
+  part in use is readable and writable, and the blocks are listed so that a
+  registration can open more of every one. }
+    const
+      ThreadvarReserve = 16*1024*1024;
+      { in front of the block: the links of the list; keeps the alignment }
+      ThreadvarNodeSize = 16;
+
+    type
+      PThreadvarNode = ^TThreadvarNode;
+      TThreadvarNode = record
+        prev, next : PThreadvarNode;
+      end;
+
+    var
+      { 0: blocks of the size the program's threadvars need, as ever }
+      ThreadvarSpace : SizeUInt = 0;
+      AllThreadvars : PThreadvarNode = nil;
+      AllThreadvarsLock : pthread_mutex_t;
+
+    function threadvar_mprotect(addr : pointer; len : SizeUInt; prot : cint) : cint;
+      cdecl; external 'c' name 'mprotect';
+
+    type
+      TModuleProgramHeader = record
+        SegmentType, Flags : LongWord;
+        Offset, VirtualAddress, PhysicalAddress, FileSize, MemorySize, Align : QWord;
+      end;
+      PModuleProgramHeader = ^TModuleProgramHeader;
+      { the start of struct dl_phdr_info }
+      TModuleInfo = record
+        Base : PtrUInt;
+        Name : PAnsiChar;
+        Headers : PModuleProgramHeader;
+        HeaderCount : Word;
+      end;
+      PModuleInfo = ^TModuleInfo;
+      TModuleCallback = function(info : PModuleInfo; size : SizeUInt; data : pointer) : cint; cdecl;
+
+    function threadvar_iterate_phdr(callback : TModuleCallback; data : pointer) : cint;
+      cdecl; external 'c' name 'dl_iterate_phdr';
+
+    { the first module dl_iterate_phdr reports is the program: whether it
+      holds the address data points to }
+    function InProgramImage(info : PModuleInfo; size : SizeUInt; data : pointer) : cint; cdecl;
+      var
+        i : SizeInt;
+        address, start : PtrUInt;
+      begin
+        address:=PPtrUInt(data)^;
+        PPtrUInt(data)^:=0;
+        for i:=0 to info^.HeaderCount-1 do
+          if info^.Headers[i].SegmentType=1 { PT_LOAD } then
+            begin
+              start:=info^.Base+info^.Headers[i].VirtualAddress;
+              if (address>=start) and (address<start+info^.Headers[i].MemorySize) then
+                PPtrUInt(data)^:=1;
+            end;
+        InProgramImage:=1;
+      end;
+
+    function SystemIsInSharedLibrary : boolean;
+      var
+        probe : PtrUInt;
+      begin
+        { a variable of System: the address of a routine can be an entry in the program }
+        probe:=PtrUInt(@ThreadvarPlaceProc);
+        threadvar_iterate_phdr(@InProgramImage,@probe);
+        SystemIsInSharedLibrary:=probe=0;
+      end;
+{$endif}
+
+{$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
     { glibc retains the defining DSO until its last TLS destructor returns. }
     function cxa_thread_atexit_impl(func, obj, dso: pointer): longint; cdecl;
       external 'c' name '__cxa_thread_atexit_impl';
@@ -407,6 +483,24 @@ end;
         { exceptions which use threadvars but       }
         { these aren't allocated yet ...            }
         { allocate room on the heap for the thread vars }
+{$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
+        if ThreadvarSpace<>0 then
+          begin
+            { under the lock: the size read and the block listed as one, against a registration }
+            pthread_mutex_lock(@AllThreadvarsLock);
+            DataIndex:=Pointer(Fpmmap(nil,ThreadvarSpace,0,MAP_PRIVATE+MAP_ANONYMOUS,-1,0));
+            if (PtrInt(DataIndex)=-1) or
+               (threadvar_mprotect(DataIndex,ThreadvarNodeSize+threadvarblocksize,3)<>0) then
+              RunError(203);
+            PThreadvarNode(DataIndex)^.next:=AllThreadvars;
+            if AllThreadvars<>nil then
+              AllThreadvars^.prev:=DataIndex;
+            AllThreadvars:=DataIndex;
+            pthread_mutex_unlock(@AllThreadvarsLock);
+            pthread_setspecific(tlskey,pointer(PByte(DataIndex)+ThreadvarNodeSize));
+            exit;
+          end;
+{$endif}
         DataIndex:=Pointer(Fpmmap(nil,threadvarblocksize,3,MAP_PRIVATE+MAP_ANONYMOUS,-1,0));
         FillChar(DataIndex^,threadvarblocksize,0);
         pthread_setspecific(tlskey,dataindex);
@@ -493,13 +587,84 @@ end;
       end;
 
 
+{$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
+    { ThreadvarPlaceProc: places for the variables of a unit's THREADVARLIST,
+      zero as all of a block is, in every thread there is and will be. A place
+      is not taken back: a package loaded again takes new ones. }
+    function CPlaceUnitThreadvars(Table : Pointer) : Boolean;
+      type
+        PEntry = ^TEntry;
+        TEntry = record
+          varaddr : PDWord;
+          size : LongInt;
+        end;
+      var
+        entry : PEntry;
+        need : SizeUInt;
+        node : PThreadvarNode;
+      begin
+        CPlaceUnitThreadvars:=false;
+        if ThreadvarSpace=0 then
+          exit;
+        need:=0;
+        entry:=Table;
+        while entry^.varaddr<>nil do
+          begin
+            inc(need,(SizeUInt(entry^.size)+15) and not SizeUInt(15));
+            inc(entry);
+          end;
+        pthread_mutex_lock(@AllThreadvarsLock);
+        if ThreadvarNodeSize+align(threadvarblocksize,16)+need<=ThreadvarSpace then
+          begin
+            entry:=Table;
+            while entry^.varaddr<>nil do
+              begin
+                CInitThreadvar(entry^.varaddr^,entry^.size);
+                inc(entry);
+              end;
+            CPlaceUnitThreadvars:=true;
+            node:=AllThreadvars;
+            while node<>nil do
+              begin
+                if threadvar_mprotect(node,ThreadvarNodeSize+threadvarblocksize,3)<>0 then
+                  CPlaceUnitThreadvars:=false;
+                node:=node^.next;
+              end;
+          end;
+        pthread_mutex_unlock(@AllThreadvarsLock);
+      end;
+
+
+    procedure ReleaseReservedThreadvars;
+      var
+        node : PThreadvarNode;
+      begin
+        node:=PThreadvarNode(PByte(pthread_getspecific(tlskey))-ThreadvarNodeSize);
+        pthread_mutex_lock(@AllThreadvarsLock);
+        if node^.prev<>nil then
+          node^.prev^.next:=node^.next
+        else
+          AllThreadvars:=node^.next;
+        if node^.next<>nil then
+          node^.next^.prev:=node^.prev;
+        pthread_mutex_unlock(@AllThreadvarsLock);
+        Fpmunmap(node,ThreadvarSpace);
+      end;
+{$endif}
+
+
     procedure CReleaseThreadVars;
       begin
 {$if defined(LINUX) and not defined(ANDROID)}
         ReleasePriorityThread;
 {$endif}
 {$ifndef FPC_SECTION_THREADVARS}
-        Fpmunmap(pointer(pthread_getspecific(tlskey)),threadvarblocksize);
+{$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
+        if ThreadvarSpace<>0 then
+          ReleaseReservedThreadvars
+        else
+{$endif}
+          Fpmunmap(pointer(pthread_getspecific(tlskey)),threadvarblocksize);
 {$endif FPC_SECTION_THREADVARS}
         { Explicit DoneThread and destructor cleanup share the same release. }
         pthread_setspecific(tlskey,nil);
@@ -619,6 +784,14 @@ end;
         pthread_key_create(@TLSKey,nil);
 {$if defined(LINUX) and not defined(ANDROID)}
         EnsurePriorityProcess;
+{$endif}
+{$if defined(LINUX) and defined(CPUX86_64) and not defined(ANDROID)}
+        if not IsLibrary and SystemIsInSharedLibrary then
+          begin
+            pthread_mutex_init(@AllThreadvarsLock,nil);
+            ThreadvarSpace:=ThreadvarReserve;
+            ThreadvarPlaceProc:=@CPlaceUnitThreadvars;
+          end;
 {$endif}
         InitThreadVars(@CRelocateThreadvar);
 {$if defined(LINUX) and not defined(ANDROID)}

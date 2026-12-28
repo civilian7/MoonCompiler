@@ -2941,7 +2941,7 @@ begin
   { on unix this maps to a simple rw synchronizer }
   GlobalNameSpace := TMultiReadExclusiveWriteSynchronizer.Create;
   RegisterInitComponentHandler(TComponent,@DefaultInitHandler);
-{$if defined(WIN32) or defined(WIN64)}
+{$if defined(WIN32) or defined(WIN64) or (defined(linux) and defined(cpux86_64) and not defined(android))}
   { keep the class registry free of classes living in unloaded packages }
   AddModuleUnloadProc(@ModuleUnloadHandler);
 {$endif}
@@ -2952,7 +2952,7 @@ var
   i: Integer;
   tmpentry: TThread.PThreadQueueEntry;
 begin
-{$if defined(WIN32) or defined(WIN64)}
+{$if defined(WIN32) or defined(WIN64) or (defined(linux) and defined(cpux86_64) and not defined(android))}
   RemoveModuleUnloadProc(@ModuleUnloadHandler);
 {$endif}
 {$ifdef FPC_HAS_FEATURE_THREADING}

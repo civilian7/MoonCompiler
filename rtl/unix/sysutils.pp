@@ -124,6 +124,10 @@ procedure AbandonSignalHandler(RtlSigNum: Integer);
 procedure HookSignal(RtlSigNum: Integer);
 procedure UnhookSignal(RtlSigNum: Integer; OnlyIfHooked: Boolean = True);
 
+{$if defined(linux) and defined(cpux86_64) and not defined(android)}
+{$i sysutilspkgh.inc}
+{$endif}
+
 implementation
 
 {$IFDEF FPC_DOTTEDUNITS}
@@ -131,12 +135,18 @@ Uses
 {$ifdef android}
   dl,
 {$endif android}
+{$if defined(linux) and defined(cpux86_64)}
+  UnixApi.Dl,
+{$endif}
   {$ifdef FPC_USE_LIBC}System.InitC{$ELSE}UnixApi.SysCall{$ENDIF},  UnixApi.Utils;
 {$ELSE FPC_DOTTEDUNITS}
 Uses
 {$ifdef android}
   dl,
 {$endif android}
+{$if defined(linux) and defined(cpux86_64)}
+  dl,
+{$endif}
   {$ifdef FPC_USE_LIBC}initc{$ELSE}Syscall{$ENDIF},  unixutil;
 {$ENDIF FPC_DOTTEDUNITS}
 
@@ -341,6 +351,10 @@ procedure UnhookSignal(RtlSigNum: Integer; OnlyIfHooked: Boolean = True);
 
 {$define executeprocuni}
 {$i sysutils.inc}
+
+{$if defined(linux) and defined(cpux86_64) and not defined(android)}
+{$i sysutilspkg.inc}
+{$endif}
 
 { Include SysCreateGUID function }
 {$i suuid.inc}
