@@ -295,6 +295,7 @@ uses
         namepart : string;
         prettynamepart : ansistring;
         module : tmodule;
+        routine : tprocdef;
       begin
         if assigned(paramtype.owner) then
           module:=find_module_from_symtable(paramtype.owner)
@@ -311,7 +312,15 @@ uses
             (paramtype.owner=symtablestack.top) then
           begin
             { special handling for specializations inside generic function declarations }
-            prettynamepart:=tdef(symtablestack.top.defowner).fullownerhierarchyname(true,true)+tprocdef(symtablestack.top.defowner).procsym.prettyname;
+            routine:=tprocdef(symtablestack.top.defowner);
+            { a specialization of a routine gets its symbol after its header is
+              read (generate_specialization_phase2): the generic one's name then }
+            if not assigned(routine.procsym) and
+               assigned(routine.genericdef) and (routine.genericdef.typ=procdef) then
+              routine:=tprocdef(routine.genericdef);
+            prettynamepart:=routine.fullownerhierarchyname(true,true);
+            if assigned(routine.procsym) then
+              prettynamepart:=prettynamepart+routine.procsym.prettyname;
           end
         else
           begin

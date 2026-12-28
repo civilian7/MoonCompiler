@@ -831,7 +831,9 @@ var
                       hp:=TCmdStrListItem(UnitSearchPath.First);
                       while assigned(hp) do
                         begin
-                          if PinnedPPUIn(hp.Str,hs) then
+                          { a ** tree supplies sources, never ppus }
+                          if not ((hp is TSearchPathItem) and (TSearchPathItem(hp).UnitSearch<>usBoth)) and
+                             PinnedPPUIn(hp.Str,hs) then
                             begin
                               include(fnd,auPPU);
                               exit(fnd);

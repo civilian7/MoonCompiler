@@ -365,6 +365,10 @@ Invoke-Rejected chararray_overload_rejected "Can't determine which overloaded fu
 Invoke-Rejected safecall_nostackframe_rejected 'Procedure directive "NOSTACKFRAME" cannot be used with "SAFECALL"'
 # an anonymous function held by a reference type written inside a generic
 Invoke-Case generic_inline_funcref GENERIC_INLINE_FUNCREF_OK
+
+# anonymous records in generics; generic methods with specializations in their headers
+Invoke-Case generic_anonymous_record GENERIC_ANONYMOUS_RECORD_OK
+Invoke-Case generic_method_headers GENERIC_METHOD_HEADERS_OK
 # a method of a value (record, object, type of a helper) given to a method
 # pointer: Self is the address of the value, which stays in memory - a
 # variable in its own storage, a value that is no variable in a variable of
@@ -500,6 +504,9 @@ $Inputs = @(
   (Join-Path $Root 'tests\smoke\chararray_overload_rejected.pas'),
   (Join-Path $Root 'tests\smoke\safecall_nostackframe_rejected.pas'),
   (Join-Path $Root 'tests\smoke\generic_inline_funcref.pas'),
+  (Join-Path $Root 'tests\smoke\generic_anonymous_record.pas'),
+  (Join-Path $Root 'tests\smoke\generic_anonymous_record_unit.pas'),
+  (Join-Path $Root 'tests\smoke\generic_method_headers.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers_unit.pas'),
   (Join-Path $Root 'tests\smoke\method_value_receivers_objfpc.pas'),
@@ -533,6 +540,6 @@ $Inputs | Sort-Object -Unique | ForEach-Object {
   $Hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_).Hash.ToLowerInvariant()
   "$Hash *$([IO.Path]::GetFullPath($_))"
 } | Set-Content -LiteralPath (Join-Path $Run 'SHA256SUMS') -Encoding ascii
-Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=59 warned=4 negative=17 modes=3'
+Write-Output 'SERVICE_REGRESSIONS_GATE_OK positive=61 warned=4 negative=17 modes=3'
 
 exit 0

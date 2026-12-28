@@ -2691,7 +2691,10 @@ implementation
                   if is_open_array(currpara1.vardef) and
                       is_open_array(currpara2.vardef) then
                     begin
-                      if equal_genfunc_paradefs(tarraydef(currpara1.vardef).elementdef,tarraydef(currpara2.vardef).elementdef,currpara1.owner,currpara2.owner) then
+                      if equal_genfunc_paradefs(tarraydef(currpara1.vardef).elementdef,tarraydef(currpara2.vardef).elementdef,currpara1.owner,currpara2.owner) or
+                         { two equal specializations as the element, as below }
+                         ((df_specialization in tstoreddef(tarraydef(currpara1.vardef).elementdef).defoptions) and
+                          (df_specialization in tstoreddef(tarraydef(currpara2.vardef).elementdef).defoptions)) then
                         eq:=te_exact;
                     end
                   else

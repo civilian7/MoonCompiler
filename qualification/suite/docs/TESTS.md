@@ -43,9 +43,8 @@ python3 runner.py fixtures \
   --compiler moonbot-compiler-beta --option O2 --option O3
 ```
 
-Five deliberately deferred compile-time forms remain named expected defects:
-FPC #41541, #41594, #41598, #41614, and #41679. Any other red result is a
-regression.
+Two deliberately deferred compile-time forms remain named expected defects:
+FPC #41598 and #41679. Any other red result is a regression.
 
 The test may be extended freely. If the expected semantics change, the new
 oracle must first be justified; a new compiler answer cannot be accepted

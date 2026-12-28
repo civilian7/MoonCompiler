@@ -1487,10 +1487,13 @@ implementation
            current_genericdef:=current_structdef;
 
          { nested types of specializations are specializations as well, except a
-           generic one: that is a generic whose outer parameters are known }
+           generic one: that is a generic whose outer parameters are known, and
+           an anonymous one whose definition in the generic is not known: that of
+           a variable in a method }
          if assigned(old_current_structdef) and
              (df_specialization in old_current_structdef.defoptions) and
-             (assigned(genericdef) or not assigned(genericlist)) then
+             (assigned(genericdef) or
+              (assigned(recsym) and not assigned(genericlist))) then
            include(current_structdef.defoptions,df_specialization);
          if assigned(old_current_structdef) and
              (df_generic in old_current_structdef.defoptions) then
@@ -2147,10 +2150,16 @@ implementation
 
         var
           old_current_genericdef,
-          old_current_specializedef: tstoreddef;
+          old_current_specializedef,
+          genericelementdef: tstoreddef;
           first,
           old_parse_generic: boolean;
         begin
+           { the array's definition in the generic, one dimension at a time; at
+             the end that of its element }
+           genericelementdef:=nil;
+           if assigned(genericdef) and (genericdef.typ=arraydef) then
+             genericelementdef:=genericdef;
            old_current_genericdef:=current_genericdef;
            old_current_specializedef:=current_specializedef;
            old_parse_generic:=parse_generic;
@@ -2310,6 +2319,8 @@ implementation
                       symtablestack.pop(arrdef.symtable);
                       arrdef:=tarraydef(arrdef.elementdef);
                       symtablestack.push(arrdef.symtable);
+                      if assigned(genericelementdef) and (genericelementdef.typ=arraydef) then
+                        genericelementdef:=tstoreddef(tarraydef(genericelementdef).elementdef);
                       { correctly update the generic information of the new array def }
                       insert_generic_parameter_types(arrdef,genericdef,genericlist,false);
                       if old_parse_generic then
@@ -2347,7 +2358,11 @@ implementation
                 def:=arrdef;
              end;
            consume(_OF);
-           read_anon_type(tt2,true,nil);
+           { an anonymous record as the element has its definition in the generic
+             like a nested type has }
+           if assigned(genericelementdef) and (genericelementdef.typ=arraydef) then
+             genericelementdef:=tstoreddef(tarraydef(genericelementdef).elementdef);
+           read_anon_type(tt2,true,genericelementdef);
            { per-element size would be undefined for an array of FAM-record,
              and a bare flexible array cannot be an element either }
            if is_flexible_array(tt2) then
