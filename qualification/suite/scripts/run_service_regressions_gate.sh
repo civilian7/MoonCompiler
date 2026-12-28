@@ -361,6 +361,8 @@ run_case variant_narrow VARIANT_NARROW_OK plain
 run_case variant_narrow_checked VARIANT_NARROW_OK plain
 run_case variant_narrow_system VARIANT_NARROW_SYSTEM_OK plain
 run_warned suspicious_typecast 4143
+run_warned setstring_untyped 4146
+run_case setstring_untyped SETSTRING_UNTYPED_OK
 run_warned variant_hides_unit 4145
 run_warned integer_to_single 4144
 run_case sse_copy_kept SSE_COPY_KEPT_OK
@@ -489,6 +491,7 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
     "$ROOT/tests/smoke/widechar_range_delphi.pas" \
     "$ROOT/tests/smoke/widechar_range_unleashed.pas" \
     "$ROOT/tests/smoke/suspicious_typecast.pas" \
+    "$ROOT/tests/smoke/setstring_untyped.pas" \
     "$ROOT/tests/smoke/Hidden.Deep.Names.pas" \
     "$ROOT/tests/smoke/Hidden.Names.pas" \
     "$ROOT/tests/smoke/variant_hides_unit.pas" \
@@ -541,4 +544,4 @@ python3 "$ROOT/scripts/run_exit_runtime_gate.py" --compiler "$FPC" --config "$CF
   find "$RUN" -type f ! -name SHA256SUMS -print0 |
     sort -z | xargs -0 -r sha256sum
 } >"$RUN/SHA256SUMS"
-echo "SERVICE_REGRESSIONS_GATE_OK positive=61 warned=3 negative=17 modes=3"
+echo "SERVICE_REGRESSIONS_GATE_OK positive=62 warned=4 negative=17 modes=3"

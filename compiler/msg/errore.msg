@@ -2031,7 +2031,7 @@ parser_w_aligned_useless=03376_W_Aligned is useless here.
 #
 # 03431 is the last used parser one
 #
-# 04145 is the last used one
+# 04146 is the last used one
 #
 % \section{Type checking errors}
 % This section lists all errors that can occur when type checking is
@@ -2545,6 +2545,12 @@ type_w_variant_member_hides_unit=04145_W_"$1" is the Variant "$2" here, not the 
 % The rest of the name is then called through the Variant while the program runs
 % and fails there. Rename the member, or write the name without the unit. The
 % warning can be switched with \var{\{\$WARN VARIANT\_HIDES\_UNIT OFF\}}.
+type_w_setstring_untyped_pointer=04146_W_SetString takes the untyped pointer for a PAnsiChar: write PAnsiChar(...) or PWideChar(...)
+% The second argument of \var{SetString} is an untyped pointer, so nothing says
+% of what size the characters are. They are read as \var{AnsiChar}; UTF-16 text
+% comes out broken. A cast says what is meant. The address of a \var{WideChar},
+% such as \var{@S[I]}, needs none when the target is a \var{UnicodeString}. The
+% warning can be switched with \var{\{\$WARN SETSTRING\_UNTYPED\_POINTER OFF\}}.
 %
 % \end{description}
 #

@@ -5730,3 +5730,15 @@ that of a unit in the uses clause. `{$WARN VARIANT_HIDES_UNIT OFF}` switches it.
 
 Permanent regression test, part of `run_service_regressions_gate`:
 [qualification/suite/tests/smoke/variant_hides_unit.pas](../qualification/suite/tests/smoke/variant_hides_unit.pas)
+
+## SetString with an untyped pointer
+
+`SetString(S, @Source[I], N)` read UTF-16 text as `AnsiChar`, because `@` gives an
+untyped pointer without `{$TYPEDADDRESS ON}`. The characters now have the size of
+the element whose address is taken. Any other untyped pointer is read as
+`AnsiChar` as before, with warning 4146: write `PAnsiChar(P)` or `PWideChar(P)`.
+Delphi rejects an untyped pointer here. `{$WARN SETSTRING_UNTYPED_POINTER OFF}`
+switches the warning.
+
+Permanent regression test, part of `run_service_regressions_gate`:
+[qualification/suite/tests/smoke/setstring_untyped.pas](../qualification/suite/tests/smoke/setstring_untyped.pas)

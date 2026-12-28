@@ -552,6 +552,39 @@ implementation
 
 
     function inline_setstring : tnode;
+
+      type
+        tpointee = (pt_unknown,pt_ansichar,pt_widechar);
+
+      { what an untyped pointer is seen to point to: "@S[I]" is untyped unless
+        $TYPEDADDRESS is on }
+      function pointee(n: tnode): tpointee;
+        var
+          def: tdef;
+        begin
+          result:=pt_unknown;
+          while n.nodetype=typeconvn do
+            n:=ttypeconvnode(n).left;
+          if n.nodetype=addrn then
+            def:=taddrnode(n).left.resultdef
+          else if is_pchar(n.resultdef) or is_pwidechar(n.resultdef) then
+            def:=tpointerdef(n.resultdef).pointeddef
+          else if is_ansistring(n.resultdef) then
+            def:=cansichartype
+          else if is_wide_or_unicode_string(n.resultdef) then
+            def:=cwidechartype
+          else
+            def:=n.resultdef;
+          if not assigned(def) then
+            exit;
+          if def.typ=arraydef then
+            def:=tarraydef(def).elementdef;
+          if is_char(def) then
+            result:=pt_ansichar
+          else if is_widechar(def) then
+            result:=pt_widechar;
+        end;
+
       var
         paras, strpara, pcharpara: tnode;
         procname: string;
@@ -587,10 +620,23 @@ implementation
                   if is_pwidechar(pcharpara.resultdef) or
                      is_widechar(pcharpara.resultdef) or
                      ((pcharpara.resultdef.typ=arraydef) and
-                      is_widechar(tarraydef(pcharpara.resultdef).elementdef)) then
+                      is_widechar(tarraydef(pcharpara.resultdef).elementdef)) or
+                     (is_wide_or_unicode_string(strpara.resultdef) and
+                      is_voidpointer(pcharpara.resultdef) and
+                      (pointee(pcharpara)=pt_widechar)) then
                     procname:=procname+'_pwidechar'
                   else
-                    procname:=procname+'_pansichar';
+                    begin
+                      procname:=procname+'_pansichar';
+                      if is_voidpointer(pcharpara.resultdef) and
+                         (pcharpara.nodetype<>niln) and
+                         (
+                          (pointee(pcharpara)=pt_widechar) or
+                          (is_wide_or_unicode_string(strpara.resultdef) and
+                           (pointee(pcharpara)=pt_unknown))
+                         ) then
+                        MessagePos(pcharpara.fileinfo,type_w_setstring_untyped_pointer);
+                    end;
               end;
           end;
         { default version (for error message) in case of missing or wrong
