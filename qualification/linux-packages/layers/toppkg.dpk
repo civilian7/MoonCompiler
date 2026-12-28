@@ -1,0 +1,9 @@
+package toppkg;
+
+requires
+  midpkg;
+
+contains
+  TopUnit;
+
+end.

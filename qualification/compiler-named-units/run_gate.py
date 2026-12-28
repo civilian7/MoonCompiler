@@ -195,6 +195,10 @@ def main():
     # a package takes its units compiled: by a program naming them so
     program(work / 'src' / 'Main.pas', "uses AskU in 'a\\AskU.pas', Dotted.AnswerU in 'b\\Dotted.AnswerU.pas', ByPathU;", 'AskU')
     path = [f'-Fu{work / "path"}']
+    # an ELF library takes position independent units only; the package below
+    # takes the ones this program compiles
+    if os.name != 'nt':
+        path.append('-Cg')
     gate.built('package-units', work, work / 'src' / 'Main.pas', ['askpath'], options=path)
     code, log = gate.compile(work, work / 'src' / 'Pack.pas', options=path)
     made = [p.name for p in (work / 'out').iterdir()]

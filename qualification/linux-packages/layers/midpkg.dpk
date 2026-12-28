@@ -1,0 +1,9 @@
+package midpkg;
+
+requires
+  basepkg;
+
+contains
+  MidUnit;
+
+end.

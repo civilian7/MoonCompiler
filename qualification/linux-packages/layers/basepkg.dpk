@@ -1,0 +1,10 @@
+package basepkg;
+
+requires
+  rtlpkg;
+
+contains
+  Trace,
+  BaseUnit;
+
+end.

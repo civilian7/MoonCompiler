@@ -1,0 +1,11 @@
+package rtlpkg;
+
+contains
+  system,
+  objpas,
+  cthreads,
+  sysutils,
+  classes,
+  generics.collections;
+
+end.
