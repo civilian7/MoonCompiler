@@ -402,7 +402,7 @@ unit i_linux;
 {$endif tls_threadvars}
                             tf_library_needs_pic,tf_needs_symbol_type,tf_files_case_sensitive,
                             tf_has_winlike_resources,tf_safecall_exceptions,tf_safecall_clearstack,
-                            tf_use_psabieh,tf_supports_hidden_symbols
+                            tf_use_psabieh,tf_supports_hidden_symbols,tf_supports_packages
                             ];
             cpu          : cpu_x86_64;
             unit_env     : 'LINUXUNITS';
@@ -412,7 +412,7 @@ unit i_linux;
             scriptext    : '.sh';
             smartext     : '.sl';
             unitext      : '.ppu';
-            unitlibext   : '.ppl';
+            unitlibext   : '.so';
             asmext       : '.s';
             objext       : '.o';
             resext       : '.res';

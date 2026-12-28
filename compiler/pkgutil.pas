@@ -939,6 +939,10 @@ implementation
       if target_info.system in systems_indirect_var_imports then
         { we're using import libraries anyway }
         exit;
+      { the landing pads of the module's own code call into libgcc_s, which
+        the module has from the System unit only when it contains it }
+      if (packagelist.count>0) and (tf_use_psabieh in target_info.flags) then
+        l.sharedlibfiles.concat('gcc_s');
       for i:=0 to packagelist.count-1 do
         begin
           pkgentry:=ppackageentry(packagelist[i]);

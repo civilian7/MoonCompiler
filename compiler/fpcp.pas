@@ -476,6 +476,11 @@ implementation
       readcontainedunits;
 
       readpputable;
+
+      { ELF: the program is linked against the package's library itself, which
+        lies where its .fcp does }
+      if target_info.system=system_x86_64_linux then
+        LibrarySearchPath.AddPath(ExtractFilePath(ExpandFileName(pcpfilename)),false);
     end;
 
   procedure tpcppackage.savepcp;

@@ -935,6 +935,24 @@ begin
 end;
 
 
+function LinksPackages:boolean;
+  begin
+    result:=(tf_supports_packages in target_info.flags) and
+      assigned(packagelist) and (packagelist.count>0);
+  end;
+
+
+{ the dynamic linker looks for the libraries next to the file that needs them;
+  in a link script ($ORIGIN is not a shell variable) the value is quoted }
+function OriginRunPath:TCmdStr;
+  begin
+    if cs_link_nolink in current_settings.globalswitches then
+      result:=' -rpath ''$ORIGIN'''
+    else
+      result:=' -rpath $ORIGIN';
+  end;
+
+
 function UnsupportedProductStaticRuntime:boolean;
 begin
   Result:=False;
@@ -1034,6 +1052,12 @@ begin
   { create eh_frame_hdr section? }
   if tf_use_psabieh in target_info.flags then
     cmdstr:=cmdstr+ ' --eh-frame-hdr';
+
+  { Linked with packages: a copy of a package's variable or class table in the
+    program would be a second object (the package keeps using its own). The
+    package libraries are found next to the program. }
+  if LinksPackages then
+    cmdstr:=cmdstr+' -z nocopyreloc'+OriginRunPath;
 
   if cs_large in current_settings.globalswitches then
     cmdstr:=cmdstr+' --no-relax';
@@ -1159,6 +1183,15 @@ begin
     just as it does for executables. }
   if tf_use_psabieh in target_info.flags then
     cmdstr:=cmdstr+' --eh-frame-hdr';
+
+  { A package binds its own references to its own definitions (nothing
+    replaces a routine of a package from outside; the hand-written assembly of
+    the RTL addresses its symbols directly), and what it needs from others has
+    to be there when it is linked, not when it is loaded. }
+  if current_module.ispackage then
+    cmdstr:=cmdstr+' -Bsymbolic --no-undefined';
+  if current_module.ispackage or LinksPackages then
+    cmdstr:=cmdstr+OriginRunPath;
 
   success:=DoExec(FindUtil(utilsprefix+binstr),cmdstr,true,false);
 
