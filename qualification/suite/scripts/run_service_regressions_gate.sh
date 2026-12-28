@@ -362,12 +362,12 @@ run_case variant_narrow_checked VARIANT_NARROW_OK plain
 run_case variant_narrow_system VARIANT_NARROW_SYSTEM_OK plain
 run_warned suspicious_typecast 4143
 run_warned setstring_untyped 4146
-run_case setstring_untyped SETSTRING_UNTYPED_OK
+run_case setstring_untyped SETSTRING_UNTYPED_OK plain
 run_warned variant_hides_unit 4145
 run_warned integer_to_single 4144
-run_case sse_copy_kept SSE_COPY_KEPT_OK
-run_case inline_argument_order INLINE_ARGUMENT_ORDER_OK
-run_case index_moves_array INDEX_MOVES_ARRAY_OK
+run_case sse_copy_kept SSE_COPY_KEPT_OK plain
+run_case inline_argument_order INLINE_ARGUMENT_ORDER_OK plain
+run_case index_moves_array INDEX_MOVES_ARRAY_OK plain
 run_case charset_elements_unleashed CHARSET_ELEMENTS_OK plain
 run_case charset_elements_delphi CHARSET_ELEMENTS_OK plain
 run_rejected charset_constants_rejected 'There were 9 errors'
