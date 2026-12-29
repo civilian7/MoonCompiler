@@ -3015,7 +3015,10 @@ implementation
             { we need to remove all specializations that were not used from their
               procsyms as no code must be generated for them (if they are used
               later on they'll be added like the ones that were used now) }
-            if not added and assigned(spezcontext) and not pd.is_registered then
+            { one that has an owner was there before this call: it is used elsewhere,
+              or it is the very method this call stands in - it stays }
+            if not added and assigned(spezcontext) and not pd.is_registered and
+               not assigned(pd.owner) then
               begin
                 if tprocsym(pd.procsym).procdeflist.extract(pd)<>pd then
                   internalerror(20150828);
