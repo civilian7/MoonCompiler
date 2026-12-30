@@ -32,6 +32,9 @@ python3 -I qualification/linux-packages/run_gate.py \
   routines. `.seh_pushreg` and the others that describe the code are dropped,
   `.PUSHNV` and `.SAVENV` save the register, `.seh_handler` is an error. A
   Pascal routine of Microsoft's convention keeps XMM6 to XMM15.
+- `reraise`, `reraise-release`, `reraise-nodebug`: `raise` of a handler from
+  inside the scope of an `autofree` variable. The variable is freed and the
+  exception goes on, also when another exception is being handled around it.
 - `stageN`: sources of `qualification/dynamic-packages` (the Win64 stages),
   each built without and with `-gw3`. The runner changes what names Windows:
   `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows
@@ -70,5 +73,8 @@ A program and its packages find the libraries in their own folder
 
 ## Differences from Windows
 
+- An exception raised in a handler replaces the handled one. Windows frees the
+  handled exception before the `finally` parts of the handler run, Linux after
+  them.
 - A `WideString` typed constant of a package's unit is empty after
   `FinalizePackage` followed by `InitializePackage` without an unload.

@@ -9,7 +9,8 @@ loads packages while the program runs: order, reloading, threadvars of threads
 made before and after, exceptions, a failing initialization, the program's end
 with threads still in the packages. "delayed" (here) is functions imported
 "delayed", in one program and declared by a unit of a package; "asm" (here) the
-Win64 unwind directives of assembler routines. The stage cases are those of
+Win64 unwind directives of assembler routines; "reraise" (here) "raise" of a
+handler inside the scope of an "autofree" variable. The stage cases are those of
 qualification/dynamic-packages (their run.ps1 is the Win64 runner), each also
 with debug information. Their sources are the same but for what names Windows:
 "X.fpl" is "libX.so" here, and shim/Windows.pas stands for the Windows unit."""
@@ -349,6 +350,28 @@ def asm_directives(gate, config, name, options):
     gate.check(f'{name} .seh_handler is refused', code != 0 and 'handlerdirective.dpr(10' in log, log)
 
 
+RERAISE = [
+    '0 TFirst:first gone',
+    '1 free-a* TFirst:first gone',
+    '2 free-b* free-a* TFirst:first gone',
+    '3 free-a* gone TSecond:second',
+    '4 free-a* TFirst:first gone',
+    'default free-a* TFirst:first gone',
+    'around 0 in:first gone outer free-c* TSecond:outer',
+    'around 1 free-a* in:first gone outer free-c* TSecond:outer',
+    'around 2 free-b* free-a* in:first gone outer free-c* TSecond:outer',
+    'around 3 free-a* gone in:second outer free-c* TSecond:outer',
+    'around 4 free-a* in:first gone outer free-c* TSecond:outer',
+    'stack empty TRUE',
+]
+
+
+def reraise(gate, config, name, options):
+    work = gate.folder(name, HERE / 'reraise')
+    if gate.build(name, work, config, 'reraise.dpr', options):
+        gate.run(name, work, 'reraise', RERAISE, exact=True)
+
+
 def not_position_independent(gate, config):
     """a unit compiled without -Cg cannot go into a package: said by name;
     a program linked with packages compiles such a unit again"""
@@ -396,6 +419,8 @@ def main():
             gate, configuration, 'delayed' + case, options)
         cases['asm' + case] = lambda case=case, configuration=configuration, options=options: asm_directives(
             gate, configuration, 'asm' + case, options)
+        cases['reraise' + case] = lambda case=case, configuration=configuration, options=options: reraise(
+            gate, configuration, 'reraise' + case, options)
     for case in STAGE_CASES:
         cases[case[0]] = lambda case=case: stage(gate, base, *case)
         cases[case[0] + '-gw'] = lambda case=case: stage(gate, base, *case, ['-gw3'])

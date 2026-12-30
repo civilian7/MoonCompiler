@@ -46,6 +46,9 @@ unit psabiehpi;
          actiontablelabel : TAsmLabel;
          actionlist : TAsmList;
          first : boolean;
+         { the landing pad is the code of a finally (an explicit one or that
+           of an "autofree" variable), not of an except }
+         is_finally : boolean;
          constructor Create(pad : TAsmLabel);
          destructor Destroy; override;
          function AddAction(p: tobjectdef): LongInt;
@@ -582,6 +585,7 @@ implementation
           begin
             current_asmdata.getjumplabel(exceptstate.finallycodelabel);
             action:=TPSABIEHAction.Create(exceptstate.finallycodelabel);
+            action.is_finally:=true;
           end
         else
           begin

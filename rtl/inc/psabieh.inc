@@ -1321,12 +1321,36 @@ procedure fpc_ReRaise; [public,alias:'FPC_RERAISE']; compilerproc;
     DoUnHandledException;
   end;
 
+{ the name of a compilerproc is the compiler's alone }
+procedure FPC_psabieh_reraise; external name 'FPC_RERAISE';
+
+{ "raise" inside a handler with an "autofree" variable around it }
+procedure fpc_psabi_reraise_through_finally; compilerproc;
+  begin
+{$ifndef __ARM_EABI_UNWINDER__}
+    if assigned(ExceptObjectStack) and
+       (ExceptObjectStack^.unwind_exception.exception_class=FPC_psabieh_exceptionClass_ID.u) then
+      ExceptObjectStack^.leaving_handler:=true;
+{$endif}
+    FPC_psabieh_reraise;
+  end;
+
 {$define FPC_SYSTEM_HAS_RAISENESTED}
 procedure fpc_raise_nested;compilerproc;
   var
     hp, _ExceptObjectStack: PExceptObject;
   begin
     _ExceptObjectStack:=ExceptObjectStack;
+{$ifndef __ARM_EABI_UNWINDER__}
+    { not a new exception but the handled one, on its way out }
+    if assigned(_ExceptObjectStack) and
+       (_ExceptObjectStack^.unwind_exception.exception_class=FPC_psabieh_exceptionClass_ID.u) and
+       _ExceptObjectStack^.leaving_handler then
+      begin
+        _ExceptObjectStack^.leaving_handler:=false;
+        FPC_psabieh_reraise;
+      end;
+{$endif}
     if not(assigned(_ExceptObjectStack)) or
        not(assigned(_ExceptObjectStack^.next)) then
       begin

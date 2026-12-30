@@ -1222,6 +1222,16 @@ implementation
         CurrentAction:=nil;
         ReRaiseLandingPad:=nil;
         psabiehprocinfo:=current_procinfo as tpsabiehprocinfo;
+        { the finally of an "autofree" variable between the raise and its
+          handler: it runs first, so its landing pad stays in force. After it
+          the exception comes to the landing pad of the handler, which has to
+          know that this is no new exception that replaces the handled one }
+        if (fc_catching_exceptions in flowcontrol) and
+           psabiehprocinfo.CurrentLandingPad.is_finally then
+          begin
+            hlcg.g_call_system_proc(current_asmdata.CurrAsmList,'fpc_psabi_reraise_through_finally',[],nil).resetiftemp;
+            exit;
+          end;
         { a reraise must raise the exception to the parent exception frame }
         if fc_catching_exceptions in flowcontrol then
           begin

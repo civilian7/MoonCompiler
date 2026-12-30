@@ -545,6 +545,9 @@
 {$ifndef __ARM_EABI_UNWINDER__}
          { cached info from unwind phase for action phase }
          handler_switch_value: longint;
+         { raised again by its own handler, which it has not left yet: a
+           finally inside that handler runs first }
+         leaving_handler: boolean;
          language_specific_data: PByte;
          landing_pad: PtrUInt;
          { A catch-all landing pad implements a Pascal finally.  Calls from
