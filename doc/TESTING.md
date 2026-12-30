@@ -142,6 +142,7 @@ python .\qualification\optimizer-core\loop-regvar\run_loop_regvar_gate.py
 python .\qualification\optimizer-core\real-folds\run_real_folds_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\optimizer-core\consttemp-lifetime\run_consttemp_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\compiler-asm-numbers\run_gate.py --compiler <ppcx64>
+python .\qualification\compiler-float-texts\run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\optimizer-core\getter-borrow\run_getter_borrow_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\optimizer-core\value-in-register\run_value_in_register_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
 python .\qualification\optimizer-core\try-nested\run_try_nested_gate.py --compiler <ppcx64> --config <moon-base.cfg> --output <new-directory>
@@ -225,7 +226,8 @@ handoff (`mm_failure_gate.py`), managed-array acquisition rollback, private-PPU
 invalidation, strong-alias semantics, persistent-temp lifetime, the numbers
 the inline assembler reads (`compiler-asm-numbers/run_gate.py`: every
 spelling of its inventory, AT&T and Intel, assembles to the bytes of GNU as or
-Delphi 12.2, or stops the compilation with its message), the read-only
+Delphi 12.2, or stops the compilation with its message), the exact rounding of
+real constants, `Val` and `Str` (`compiler-float-texts/run_gate.py`, Win64), the read-only
 loop-address transform, the registers of spilled values across call-free
 loops and the operand order of memory compares in loops
 (`run_loop_regvar_gate.py`), real constants folded after inlining and real

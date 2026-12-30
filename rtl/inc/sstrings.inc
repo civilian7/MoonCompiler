@@ -1641,6 +1641,13 @@ Function fpc_Val_Real_ShortStr(const s : shortstring; out Code : ValSInt): ValRe
 begin
     fpc_Val_Real_ShortStr := val_real( s, code );
 end;
+
+{$ifndef cpujvm}
+Function fpc_Val_Single_ShortStr(const s : shortstring; out Code : ValSInt): Single; [public, alias:'FPC_VAL_SINGLE_SHORTSTR']; compilerproc;
+begin
+    fpc_Val_Single_ShortStr := val_real_single( s, code );
+end;
+{$endif not cpujvm}
 {$endif FPUNONE}
 
 {$ifndef FPC_STR_ENUM_INTERN}

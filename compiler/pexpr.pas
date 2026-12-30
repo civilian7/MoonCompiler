@@ -3062,6 +3062,7 @@ implementation
           result:=crealconstnode.create(double(d),s64floattype)
         else
           result:=crealconstnode.create(d,pbestrealtype^);
+        trealconstnode(result).set_literal_single(s);
         val(current_scanner.pattern,cur,code);
         if code=0 then
           begin
@@ -6382,6 +6383,7 @@ implementation
                        begin
                           consume(_INTCONST);
                           p1:=crealconstnode.create(d,pbestrealtype^);
+                          trealconstnode(p1).set_literal_single(current_scanner.pattern);
                        end;
                    end
                  else
@@ -6751,8 +6753,7 @@ implementation
                             end
                           else if tbinarynode(p1).left.nodetype=realconstn then
                             begin
-                              trealconstnode(tbinarynode(p1).left).value_real:=-trealconstnode(tbinarynode(p1).left).value_real;
-                              trealconstnode(tbinarynode(p1).left).value_currency:=-trealconstnode(tbinarynode(p1).left).value_currency;
+                              trealconstnode(tbinarynode(p1).left).negate;
                               p1:=cunaryminusnode.create(p1);
                             end
                           else

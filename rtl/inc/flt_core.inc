@@ -51,6 +51,7 @@ type
         e : integer;
     end;
 
+{$ifndef FLT_EXACT64}
     TDIY_FP_Power_of_10 = record
         c : TDIY_FP;
         e10 : integer;
@@ -677,6 +678,7 @@ begin
     //
 end;
 {$endif VALREAL_64..VALREAL_128}
+{$endif not FLT_EXACT64}
 
 (*==========================================================================*
  *                                                                          *
@@ -694,7 +696,58 @@ end;
  *
  * fclass: 0 = finite (zero returns n_have = 0), 1 = Inf, 2 = QNaN, 3 = SNaN.
  *
+ * FLT_EXACT64: the same from flt_digits [FLT_EXACT.INC]; correctly rounded,
+ * 1 to 17 digits.
+ *
  ****************************************************************************)
+{$ifdef FLT_EXACT64}
+{$undef VALREAL_PACK}
+{$i flt_pack.inc}
+
+// the Double's bits without the sign, and what it is
+function float_class( const v: ValReal; out minus: boolean; out bits: qword ): longint;
+var
+    w: TDIY_FP;
+begin
+    w := unpack_float( v, minus );
+    bits := ( qword( w.e ) shl 52 ) or w.f;
+    if ( w.e <> $7FF ) then
+        float_class := 0
+    else
+    if ( w.f = 0 ) then
+        float_class := 1
+    else
+    if ( w.f and qword($0008000000000000) = 0 ) then
+        float_class := 3
+    else
+        float_class := 2;
+end;
+
+procedure grisu1_digits( const v: ValReal; max_digits: longint; out buf: TAsciiDigits; out n_have, dexp10: longint; out minus: boolean; out fclass: longint );
+var
+    bits, whole: qword;
+begin
+    buf[0] := 0; // to avoid "warning: uninitialized"
+    n_have := 0;
+    dexp10 := 0;
+    fclass := float_class( v, minus, bits );
+    if ( fclass <> 0 ) then
+        exit;
+    if ( bits = 0 ) then
+    begin
+        dexp10 := 1;
+        exit;
+    end;
+    if ( max_digits > C_FLT_EXACT_DIGITS ) then
+        max_digits := C_FLT_EXACT_DIGITS
+    else
+    if ( max_digits < 1 ) then
+        max_digits := 1;
+    whole := flt_digits( bits, max_digits, dexp10 );
+    inc( dexp10, max_digits );
+    n_have := gen_digits_64( buf, 0, whole );
+end;
+{$else not FLT_EXACT64}
 procedure grisu1_digits( const v: ValReal; max_digits: longint; out buf: TAsciiDigits; out n_have, dexp10: longint; out minus: boolean; out fclass: longint );
 
 {$undef VALREAL_PACK}
@@ -1330,6 +1383,7 @@ begin
     dexp10 := dot_pos - c_mk.e10;
     fclass := 0;
 end;
+{$endif FLT_EXACT64}
 
 procedure str_real( min_width, frac_digits: integer; const v: ValReal; real_type: TReal_Type; out str: shortstring );
 
@@ -1713,6 +1767,10 @@ var
     ndig_l, dexp10_l, fclass_l: longint;
     minus: boolean;
     buf: TAsciiDigits;
+  {$ifdef FLT_EXACT64}
+    bits, whole, whole_fixed: qword;
+    ndig_fixed, dexp10_fixed: longint;
+  {$endif}
 
 begin
 
@@ -1747,9 +1805,13 @@ begin
             n_digits_sci := n_digits_req; // at most requested by real_type
     end;
 
+  {$ifdef FLT_EXACT64}
+    fclass_l := float_class( v, minus, bits );
+  {$else}
     grisu1_digits( v, n_digits_need, buf, ndig_l, dexp10_l, minus, fclass_l );
     n_digits_have := ndig_l;
     dexp10 := dexp10_l;
+  {$endif}
 
     // Handle specials
     if ( fclass_l <> 0 ) then
@@ -1780,11 +1842,52 @@ begin
     end;
 
     // Generate output
+{$ifdef FLT_EXACT64}
+    buf[0] := 0;
+    if ( bits = 0 ) then
+    begin
+        whole := 0;
+        ndig_l := 0;
+        dexp10_l := 1;
+    end
+    else
+    begin
+        n := n_digits_need;
+        if ( frac_digits < 0 ) and ( n_digits_sci < n ) then
+            n := n_digits_sci;
+        if not flt_short( bits, n, whole, ndig_l, dexp10_l ) then
+        begin
+            ndig_l := n_digits_need;
+            whole := flt_digits( bits, ndig_l, dexp10_l );
+            inc( dexp10_l, ndig_l );
+        end;
+    end;
+    if ( frac_digits >= 0 ) then
+    begin
+        whole_fixed := whole;
+        ndig_fixed := ndig_l;
+        dexp10_fixed := dexp10_l;
+        n := dexp10_l + frac_digits; // the digits that are left
+        if ( n < 0 ) then
+            whole_fixed := 0
+        else
+        if ( n < ndig_l ) then
+            flt_narrow( bits, real_type = RT_S32REAL, whole_fixed, ndig_fixed, dexp10_fixed, n );
+        ndig_fixed := flt_put_digits( buf, whole_fixed );
+        if try_return_fixed( str, minus, buf, ndig_fixed, dexp10_fixed, min_width, frac_digits ) then
+            exit;
+    end;
+    if ( ndig_l > n_digits_sci ) then
+        flt_narrow( bits, real_type = RT_S32REAL, whole, ndig_l, dexp10_l, n_digits_sci );
+    n_digits_have := flt_put_digits( buf, whole );
+    dexp10 := dexp10_l;
+{$else not FLT_EXACT64}
     if ( frac_digits >= 0 ) then
         if try_return_fixed( str, minus, buf, n_digits_have, dexp10, min_width, frac_digits ) then
             exit;
     if ( n_digits_have > n_digits_sci ) then
         inc( dexp10, round_digits( buf, n_digits_have, n_digits_sci {$ifdef GRISU1_F2A_HALF_ROUNDUP}, false {$endif} ) );
+{$endif FLT_EXACT64}
     return_exponential( str, minus, buf, n_digits_have, n_digits_sci, dexp10 - 1, n_digits_exp, min_width );
 
 end;
@@ -1901,6 +2004,7 @@ const
     C_FLT_MANT_QNAN  = qword($0000000000000000);
 {$endif VALREAL_128}
 
+{$ifndef FLT_EXACT64}
 (*-------------------------------------------------------
  | factor_10_inexact [local]
  |
@@ -2128,6 +2232,7 @@ begin
     count_leading_zero := 63 - BSRqword( X );
 end;
 {$endif not VALREAL_32}
+{$endif not FLT_EXACT64}
 
 (*-------------------------------------------------------
  | match_special [local]
@@ -2160,6 +2265,13 @@ end;
 (****************************************************************************)
 var
     a: AnsiChar;
+  {$ifdef FLT_EXACT64}
+    mantissa, bits: qword;
+    dig_num, exp10, src_pos, src_len: integer;
+    exp_read, exp_temp: longint;
+    b, dig_round, dig_sticky: byte;
+    minus, exp_minus, special, sure: boolean;
+  {$else not FLT_EXACT64}
     mantissa, bit_round, bit_round_mask: {$ifdef VALREAL_32} dword {$else} qword {$endif};
 {$ifdef VALREAL_80}
     mantissa_h: dword;
@@ -2173,6 +2285,7 @@ var
     minus, exp_minus, special: boolean;
     C: TDIY_FP_Power_of_10;
     D: TDIY_FP;
+  {$endif FLT_EXACT64}
 
 begin
 
@@ -2353,6 +2466,7 @@ begin
         end;
     end;
 
+{$ifndef FLT_EXACT64}
     // round digits
 {$ifndef GRISU1_A2F_HALF_ROUNDUP}
     if ( dig_round = 5 ) and ( dig_sticky = 0 ) and ( mantissa and 1 = 0 ) then
@@ -2368,6 +2482,7 @@ begin
             inc( mantissa_h );
 {$endif VALREAL_*}
     end;
+{$endif not FLT_EXACT64}
 
     // consume exponent digits
     exp_read := 0;
@@ -2439,6 +2554,15 @@ begin
         exit;
     end;
 
+{$ifdef FLT_EXACT64}
+    bits := flt_nearest( mantissa, exp10, C_FLT_DOUBLE, sure );
+    // the digits left out: the text is above "mantissa" and below "mantissa + 1"
+    if sure and ( dig_round or dig_sticky <> 0 ) then
+        sure := ( flt_nearest( mantissa + 1, exp10, C_FLT_DOUBLE, sure ) = bits ) and sure;
+    if not sure then
+        bits := flt_decide( src, bits, C_FLT_DOUBLE );
+    pack_float( val_real, minus, bits shr C_FRAC2_BITS, bits and C_FLT_FRAC_MASK );
+{$else not FLT_EXACT64}
     if ( exp10 >= C_EXP10_OVER ) then
         // exponent overflowed -> return Inf
         overflow := 1
@@ -2631,6 +2755,7 @@ begin
         // no error
         pack_float( val_real, minus, D.e, {$ifdef VALREAL_128} D.fh, {$endif} D.f );
     end;
+{$endif FLT_EXACT64}
     err_pos := 0;
 
 end;

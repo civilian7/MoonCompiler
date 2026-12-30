@@ -520,6 +520,10 @@ jobs:
           python .\qualification\compiler-asm-numbers\run_gate.py `
             --compiler $Compiler --output .\.qualification\ci-win64-asm-numbers
           If ($LASTEXITCODE -ne 0) { throw 'Asm-numbers gate failed' }
+          python .\qualification\compiler-float-texts\run_gate.py `
+            --compiler $Compiler --config $Config `
+            --output .\.qualification\ci-win64-float-texts
+          If ($LASTEXITCODE -ne 0) { throw 'Float-texts gate failed' }
           python .\qualification\optimizer-core\getter-borrow\run_getter_borrow_gate.py `
             --compiler $Compiler --config $Config `
             --output .\.qualification\ci-win64-getter-borrow

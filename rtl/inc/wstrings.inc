@@ -764,6 +764,23 @@ begin
       Val(SS,fpc_Val_Real_WideStr,code);
     end;
 end;
+
+
+{$ifndef cpujvm}
+Function fpc_Val_Single_WideStr(Const S : WideString; out Code : ValSInt): Single; [public, alias:'FPC_VAL_SINGLE_WIDESTR']; compilerproc;
+Var
+  SS: ShortString;
+begin
+  fpc_Val_Single_WideStr := 0;
+  if length(S)>255 then
+    code:=256
+  else
+    begin
+      SS:=ShortString(S);
+      fpc_Val_Single_WideStr := val_real_single(SS,code);
+    end;
+end;
+{$endif not cpujvm}
 {$endif}
 
 function fpc_val_enum_widestr(str2ordindex:pointer;const s:widestring;out code:valsint):longint;compilerproc;

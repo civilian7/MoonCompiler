@@ -1732,6 +1732,20 @@ begin
   else
     Val(SS,fpc_Val_Real_UnicodeStr,code);
 end;
+
+
+{$ifndef cpujvm}
+Function fpc_Val_Single_UnicodeStr(Const S : UnicodeString; out Code : ValSInt): Single; [public, alias:'FPC_VAL_SINGLE_UNICODESTR']; compilerproc;
+Var
+  SS: ShortString;
+begin
+  fpc_Val_Single_UnicodeStr:=0;
+  if not fpc_UnicodeAscii_To_ShortStr(S,SS) then
+    code:=256
+  else
+    fpc_Val_Single_UnicodeStr := val_real_single(SS,code);
+end;
+{$endif not cpujvm}
 {$endif}
 
 
