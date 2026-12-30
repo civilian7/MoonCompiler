@@ -116,6 +116,23 @@ def named(gate):
     gate.check('compiled first, the program builds', True)
 
 
+def folders(gate):
+    """the units' folder is not the package's, where an object of the unit's name lies: the unit's own is linked, once"""
+    work = gate.package('folders')
+    for folder in ('units', 'out'):
+        (work / folder).mkdir()
+    gate.write(work, 'BaseU.pas', base(987654321))
+    gate.ok(work, 'BaseU.pas', '-FUout')
+    (work / 'out' / 'BaseU.ppu').unlink()
+    gate.write(work, 'BaseU.pas', base(123456789))
+    apart = ['-FUunits', '-Fuunits', '-FEout']
+    gate.ok(work, 'TopU.pas', *apart)
+    gate.ok(work, 'Pack.dpk', *apart)
+    code = (work / 'out' / 'Pack.fpl').read_bytes()
+    gate.check("the unit of the units' folder is linked",
+               (123456789).to_bytes(4, 'little') in code and (987654321).to_bytes(4, 'little') not in code)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, required=True)
@@ -125,7 +142,7 @@ def main():
     if args.output.exists():
         parser.error(f'output already exists: {args.output}')
     gate = Gate(args.compiler.resolve(), args.config.resolve(), args.output.resolve())
-    for part in (missing, source_changed, unit_changed, build_all, no_source, named):
+    for part in (missing, source_changed, unit_changed, build_all, no_source, named, folders):
         try:
             part(gate)
         except RuntimeError as error:

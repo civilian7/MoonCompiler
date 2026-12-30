@@ -5865,3 +5865,11 @@ Linux x86-64 calculates with the 80-bit `Extended` in `System` and keeps the
 previous conversion.
 
 Permanent test: [qualification/compiler-float-texts](../qualification/compiler-float-texts/README.md).
+
+## A package links the object file of a contained unit once, from the unit's folder
+
+With `-FU` and `-FE` naming different folders the object file was linked twice
+("Multiple defined symbol"): once from the unit, once found by its name alone,
+which could also be another file of that name. Win64 and x86_64-linux.
+
+Permanent test: [compiler-package-rebuild](../qualification/compiler-package-rebuild/README.md).
