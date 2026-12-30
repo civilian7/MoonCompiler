@@ -1292,6 +1292,23 @@ begin
       Val(SS,fpc_Val_Real_AnsiStr,code);
     end;
 end;
+
+
+{$ifndef cpujvm}
+Function fpc_Val_Single_AnsiStr(Const S : RawByteString; out Code : ValSInt): Single; [public, alias:'FPC_VAL_SINGLE_ANSISTR']; compilerproc;
+Var
+  SS : ShortString;
+begin
+  fpc_Val_Single_AnsiStr := 0;
+  if length(S) > 255 then
+    code := 256
+  else
+    begin
+      SS := S;
+      fpc_Val_Single_AnsiStr := val_real_single(SS,code);
+    end;
+end;
+{$endif not cpujvm}
 {$endif}
 
 

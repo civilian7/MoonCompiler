@@ -4507,7 +4507,7 @@ implementation
               if (result.nodetype = realconstn) then
                 begin
                   hp:=result;
-                  result:=crealconstnode.create(trealconstnode(hp).value_real,resultdef);
+                  result:=crealconstnode.create(trealconstnode(hp).value_for(resultdef),resultdef);
                   if runtimeexpr then
                     include(result.transientflags,tnf_runtime_expression);
                   if nf_is_currency in hp.flags then

@@ -784,7 +784,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
       begin
         value:=0.0;
         if is_constrealnode(node) then
-          value:=trealconstnode(node).value_real
+          value:=trealconstnode(node).value_for(def)
         { a Currency constant holds the scaled value }
         else if (node.nodetype=ordconstn) and is_currency(node.resultdef) then
           value:=tordconstnode(node).value.svalue/10000.0

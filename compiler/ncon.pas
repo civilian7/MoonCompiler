@@ -44,8 +44,18 @@ interface
           value_real : bestreal;
           value_currency : currency;
           delphi_currency_literal : boolean;
+          { a literal whose nearest Single is not the Single nearest to
+            value_real (rounding twice): that Single }
+          has_value_single : boolean;
+          value_single : single;
           lab_real : tasmlabel;
           constructor create(v : bestreal;def:tdef);virtual;
+          { keeps the Single nearest to the literal s, of which value_real is
+            the nearest bestreal }
+          procedure set_literal_single(const s:string);
+          { the value as a constant of the floating point type def }
+          function value_for(def:tdef):bestreal;
+          procedure negate;
           constructor ppuload(t:tnodetype;ppufile:tcompilerppufile);override;
           procedure ppuwrite(ppufile:tcompilerppufile);override;
           procedure buildderefimpl;override;
@@ -658,7 +668,49 @@ implementation
          value_real:=v;
          value_currency:=v;
          delphi_currency_literal:=false;
+         has_value_single:=false;
          lab_real:=nil;
+      end;
+
+
+    procedure trealconstnode.set_literal_single(const s:string);
+      var
+        v : single;
+        code : integer;
+      begin
+        { outside this range every Single is 0 or an infinity }
+        if (abs(value_real)<1.0e-46) or (abs(value_real)>3.5e38) then
+          exit;
+        val(s,v,code);
+        if (code=0) and (v<>single(value_real)) then
+          begin
+            has_value_single:=true;
+            value_single:=v;
+          end;
+      end;
+
+
+    function trealconstnode.value_for(def:tdef):bestreal;
+      begin
+        if has_value_single and
+           (def.typ=floatdef) and
+           (tfloatdef(def).floattype=s32real) then
+          result:=value_single
+        else
+          result:=value_real;
+      end;
+
+
+    procedure trealconstnode.negate;
+      begin
+        value_real:=-value_real;
+        value_single:=-value_single;
+        { Avoid integer overflow on x86_64 CPU for currency value }
+        { i386 uses fildll/fchs/fistll instructions which never seem
+          to raise any coprocessor flags .. }
+        {$push}{$Q-}
+        value_currency:=-value_currency;
+        {$pop}
       end;
 
     constructor trealconstnode.ppuload(t:tnodetype;ppufile:tcompilerppufile);
@@ -709,6 +761,8 @@ implementation
          n.value_real:=value_real;
          n.value_currency:=value_currency;
          n.delphi_currency_literal:=delphi_currency_literal;
+         n.has_value_single:=has_value_single;
+         n.value_single:=value_single;
          n.lab_real:=lab_real;
          dogetcopy:=n;
       end;

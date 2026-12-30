@@ -5880,3 +5880,29 @@ not save the XMM6 to XMM15 it used. It does now.
 
 Permanent regression test for both: the `delayed` and `asm` cases of
 [linux-packages](../qualification/linux-packages/README.md).
+
+## Real constants, `Val` and `Str` are correctly rounded (Win64)
+
+`Val` rounded a text to 19 digits and multiplied it by an approximate power of
+ten; the last bit was wrong for about one text of 4000 with 5 to 17 digits, and
+for about a quarter of those that lie on or beside a half between two numbers.
+The compiler reads the real constants of a source with the same `Val`, so
+`0.000000927570850` in a source was one bit off, too. `Str` rounded 17 digits
+(10 for a `Single`) a second time: the last digit was wrong for 4% of the
+numbers written with 16 digits and for 5% of the `Single` ones with 9.
+
+Where `ValReal` is a `Double` on a 64-bit processor, `rtl/inc/flt_exact.inc` now
+does both with 128-bit powers of five, and compares in whole numbers what those
+do not decide. `Val` into a `Single` and a `Single` constant are rounded once,
+no longer to a `Double` first. The texts `Val` accepts, its error positions and
+the format of `Str` are the same.
+
+One tradition of `Str` stays: with 14 digits or fewer the number that was
+written counts, so `Str(1.005:0:2)` is `1.01`, though the stored value lies
+below the half; Delphi 13 writes `1.00`. A value that merely lies near such a
+half is no longer rounded up with it.
+
+Linux x86-64 calculates with the 80-bit `Extended` in `System` and keeps the
+previous conversion.
+
+Permanent test: [qualification/compiler-float-texts](../qualification/compiler-float-texts/README.md).

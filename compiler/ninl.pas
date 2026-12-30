@@ -1914,7 +1914,12 @@ implementation
               end;
             end;
           floatdef:
-            suffix:='real_';
+            { a Single is rounded once, not to ValReal first }
+            if (tfloatdef(destpara.resultdef).floattype=s32real) and
+               has_system_proc('fpc_val_single_shortstr') then
+              suffix:='single_'
+            else
+              suffix:='real_';
           enumdef:
             begin
               suffix:='enum_';

@@ -921,7 +921,7 @@ implementation
                       p.default:=0;
                     realconstn:
                       begin
-                        s:=single(trealconstnode(pt).value_real);
+                        s:=single(trealconstnode(pt).value_for(s32floattype));
                         p.default:=plongint(@s)^;
                         include(p.propoptions,ppo_default_is_single);
                       end;

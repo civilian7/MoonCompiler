@@ -68,6 +68,10 @@
  Implementation was intentionally split into 3 include files to simplify
  maintenance and to avoid complex multiple self-includings.
 
+ In the system unit of 64-bit targets whose ValReal is a Double, both ways are
+ correctly rounded: FLT_EXACT.INC (with the table FLT_POW5.INC) replaces the
+ Grisu core and the scaling of the ASCII->float conversion there.
+
  This file is the root one. It, depending on the selected mode, defines
  proper conditionals, and then includes FLT_CORE.INC, which implements actual
  conversions. Basically, there are 2 possible compilation modes:
@@ -601,7 +605,44 @@ end;
 {$endif SUPPORT_*}
 
  // Implementation
+{$if defined(VALREAL_64) and defined(cpu64) and not defined(cpujvm)}
+    {$define FLT_EXACT64}
+    {$i flt_exact.inc}
+{$endif}
     {$i flt_core.inc}
+
+{$ifndef cpujvm}
+(****************************************************************************
+ * val_real_single
+ *
+ * val_real for a Single: rounded once, not to a Double first
+ *
+ ****************************************************************************)
+function val_real_single( const src: shortstring; out err_pos: ValSInt ): single;
+{$ifdef FLT_EXACT64}
+var
+    value: ValReal;
+    res: single;
+    bits: qword;
+begin
+    value := val_real( src, err_pos );
+    res := value;
+    bits := pqword( @value )^ and $7FFFFFFFFFFFFFFF;
+    // Only a Double halfway between two Singles hides on which side of it the
+    // text is: then just the lowest bit that a Single lacks is set. The bits a
+    // denormal Single [2^-150 .. 2^-126] lacks are more; the text decides them.
+    if ( bits and $1FFFFFFF = $10000000 ) or
+       ( ( bits >= qword($3690000000000000) ) and ( bits < qword($3810000000000000) ) ) then
+        pdword( @res )^ := ( pdword( @res )^ and $80000000 ) or
+            dword( flt_decide( src, pdword( @res )^ and $7FFFFFFF, C_FLT_SINGLE ) );
+    val_real_single := res;
+end;
+{$else}
+begin
+    val_real_single := val_real( src, err_pos );
+end;
+{$endif FLT_EXACT64}
+{$endif not cpujvm}
 
 procedure SysFloatDigits(const value: ValReal; maxdigits: longint; out digits: TSysFloatDigits; out ndigits, exponent10: longint; out negative: boolean; out fclass: longint);
 begin
@@ -613,6 +654,7 @@ end;
     { undef VALREAL_64}
     { undef VALREAL_80}
     { undef VALREAL_128}
+    {$undef FLT_EXACT64}
     {$undef VALREAL_PACK}
     {$undef grisu1_inline}
 
