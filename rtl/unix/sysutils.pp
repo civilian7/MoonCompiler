@@ -2101,8 +2101,21 @@ end;
                               Initialization code
 ****************************************************************************}
 
+{$if defined(linux) and defined(cpux86_64)}
+{ a call of a function imported "delayed" that cannot be found }
+procedure DelayLoadError(LibraryName, SymbolName, Reason: PAnsiChar; Address: CodePointer; Frame: Pointer);
+begin
+  raise EExternalException.CreateFmt('Cannot load %s from %s: %s',
+    [string(AnsiString(SymbolName)),string(AnsiString(LibraryName)),string(AnsiString(Reason))]) at Address,Frame;
+end;
+{$endif}
+
+
 Initialization
   InitExceptions;       { Initialize exceptions. OS independent }
+{$if defined(linux) and defined(cpux86_64)}
+  DelayLoadErrorProc:=@DelayLoadError;
+{$endif}
   InitInternational;    { Initialize internationalization settings }
   SysConfigDir:='/etc'; { Initialize system config dir }
   OnBeep:=@SysBeep;

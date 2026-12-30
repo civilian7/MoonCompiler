@@ -1,0 +1,9 @@
+package delaypkg;
+
+requires
+  rtlpkg;
+
+contains
+  DelayUnit;
+
+end.

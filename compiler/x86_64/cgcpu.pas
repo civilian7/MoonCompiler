@@ -142,8 +142,8 @@ unit cgcpu;
         regs_to_save_mm: tcpuregisterarray;
       begin
         result:=0;
-        if (not (target_info.system in systems_x86_64_ms_abi)) or
-           (not uses_registers(R_MMREGISTER)) then
+        { empty for the System V ABI, on every target }
+        if not uses_registers(R_MMREGISTER) then
           exit;
         regs_to_save_mm:=paramanager.get_saved_registers_mm(current_procinfo.procdef.proccalloption);
         for i:=low(regs_to_save_mm) to high(regs_to_save_mm) do
@@ -451,16 +451,16 @@ unit cgcpu;
                     if localsize<>0 then
                       list.concat(cai_seh_directive.create_offset(ash_stackalloc,localsize));
                     include(current_procinfo.flags,pi_has_unwind_info);
-                    if use_push and (xmmsize<>0) then
-                      begin
-                        href:=current_procinfo.save_regs_ref;
-                        for r:=low(regs_to_save_mm) to high(regs_to_save_mm) do
-                          if regs_to_save_mm[r] in rg[R_MMREGISTER].used_in_proc then
-                            begin
-                              a_loadmm_reg_ref(list,OS_VECTOR,OS_VECTOR,newreg(R_MMREGISTER,regs_to_save_mm[r],R_SUBMMWHOLE),href,nil);
-                              inc(href.offset,tcgsize2size[OS_VECTOR]);
-                            end;
-                      end;
+                  end;
+                if use_push and (xmmsize<>0) then
+                  begin
+                    href:=current_procinfo.save_regs_ref;
+                    for r:=low(regs_to_save_mm) to high(regs_to_save_mm) do
+                      if regs_to_save_mm[r] in rg[R_MMREGISTER].used_in_proc then
+                        begin
+                          a_loadmm_reg_ref(list,OS_VECTOR,OS_VECTOR,newreg(R_MMREGISTER,regs_to_save_mm[r],R_SUBMMWHOLE),href,nil);
+                          inc(href.offset,tcgsize2size[OS_VECTOR]);
+                        end;
                   end;
                end;
 

@@ -1793,6 +1793,11 @@ Type
   TAbstractErrorProc = Procedure;
   TAssertErrorProc = Procedure(const msg,fname:ShortString;lineno:longint;erroraddr:pointer);
   TSafeCallErrorProc = Procedure(error : HResult;addr : pointer);
+{$if defined(linux) and defined(cpux86_64)}
+  { a function imported "delayed" whose library or symbol is missing; Reason is
+    the dynamic linker's message (see rtl/linux/sysdelay.pp) }
+  TDelayLoadErrorProc = Procedure(LibraryName, SymbolName, Reason : PAnsiChar; Address : CodePointer; Frame : Pointer);
+{$endif}
   {$ifdef ENABLE_UNIT_INIT_TRACKING}
   TUnitInitTrackProc = procedure(aSequence : SmallInt; const aUnitName : ShortString);
   {$endif ENABLE_UNIT_INIT_TRACKING}
@@ -1804,6 +1809,9 @@ const
   AbstractErrorProc : TAbstractErrorProc = nil;
   AssertErrorProc   : TAssertErrorProc = @SysAssert;
   SafeCallErrorProc : TSafeCallErrorProc = nil;
+{$if defined(linux) and defined(cpux86_64)}
+  DelayLoadErrorProc : TDelayLoadErrorProc = nil;
+{$endif}
 {$ifdef FPC_HAS_FEATURE_EXCEPTIONS}
   ExceptObjProc     : Pointer = nil; { Used to convert OS exceptions to FPC exceptions. }
   ExceptClsProc     : Pointer = nil;

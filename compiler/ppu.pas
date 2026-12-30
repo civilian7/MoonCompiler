@@ -70,6 +70,7 @@ const
   uf_little_endian       = $001000;
   uf_fpu_emulation       = $008000; { this unit was compiled with fpu emulation on }
   uf_pic                 = $010000; { x86_64-linux: compiled as position independent code }
+  uf_delayed_imports     = $020000; { x86_64-linux: declares functions imported "delayed" }
 
 type
   { bestreal is defined based on the target architecture }

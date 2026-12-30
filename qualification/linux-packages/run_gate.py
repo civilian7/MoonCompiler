@@ -7,7 +7,9 @@ python3 -I run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --product-co
 configuration (debug and release) and without debug information. "runtime" (here)
 loads packages while the program runs: order, reloading, threadvars of threads
 made before and after, exceptions, a failing initialization, the program's end
-with threads still in the packages. The stage cases are those of
+with threads still in the packages. "delayed" (here) is functions imported
+"delayed", in one program and declared by a unit of a package; "asm" (here) the
+Win64 unwind directives of assembler routines. The stage cases are those of
 qualification/dynamic-packages (their run.ps1 is the Win64 runner), each also
 with debug information. Their sources are the same but for what names Windows:
 "X.fpl" is "libX.so" here, and shim/Windows.pas stands for the Windows unit."""
@@ -52,6 +54,13 @@ LAYERS = [
     'final base',
     'final trace',
 ]
+
+DELAYED = [
+    'loaded before: FALSE', 'sum 204.285', 'sum 204.285', 'loaded after: TRUE', 'ms 55.25 35.50', 'count 1 2 3 4',
+    'varargs 15 7 1.25 text 2.5']
+for title in ('library', 'unit library', 'symbol', 'number'):
+    DELAYED += [f'{title}: TRUE TRUE'] * 2 + [f'{title} after: 2']
+DELAYED += ['ms caller 307', 'threads 0', 'delayed ok']
 
 # stage, packages (name, contained units) in dependency order, hosts (source, expected lines)
 STAGE_CASES = [
@@ -297,6 +306,49 @@ def runtime(gate, config, name, options):
                  ['Could not load package libapipkg.so: the program is not linked with the RTL package'], True)
 
 
+def delayed(gate, config, name, options):
+    work = gate.folder(name, HERE / 'delayed')
+    if not gate.build(name, work, config, 'sales.dpr', ['-Cg', *options]):
+        return
+
+    def needed(image):
+        text = subprocess.run(['readelf', '-dW', str(work / 'out' / image)], capture_output=True, text=True).stdout
+        found = re.findall(r'NEEDED.*\[(.*)\]', text)
+        gate.check(f'{name} {image} needs no delayed library',
+                   not any(re.search('sales|nosuch|unusedlib|icuuc', library) for library in found), found)
+
+    # one image: the program finds libsales.so by the run path it is given
+    if gate.build(name, work, config, 'host.dpr', [*options, '-k-rpath=$ORIGIN', '-ohost1']):
+        gate.run(name, work, 'host1', DELAYED, exact=True)
+        needed('host1')
+    # without SysUtils, which the product's memory manager uses
+    if gate.build(name, work, config, 'bare.dpr', [*options, '-dMOONCOMPILER_VANILLA_RUNTIME']):
+        ran = subprocess.run([str(work / 'out' / 'bare')], capture_output=True, text=True, timeout=60)
+        gate.check(f'{name} run bare', ran.returncode == 212 and ran.stdout.startswith('before') and
+                   'nosuch' in ran.stderr and 'NoFunction' in ran.stderr, f'{ran.returncode}\n{ran.stdout}{ran.stderr}')
+    # the declarations and some of the calls in a package
+    if not gate.build(name, work, config, 'DelayUnit.pas', ['-Cg', '-B', *options]):
+        return
+    for package in ('rtlpkg', 'delaypkg'):
+        if not gate.build(name, work, config, package + '.dpk', options):
+            return
+    if gate.build(name, work, config, 'host.dpr', [*options, '-FPrtlpkg', '-FPdelaypkg', '-ohost2']):
+        gate.run(name, work, 'host2', DELAYED, exact=True)
+        gate.elf(name, work, ['host2', 'libdelaypkg.so'])
+        needed('host2')
+        needed('libdelaypkg.so')
+
+
+def asm_directives(gate, config, name, options):
+    work = gate.folder(name, HERE / 'asm')
+    if gate.build(name, work, config, 'asmdirectives.dpr', options):
+        gate.run(name, work, 'asmdirectives', ['5 9 42', '25777 393'], exact=True)
+    if gate.build(name, work, config, 'keepxmm.dpr', options):
+        gate.run(name, work, 'keepxmm', ['5'], exact=True)
+    code, log = gate.compile(work, config, 'handlerdirective.dpr', options)
+    gate.check(f'{name} .seh_handler is refused', code != 0 and 'handlerdirective.dpr(10' in log, log)
+
+
 def not_position_independent(gate, config):
     """a unit compiled without -Cg cannot go into a package: said by name;
     a program linked with packages compiles such a unit again"""
@@ -337,6 +389,13 @@ def main():
         'runtime-nodebug': lambda: runtime(gate, base, 'runtime-nodebug', ['-Mdelphi', '-Municodestrings',
                                            '-Manonymousfunctions', '-Mfunctionreferences']),
     }
+    for case, configuration, options in (
+            ('', product, []), ('-release', product, ['-dRELEASE']),
+            ('-nodebug', base, ['-Mdelphi', '-Municodestrings', '-Manonymousfunctions', '-Mfunctionreferences'])):
+        cases['delayed' + case] = lambda case=case, configuration=configuration, options=options: delayed(
+            gate, configuration, 'delayed' + case, options)
+        cases['asm' + case] = lambda case=case, configuration=configuration, options=options: asm_directives(
+            gate, configuration, 'asm' + case, options)
     for case in STAGE_CASES:
         cases[case[0]] = lambda case=case: stage(gate, base, *case)
         cases[case[0] + '-gw'] = lambda case=case: stage(gate, base, *case, ['-gw3'])

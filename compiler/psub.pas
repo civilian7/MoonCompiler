@@ -154,7 +154,7 @@ implementation
        globtype,tokens,verbose,comphook,constexp,
        systems,cpubase,aasmbase,aasmtai,aasmcfi,
 {$ifdef x86_64}
-       aasmcpu,cgutils,
+       aasmcpu,cgutils,ppu,
 {$endif}
        { symtable }
        symconst,symbase,symsym,symtype,symtable,defutil,defcmp,procdefutil,symcreat,
@@ -4058,7 +4058,19 @@ implementation
         list: TAsmList;
         entry,slow,dllname,exportname: TAsmLabel;
         ref: treference;
+        entryreg: tregister;
+        linux: boolean;
       begin
+        linux:=target_info.system=system_x86_64_linux;
+        if linux then
+          begin
+            { the image that has this stub needs the helper }
+            current_module.headerflags:=current_module.headerflags or uf_delayed_imports;
+            { RAX tells a variadic function how many vector registers are used }
+            entryreg:=NR_R11;
+          end
+        else
+          entryreg:=NR_RAX;
         list:=current_asmdata.asmlists[al_procedures];
         current_asmdata.getdatalabel(entry);
         current_asmdata.getjumplabel(slow);
@@ -4068,14 +4080,22 @@ implementation
         list.concat(tai_symbol.Createname_global(pd.mangledname,AT_FUNCTION,0,voidcodepointertype));
         reference_reset_symbol(ref,entry,0,8,[]);
         ref.base:=NR_RIP;
+        if linux then
+          { a label of this object, also in position independent code }
+          ref.refaddr:=addr_pic_no_got;
         list.concat(taicpu.op_ref(A_JMP,S_NO,ref));
         list.concat(tai_label.Create(slow));
-        list.concat(taicpu.op_ref_reg(A_LEA,S_Q,ref,NR_RAX));
+        list.concat(taicpu.op_ref_reg(A_LEA,S_Q,ref,entryreg));
         list.concat(taicpu.op_sym(A_JMP,S_NO,current_asmdata.RefAsmSymbol('FPC_DELAY_LOAD',AT_FUNCTION)));
         { Each module contributes fixed-size writable records, without a PE
           eager-import descriptor. The runtime enumerates this section for
-          explicit preloading/unloading. See sysinit's TDelayedEntry. }
-        new_section(list,sec_user,'.mcdelay',8).secflags:=[SF_A,SF_W];
+          explicit preloading/unloading. See sysinit's TDelayedEntry.
+          On Linux nothing enumerates them: a section for each record, so that
+          the linker drops the unused ones. }
+        if linux then
+          new_section(list,sec_data,pd.mangledname,8)
+        else
+          new_section(list,sec_user,'.mcdelay',8).secflags:=[SF_A,SF_W];
         list.concat(tai_label.Create(entry));
         list.concat(tai_const.Create_sym(slow));  { patched target }
         list.concat(tai_const.Create_sym(slow));  { reset target }

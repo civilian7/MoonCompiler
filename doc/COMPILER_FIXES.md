@@ -5847,3 +5847,36 @@ kind: a record with management operators is `tkRecord`, as before. An
 
 Permanent regression test:
 [typekind_mrecord_semantic.dpr](../RTL-test/semantic/typekind_mrecord_semantic.dpr)
+
+## `delayed` imports on x86_64-linux
+
+`external 'lib' name 'f' delayed` was rejected outside Win64. On x86_64-linux it
+now means the same: no link-time dependency on the library, which is loaded with
+the symbol at the first call. The declaration emits a jump through a pointer that
+first leads to a helper in `sysdelay`; a program or package links a copy of that
+unit only when one of its units has a delayed import (a flag in the PPU header).
+The helper keeps all argument registers of both calling conventions (of a 256-bit
+vector argument only the lower half) and takes no lock: two threads may resolve the
+same import at once, with the same result.
+
+`'sales'` is looked for as `libsales.so`; a name with a dot or a slash is passed to
+`dlopen` as written, so a system library needs its soname (`libm.so.6`). Import by
+number does not exist in ELF and fails like a missing symbol. With `SysUtils` a
+failure raises `EExternalException` at the call with the symbol, the library and the
+loader's reason, and the next call tries again; without it the program ends with
+run-time error 212. The notification hooks of Win64 are not there.
+
+## Win64 unwind directives in assembler for other targets
+
+`.seh_pushreg`, `.seh_setframe`, `.seh_stackalloc`, `.seh_savereg`, `.seh_savexmm`,
+`.seh_pushframe` and `.seh_endprologue` only describe the prologue to the Win64
+unwinder. Other x86-64 targets check their operands and emit nothing. `.seh_handler`
+and `.seh_handlerdata` stay errors there: such a routine relies on its handler being
+called. `.PUSHNV` and `.SAVENV` generate code that saves the register, so they work
+on every x86-64 target.
+
+On Linux, a routine of Microsoft's convention compiled without a frame pointer did
+not save the XMM6 to XMM15 it used. It does now.
+
+Permanent regression test for both: the `delayed` and `asm` cases of
+[linux-packages](../qualification/linux-packages/README.md).

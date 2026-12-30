@@ -957,7 +957,7 @@ SYSINIT_UNITS=si_prc si_c21g si_c21 si_c si_dll si_uc
 endif
 ifeq ($(ARCH),x86_64)
 CPU_UNITS=$(X86UNIT) $(PORTSUNIT) $(CPUUNIT) $(INTRINSICSUNIT)
-SYSINIT_UNITS=si_prc si_c si_g si_dll
+SYSINIT_UNITS=si_prc si_c si_g si_dll sysdelay
 override LOADERS=abitag
 endif
 ifeq ($(ARCH),aarch64)
@@ -3766,6 +3766,8 @@ si_c$(PPUEXT) : $(SI_C_DEPS)
 SI_DLL_DEPS=si_dll.pp si_intf.inc $(SYSNRINC)  $(ARCH)/si_dll.inc $(SYSTEMUNIT)$(PPUEXT) \
 	    $(SI_DLL_DEPS_OS) $(SI_DLL_DEPS_CPU)
 si_dll$(PPUEXT) : $(SI_DLL_DEPS)
+	$(COMPILER) $<
+sysdelay$(PPUEXT) : sysdelay.pp $(SYSTEMUNIT)$(PPUEXT)
 	$(COMPILER) $<
 SI_UC_DEPS=si_uc.pp si_intf.inc $(SYSNRINC)  $(ARCH)/si_uc.inc $(SYSTEMUNIT)$(PPUEXT) \
 	   $(SI_UC_DEPS_OS) $(SI_UC_DEPS_CPU)

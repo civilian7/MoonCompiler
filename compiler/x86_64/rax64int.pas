@@ -63,6 +63,15 @@ Unit rax64int;
         ash_pushnv,ash_savenv
       ];
 
+      { As in the AT&T reader: these only describe the instructions next to
+        them to the Win64 unwinder, a target without that unwind data checks
+        and drops them. .PUSHNV and .SAVENV are different: they make the
+        compiler save the register, on every target. }
+      unwind_only_directives: set of TAsmSehDirective=[
+        ash_endprologue,ash_setframe,ash_stackalloc,ash_pushreg,
+        ash_savereg,ash_savexmm,ash_pushframe
+      ];
+
       { max offset and bitmask for .seh_savereg and .seh_setframe }
       maxoffset: array[boolean] of aint=(high(dword), 240);
       modulo: array[boolean] of integer=(7, 15);
@@ -95,11 +104,11 @@ Unit rax64int;
                 actcfidirective:=cfikind;
                 exit;
               end;
-        if target_info.system<>system_x86_64_win64 then exit;
-
         for i:=low(TAsmSehDirective) to high(TAsmSehDirective) do
           begin
-            if not (i in recognized_directives) then
+            if not (i in recognized_directives) or
+               ((target_info.system<>system_x86_64_win64) and
+                not (i in unwind_only_directives+[ash_pushnv,ash_savenv])) then
               continue;
             if lower(s)=sehdirectivestr[i] then
               begin
@@ -125,6 +134,15 @@ Unit rax64int;
         ai: tai_seh_directive;
         hs: string;
         err: boolean;
+
+      procedure emit(directive: tai_seh_directive);
+        begin
+          if target_info.system=system_x86_64_win64 then
+            curlist.concat(directive)
+          else
+            directive.free;
+        end;
+
       begin
         if actasmtoken<>AS_TARGET_DIRECTIVE then
           InternalError(2011100203);
@@ -195,14 +213,15 @@ Unit rax64int;
               Consume(AS_SEPARATOR);
             exit;
           end;
-        Include(current_procinfo.flags,pi_has_unwind_info);
+        if target_info.system=system_x86_64_win64 then
+          Include(current_procinfo.flags,pi_has_unwind_info);
         case actsehdirective of
           { TODO: .seh_pushframe is supposed to have a boolean parameter,
                   but GAS 2.21 does not support it. }
           ash_endprologue,
           ash_pushframe,
           ash_handlerdata:
-            curlist.concat(cai_seh_directive.create(actsehdirective));
+            emit(cai_seh_directive.create(actsehdirective));
           ash_handler:
             begin
               hs:=actasmpattern;
@@ -235,7 +254,7 @@ Unit rax64int;
 
               ai:=cai_seh_directive.create_name(ash_handler,hs);
               ai.data.flags:=flags;
-              curlist.concat(ai);
+              emit(ai);
             end;
           ash_stackalloc:
             begin
@@ -243,7 +262,7 @@ Unit rax64int;
               if (hnum<0) or (hnum>high(dword)) or ((hnum and 7)<>0) then
                 Message1(asmr_e_bad_seh_directive_offset,sehdirectivestr[ash_stackalloc])
               else
-                curlist.concat(cai_seh_directive.create_offset(ash_stackalloc,hnum));
+                emit(cai_seh_directive.create_offset(ash_stackalloc,hnum));
             end;
           //ash_pushnv,
           ash_pushreg:
@@ -253,7 +272,7 @@ Unit rax64int;
               if (getregtype(hreg)<>R_INTREGISTER) or (getsubreg(hreg)<>R_SUBQ) then
                 Message1(asmr_e_bad_seh_directive_register,sehdirectivestr[ash_pushreg])
               else
-                curlist.concat(cai_seh_directive.create_reg(ash_pushreg,hreg));
+                emit(cai_seh_directive.create_reg(ash_pushreg,hreg));
             end;
           ash_setframe,
           ash_savereg:
@@ -268,7 +287,7 @@ Unit rax64int;
                 ((hnum mod modulo[actsehdirective=ash_setframe])<>0) then
                 Message1(asmr_e_bad_seh_directive_offset,sehdirectivestr[actsehdirective])
               else
-                curlist.concat(cai_seh_directive.create_reg_offset(actsehdirective,hreg,hnum));
+                emit(cai_seh_directive.create_reg_offset(actsehdirective,hreg,hnum));
             end;
           //ash_savenv,
           ash_savexmm:
@@ -282,7 +301,7 @@ Unit rax64int;
               if (hnum<0) or (hnum>high(dword)) or ((hnum and 15)<>0) then
                 Message1(asmr_e_bad_seh_directive_offset,sehdirectivestr[ash_savexmm])
               else
-                curlist.concat(cai_seh_directive.create_reg_offset(actsehdirective,hreg,hnum));
+                emit(cai_seh_directive.create_reg_offset(actsehdirective,hreg,hnum));
             end;
           else
             InternalError(2018022401);

@@ -20,6 +20,18 @@ python3 -I qualification/linux-packages/run_gate.py \
   time, thread variables in threads made before and after the package came,
   types and exceptions, a failing initialization, what is refused, and the end
   of a program with packages loaded and threads running in them.
+- `delayed`, `delayed-release`, `delayed-nodebug`: functions imported
+  `delayed`. A library is loaded by the first call and not before; integer,
+  floating point, stack and variadic arguments and Microsoft's calling
+  convention arrive; a missing library, a missing function and an import by
+  number raise an exception with both names at the call, every time; 16 threads
+  make the first call at once; no image needs a delayed library. Once in one
+  program and once with the declarations in a package. Without `SysUtils` the
+  message is written and the program ends with exit code 212.
+- `asm`, `asm-release`, `asm-nodebug`: Win64's unwind directives in assembler
+  routines. `.seh_pushreg` and the others that describe the code are dropped,
+  `.PUSHNV` and `.SAVENV` save the register, `.seh_handler` is an error. A
+  Pascal routine of Microsoft's convention keeps XMM6 to XMM15.
 - `stageN`: sources of `qualification/dynamic-packages` (the Win64 stages),
   each built without and with `-gw3`. The runner changes what names Windows:
   `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows

@@ -2514,6 +2514,26 @@ type
         set_current_module(old_module);
       end;
 
+    { x86_64-linux: whether the image being linked may have stubs of functions
+      imported "delayed" (psub.emit_delayed_import): its own ones, or of a
+      function a unit in a package declares, which every image that uses it
+      imports itself }
+    function uses_delayed_imports : boolean;
+      var
+        hp : tmodule;
+      begin
+        result:=true;
+        hp:=tmodule(loaded_units.first);
+        while assigned(hp) do
+          begin
+            if (hp.headerflags and uf_delayed_imports)<>0 then
+              exit;
+            hp:=tmodule(hp.next);
+          end;
+        result:=false;
+      end;
+
+
     function proc_package(curr: tmodule) : boolean;
       var
         main_file : tinputfile;
@@ -2983,9 +3003,10 @@ type
          { the package's own delay-load helper (rtl\win64\sysdelay.pp): a
            program has it in its startup code, a package has none. Loaded
            after the exports are written and kept out of the contained units
-           below, so every package links a private copy. }
+           below, so every package links a private copy. On Linux
+           (rtl/linux/sysdelay.pp) only where a unit declares such imports. }
          delaymod:=nil;
-         if target_info.system=system_x86_64_win64 then
+         if (target_info.system=system_x86_64_win64) or uses_delayed_imports then
            delaymod:=AddUnit(curr,'sysdelay');
 
          { create import libraries for all packages }
@@ -3270,6 +3291,9 @@ type
         end
         else
           sysinitmod:=nil;
+        { the delay-load helper of this image; on Win64 it is in sysinit }
+        if uses_delayed_imports then
+          AddUnit(curr,'sysdelay');
 
   {$ifdef arm}
         { Insert .pdata section for arm-wince.

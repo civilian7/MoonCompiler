@@ -2613,7 +2613,7 @@ procedure pd_external(pd:tabstractprocdef);
   the procedure is either imported by number or by name. (DM)
 }
 var
-  hs : string;
+  hs, delayed_dll : string;
   v:Tconstexprint;
   is_java_external: boolean;
 begin
@@ -2644,6 +2644,7 @@ begin
         begin
           { Always add library prefix and suffix to create an uniform name }
           hs:=get_stringconst;
+          delayed_dll:=hs;
           if ExtractFileExt(hs)='' then
             hs:=ChangeFileExt(hs,target_info.sharedlibext);
           if Copy(hs,1,length(target_info.sharedlibprefix))<>target_info.sharedlibprefix then
@@ -2674,10 +2675,21 @@ begin
           if current_scanner.idtoken=_DELAYED then
             begin
               consume(_DELAYED);
-              if target_info.system<>system_x86_64_win64 then
-                Message1(parser_e_dir_not_allowed,'DELAYED (requires Windows x64)')
-              else
-                include(procoptions,po_delayed);
+              case target_info.system of
+                system_x86_64_win64:
+                  include(procoptions,po_delayed);
+                system_x86_64_linux:
+                  begin
+                    include(procoptions,po_delayed);
+                    { not a name for the linker but one for dlopen and for the
+                      exception when it is missing: as it was written, see
+                      rtl/linux/sysdelay.pp }
+                    stringdispose(import_dll);
+                    import_dll:=stringdup(delayed_dll);
+                  end;
+                else
+                  Message1(parser_e_dir_not_allowed,'DELAYED (requires Windows x64 or Linux x86-64)');
+              end;
             end;
           if (current_scanner.idtoken=_SUSPENDING) then
            begin
