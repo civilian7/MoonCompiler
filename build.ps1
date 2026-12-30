@@ -38,6 +38,21 @@ function Find-Bootstrap {
   If ($env:MOONBOT_BOOTSTRAP_FPC) {
     return (Resolve-Path -LiteralPath $env:MOONBOT_BOOTSTRAP_FPC).Path
   }
+  # The toolchain an earlier build left here builds the next one, as long as
+  # that build kept the host tools (see Find-HostTools); in a worktree without
+  # one, that of the main checkout. FPC is for a checkout that has none yet.
+  $checkouts = @($Root)
+  $common = & { $ErrorActionPreference = 'SilentlyContinue'
+    git -C $Root rev-parse --path-format=absolute --git-common-dir 2>$null }
+  If ($common) {
+    $checkouts += Split-Path -Parent ([string]$common)
+  }
+  foreach ($checkout in $checkouts) {
+    $previous = Join-Path $checkout 'toolchain\ide\bin\x86_64-win64\fpc.exe'
+    If ((Test-Path -LiteralPath $previous) -and (Find-HostTools $previous)) {
+      return (Resolve-Path -LiteralPath $previous).Path
+    }
+  }
   $cached = Join-Path $env:LOCALAPPDATA `
     'MoonCompiler\bootstrap\3.2.2\bin\i386-win32\fpc.exe'
   If (Test-Path -LiteralPath $cached) {
@@ -47,13 +62,7 @@ function Find-Bootstrap {
   If ($found) {
     return $found.Source
   }
-  # No FPC anywhere: the toolchain an earlier build left here can build the
-  # next one, as long as that build kept the host tools (see Find-HostTools).
-  $previous = Join-Path $Root 'toolchain\ide\bin\x86_64-win64\fpc.exe'
-  If ((Test-Path -LiteralPath $previous) -and (Find-HostTools $previous)) {
-    return $previous
-  }
-  throw 'FPC 3.2.2 is required once. Pass -Bootstrap or set MOONBOT_BOOTSTRAP_FPC.'
+  throw 'No toolchain here and no FPC: FPC 3.2.2 is required once. Pass -Bootstrap or set MOONBOT_BOOTSTRAP_FPC.'
 }
 
 # The GNU make and file utilities a build needs come from the FPC 3.2.2
@@ -179,6 +188,7 @@ function Write-IdeConfig {
 
 function Build-Compiler {
   $bootstrapPath = Find-Bootstrap
+  Write-Output "starting compiler: $bootstrapPath"
   $selfHost = $null
   $versionCheck = @()
   If ((& $bootstrapPath -iV).Trim() -ne '3.2.2') {

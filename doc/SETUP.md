@@ -131,8 +131,14 @@ only for qualification scripts.
 
 ### Win64 x86-64
 
-Git, PowerShell, and the Win64 FPC 3.2.2 distribution are required. Next to
-`fpc.exe`, the distribution must include GNU `make.exe`, `fpcmkcfg.exe`, and the
+Git and PowerShell are required, and a compiler to start from. `build.ps1` takes
+the first it finds and names it: `-Bootstrap` or `MOONBOT_BOOTSTRAP_FPC`, the
+`toolchain` of this checkout, in a Git worktree the one of the main checkout,
+FPC 3.2.2. A checkout that has built its toolchain once, or got a released one
+with its `hosttools` folder, needs no FPC.
+
+A checkout without a toolchain needs the Win64 FPC 3.2.2 distribution. Next to
+`fpc.exe`, it must include GNU `make.exe`, `fpcmkcfg.exe`, and the
 target binutils `x86_64-win64-*.exe`.
 
 ```powershell
