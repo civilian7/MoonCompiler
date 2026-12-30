@@ -191,6 +191,10 @@ interface
           function is_generic:boolean;
           { same as above for specializations }
           function is_specialization:boolean;
+          { the name a type has in its RTTI, as Delphi writes it: TPair<System.string,Unit1.TFoo>, TOuter<System.Byte>.TInner }
+          function RttiTypeName: string;
+          function OwnerRttiName: string;
+          function SpecializationRttiName(const symname: string): string;
           { true if this def still contains generic parameters that require
             specialization }
           function has_generic_paras:boolean;
@@ -5586,7 +5590,22 @@ implementation
         result:=tabstractrecordsymtable(symtable).is_packed;
       end;
 
-    function tabstractrecorddef.RttiName: string;
+    function tstoreddef.OwnerRttiName: string;
+      var
+        st : tsymtable;
+      begin
+        result:='';
+        st:=owner;
+        { a specialization belongs to the unit that made it: the generic is where it was declared }
+        if is_specialization and assigned(genericdef) and
+           not(assigned(st) and (st.symtabletype in [objectsymtable,recordsymtable])) then
+          st:=genericdef.owner;
+        if assigned(st) and (st.symtabletype in [objectsymtable,recordsymtable]) then
+          result:=tabstractrecorddef(st.defowner).RttiName+'.';
+      end;
+
+
+    function tstoreddef.SpecializationRttiName(const symname: string): string;
 
         function generate_full_paramname(maxlength:longint):string;
           const
@@ -5615,11 +5634,17 @@ implementation
                   def:=tconstsym(sym).constdef
                 else
                   def:=ttypesym(sym).typedef;
-                paramname:=module.realmodulename^;
-                if def.typ in [objectdef,recorddef] then
-                  paramname:=paramname+'.'+tabstractrecorddef(def).rttiname
+                if (sym.typ<>constsym) and tstoreddef(def).is_specialization then
+                  begin
+                    { the unit of the generic, not the one that happened to specialize it }
+                    if assigned(tstoreddef(def).genericdef) then
+                      module:=find_module_from_symtable(tstoreddef(def).genericdef.owner);
+                    paramname:=module.realmodulename^+'.'+tstoreddef(def).RttiTypeName;
+                  end
+                else if def.typ in [objectdef,recorddef] then
+                  paramname:=module.realmodulename^+'.'+tabstractrecorddef(def).rttiname
                 else
-                  paramname:=paramname+'.'+def.typename;
+                  paramname:=module.realmodulename^+'.'+def.typename;
                 if length(fullparas)+commacount[i>0]+length(paramname)>maxlength then
                   begin
                     if i>0 then
@@ -5653,34 +5678,57 @@ implementation
         paramcount,
         crcidx : longint;
       begin
+        result:=OwnerRttiName;
+        { there should be two $ characters, one before the CRC and one before the count }
+        crcidx:=-1;
+        for i:=length(symname) downto 1 do
+          if symname[i]='$' then
+            begin
+              crcidx:=i;
+              break;
+            end;
+        if crcidx<0 then
+          internalerror(2014121201);
+        basename:=copy(symname,1,crcidx-1);
+        split_generic_name(basename,nongeneric,paramcount);
+        result:=result+nongeneric+'<';
+        remlength:=255-length(result)-1;
+        if remlength<4 then
+          result:=result+'>'
+        else
+          result:=result+generate_full_paramname(remlength)+'>';
+      end;
+
+
+    function tstoreddef.RttiTypeName: string;
+      begin
+        result:='';
+        if not assigned(typesym) then
+          exit;
+        if is_specialization and (pos('$',typesym.realname)>1) then
+          result:=SpecializationRttiName(typesym.realname)
+        else if (typ in [objectdef,recorddef]) and
+                (upper(typesym.realname)=tabstractrecorddef(self).objname^) then
+          result:=OwnerRttiName+typesym.realname
+        else
+          result:=OwnerRttiName+ttypesym(typesym).prettyname;
+      end;
+
+
+    function tabstractrecorddef.RttiName: string;
+      var
+        nongeneric : string;
+        i,
+        paramcount : longint;
+      begin
         if rttistring='' then
           begin
             if is_specialization then
-              begin
-                rttistring:=OwnerHierarchyName;
-                { there should be two $ characters, one before the CRC and one before the count }
-                crcidx:=-1;
-                for i:=length(objrealname^) downto 1 do
-                  if objrealname^[i]='$' then
-                    begin
-                      crcidx:=i;
-                      break;
-                    end;
-                if crcidx<0 then
-                  internalerror(2014121201);
-                basename:=copy(objrealname^,1,crcidx-1);
-                split_generic_name(basename,nongeneric,paramcount);
-                rttistring:=rttistring+nongeneric+'<';
-                remlength:=255-length(rttistring)-1;
-                if remlength<4 then
-                  rttistring:=rttistring+'>'
-                else
-                  rttistring:=rttistring+generate_full_paramname(remlength)+'>';
-              end
+              rttistring:=SpecializationRttiName(objrealname^)
             else
               if is_generic then
                 begin
-                  rttistring:=OwnerHierarchyName;
+                  rttistring:=OwnerRttiName;
                   split_generic_name(objrealname^,nongeneric,paramcount);
                   rttistring:=rttistring+nongeneric+'<';
                   { we don't want any ',' if there is only one parameter }
@@ -5689,7 +5737,7 @@ implementation
                   rttistring:=rttistring+'>';
                 end
               else
-                rttistring:=OwnerHierarchyName+objrealname^;
+                rttistring:=OwnerRttiName+objrealname^;
           end;
         result:=rttistring;
       end;

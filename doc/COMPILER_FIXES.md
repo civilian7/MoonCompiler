@@ -5873,3 +5873,23 @@ With `-FU` and `-FE` naming different folders the object file was linked twice
 which could also be another file of that name. Win64 and x86_64-linux.
 
 Permanent test: [compiler-package-rebuild](../qualification/compiler-package-rebuild/README.md).
+
+## The RTTI name of a type made from a generic
+
+`PTypeInfo.Name` of a specialization was the linker's name, `TRec$1$MGS39998FCB4E744C28`, while `ClassName` was already
+`TRec<System.Byte>`; a class inside a specialized one had the code in its `ClassName`, too. Both are now what Delphi
+writes: `TRec<System.Byte>`, `TOuter<System.Byte>.TInner`. A type inside another has the outer one in front
+(`TPlain.TIn`, was `TIn` in the RTTI only), and an argument that is itself a specialization is named with the unit of its
+generic, not with the one that happened to specialize it. The linker's names are unchanged.
+
+`Integer` and `string` are still written `System.LongInt` and `System.UnicodeString`, their names in this compiler.
+
+Permanent test: `tests/test/tgenrttiname.pp`.
+
+## `as` and `is` with a type argument and an unrelated class
+
+`TFoo.Create as T` was an error (4039) in the specialization whose `T` is not related to `TFoo`. The answer belongs to run
+time, as in Delphi: `EInvalidCast`, or `False` for `is`. Outside a specialization, and in the text of a generic where both
+classes are known, the error stays.
+
+Permanent tests: `tests/test/tgenasunrelated.pp`, `tests/test/tasunrelated_fail.pp`.
