@@ -334,6 +334,10 @@ interface
         { contains a list of specializations for which the method bodies need
           to be generated }
         pendingspecializations : TFPHashObjectList;
+        { the specializations made in this module for a generic, by name (not
+          owned, nil when there are none; pgenutil).  They live in the symbol
+          tables of the module and go with them when it is compiled again }
+        partialspecializations : TFPHashObjectList;
         { list of attributes that are used and thus need their construction
           functions generated }
         used_rtti_attrs: tfpobjectlist;
@@ -981,6 +985,8 @@ implementation
         genericdummysyms := nil;
         pendingspecializations.free;
         pendingspecializations := nil;
+        partialspecializations.free;
+        partialspecializations := nil;
         waitingforunit.free;
         waitingforunit := nil;
         waitingunits.free;
@@ -1115,6 +1121,8 @@ implementation
         { Drop non-owning references before their symbol tables are destroyed. }
         used_rtti_attrs.clear;
         lock_cs_syms.clear;
+        freeandnil(partialspecializations);
+        freeandnil(extra_threadvar_syms);
         parfor_thunk_pd:=nil;
         parfor_nested_pvd:=nil;
         { Retire registrations before symtable destruction can free defs with
@@ -2023,6 +2031,7 @@ implementation
         arraydefs:=nil;
         procaddrdefs.free;
         procaddrdefs:=nil;
+        freeandnil(partialspecializations);
 {$ifdef llvm}
         llvmdefs.free;
         llvmdefs:=nil;

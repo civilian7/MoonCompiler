@@ -11,6 +11,7 @@ from helper_reload_cycles import check_helper_reload_cycles
 from helper_generic_reload_cycles import check_helper_generic_reload_cycles
 from reload_cycles import check_reload_cycles
 from indirect_reload_cycles import check_indirect_reload_cycles
+from module_state_cycles import check_module_state_cycles
 
 
 def run(command, cwd, log):
@@ -58,6 +59,7 @@ def main():
     check_indirect_reload_cycles(command, output/'indirect-reload-cycles', run)
     check_helper_reload_cycles(command, output/'helper-reload-cycles', run)
     check_helper_generic_reload_cycles(command, output/'helper-generic-reload-cycles', run)
+    check_module_state_cycles(command, output/'module-state-cycles', run)
     print('PPU_PRIVATE_CRC_GATE_PASS', len(rows))
 
 
