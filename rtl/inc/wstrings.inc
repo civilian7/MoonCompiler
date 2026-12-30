@@ -781,6 +781,21 @@ begin
     end;
 end;
 {$endif not cpujvm}
+{$ifdef FPC_VAL_DOUBLE}
+Function fpc_Val_Double_WideStr(Const S : WideString; out Code : ValSInt): Double; [public, alias:'FPC_VAL_DOUBLE_WIDESTR']; compilerproc;
+Var
+  SS: ShortString;
+begin
+  fpc_Val_Double_WideStr := 0;
+  if length(S)>255 then
+    code:=256
+  else
+    begin
+      SS:=ShortString(S);
+      fpc_Val_Double_WideStr := val_real_double(SS,code);
+    end;
+end;
+{$endif FPC_VAL_DOUBLE}
 {$endif}
 
 function fpc_val_enum_widestr(str2ordindex:pointer;const s:widestring;out code:valsint):longint;compilerproc;

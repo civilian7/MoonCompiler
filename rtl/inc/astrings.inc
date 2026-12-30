@@ -1309,6 +1309,21 @@ begin
     end;
 end;
 {$endif not cpujvm}
+{$ifdef FPC_VAL_DOUBLE}
+Function fpc_Val_Double_AnsiStr(Const S : RawByteString; out Code : ValSInt): Double; [public, alias:'FPC_VAL_DOUBLE_ANSISTR']; compilerproc;
+Var
+  SS : ShortString;
+begin
+  fpc_Val_Double_AnsiStr := 0;
+  if length(S) > 255 then
+    code := 256
+  else
+    begin
+      SS := S;
+      fpc_Val_Double_AnsiStr := val_real_double(SS,code);
+    end;
+end;
+{$endif FPC_VAL_DOUBLE}
 {$endif}
 
 

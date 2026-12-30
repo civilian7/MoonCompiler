@@ -781,6 +781,7 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
     procedure tasmlisttypedconstbuilder.tc_emit_floatdef(def: tfloatdef; var node: tnode);
       var
         value : bestreal;
+        scaled : int64;
       begin
         value:=0.0;
         if is_constrealnode(node) then
@@ -820,7 +821,12 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
              { the round is necessary for native compilers where comp isn't a float }
              ftcb.emit_tai(tai_realconst.create_s64compreal(round(value)),def);
            s64currency:
-             ftcb.emit_tai(tai_realconst.create_s64compreal(round(value*10000)),def);
+             begin
+               if not is_constrealnode(node) or
+                  not trealconstnode(node).scaled_currency(scaled) then
+                 scaled:=round(value*10000);
+               ftcb.emit_tai(tai_realconst.create_s64compreal(scaled),def);
+             end;
            s128real:
              ftcb.emit_tai(tai_realconst.create_s128real(value),def);
         end;

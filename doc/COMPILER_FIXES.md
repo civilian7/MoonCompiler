@@ -5903,6 +5903,20 @@ below the half; Delphi 13 writes `1.00`. A value that merely lies near such a
 half is no longer rounded up with it.
 
 Linux x86-64 calculates with the 80-bit `Extended` in `System` and keeps the
-previous conversion.
+previous conversion for `Str`. `Val` into a `Double` or a `Single`, and the
+constants, are rounded once there as well: where the 64 bits of mantissa lie
+close to a half, the text decides (`val_real_kind`).
+
+## Real constants are Doubles on x86_64-linux in `{$mode unleashed}`
+
+As in `{$mode delphi}` and as on Win64. They were `Extended`, so `D = 1.1` was
+false after `D := 1.1`. `Pi`, an integer divided by an integer, and `Sqrt`, `Ln`
+and the like of anything but an `Extended` are `Double` too. An `Extended`
+variable keeps its 80 bits, but a constant put into it has those of a `Double`.
+A `Currency` constant and `Val` into a `Currency` take all digits of the text;
+`Val` went through an `Extended`, which lost the last ones of large amounts.
+
+Permanent test: the `realconst` cases of
+[linux-packages](../qualification/linux-packages/README.md).
 
 Permanent test: [qualification/compiler-float-texts](../qualification/compiler-float-texts/README.md).

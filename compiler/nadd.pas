@@ -246,7 +246,7 @@ const
 
     function excesspromotiondef : tdef;
       begin
-        if m_delphi in current_settings.modeswitches then
+        if [m_delphi,m_unleashed]*current_settings.modeswitches<>[] then
           result:=maxcomputationrealdef
         else
           result:=pbestrealtype^;

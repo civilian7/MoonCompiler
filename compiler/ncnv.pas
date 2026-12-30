@@ -2181,6 +2181,8 @@ implementation
 
 
     function ttypeconvnode.typecheck_real_to_real : tnode;
+      var
+        scaled : int64;
       begin
          result:=nil;
          if not(nf_internal in flags) then
@@ -2191,6 +2193,17 @@ implementation
                  include(left.flags,nf_is_currency);
                  typecheckpass(left);
                end
+             else
+               if is_currency(resultdef) and not(is_currency(left.resultdef)) and
+                  (left.nodetype=realconstn) and
+                  trealconstnode(left).scaled_currency(scaled) then
+                 begin
+                   { the literal carries its exact value, more digits than its
+                     type holds (typecheck_real_to_currency) }
+                   result:=crealconstnode.create(scaled,resultdef);
+                   include(result.flags,nf_is_currency);
+                   include(flags,nf_is_currency);
+                 end
              else
                if is_currency(resultdef) and not(is_currency(left.resultdef)) then
                  begin

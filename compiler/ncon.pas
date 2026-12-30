@@ -55,6 +55,8 @@ interface
           procedure set_literal_single(const s:string);
           { the value as a constant of the floating point type def }
           function value_for(def:tdef):bestreal;
+          { the literal as a scaled Currency: more digits than a Double holds }
+          function scaled_currency(out scaled:int64):boolean;
           procedure negate;
           constructor ppuload(t:tnodetype;ppufile:tcompilerppufile);override;
           procedure ppuwrite(ppufile:tcompilerppufile);override;
@@ -698,6 +700,21 @@ implementation
           result:=value_single
         else
           result:=value_real;
+      end;
+
+
+    function trealconstnode.scaled_currency(out scaled:int64):boolean;
+      var
+        unscaled : bestreal;
+      begin
+        scaled:=pint64(@value_currency)^;
+        { not "scaled/10000.0", which is a Single }
+        unscaled:=scaled;
+        unscaled:=unscaled/10000;
+        { out of the range of Currency it holds something else }
+        result:=not(tfloatdef(typedef).floattype in [s64comp,s64currency]) and
+          (abs(value_real)<1.0e15) and
+          (abs(unscaled-value_real)<0.2);
       end;
 
 

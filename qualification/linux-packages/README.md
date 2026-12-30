@@ -35,6 +35,10 @@ python3 -I qualification/linux-packages/run_gate.py \
 - `reraise`, `reraise-release`, `reraise-nodebug`: `raise` of a handler from
   inside the scope of an `autofree` variable. The variable is freed and the
   exception goes on, also when another exception is being handled around it.
+- `realconst`, `realconst-release`, `realconst-nodebug`: a real constant is a
+  `Double` as on Win64, in expressions, as an argument and through `Pi`, `Sqrt`
+  and the like; it and `Val` are rounded once. An `Extended` variable keeps its
+  80 bits.
 - `stageN`: sources of `qualification/dynamic-packages` (the Win64 stages),
   each built without and with `-gw3`. The runner changes what names Windows:
   `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows

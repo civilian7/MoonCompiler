@@ -1648,6 +1648,12 @@ begin
     fpc_Val_Single_ShortStr := val_real_single( s, code );
 end;
 {$endif not cpujvm}
+{$ifdef FPC_VAL_DOUBLE}
+Function fpc_Val_Double_ShortStr(const s : shortstring; out Code : ValSInt): Double; [public, alias:'FPC_VAL_DOUBLE_SHORTSTR']; compilerproc;
+begin
+    fpc_Val_Double_ShortStr := val_real_double( s, code );
+end;
+{$endif FPC_VAL_DOUBLE}
 {$endif FPUNONE}
 
 {$ifndef FPC_STR_ENUM_INTERN}

@@ -25,6 +25,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 FLAGS = 0x08000000 if os.name == "nt" else 0
+EXE = ".exe" if os.name == "nt" else ""
 SINGLE_INFINITY = 0x7F800000
 decimal.setcontext(decimal.Context(prec=1300, Emin=-999999, Emax=999999))
 
@@ -296,10 +297,6 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=600)
     parser.add_argument("--seed", type=int, default=20261230)
     args = parser.parse_args()
-    if os.name != "nt":
-        # there System calculates with the 80-bit Extended, and flt_exact.inc is not used
-        print("FLOAT_TEXTS_GATE SKIPPED: only where ValReal is a Double")
-        return 0
     work = args.output.resolve()
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -309,6 +306,9 @@ def main() -> int:
 
     rng = random.Random(args.seed)
     asked = list(questions(args.count, rng))
+    if os.name != "nt":
+        # there Str writes the digits of an 80-bit Extended
+        asked = [item for item in asked if item[1][0] in "VS"]
     (work / "questions.txt").write_bytes("".join(f"{question}\r\n" for _, question, _ in asked).encode("ascii"))
     # a constant ends at 255 characters; the spelling of a source needs a digit first
     constants = [text for text in number_texts(args.count // 6, rng) if len(text) < 200]
@@ -322,7 +322,7 @@ def main() -> int:
         for name in ("float_texts", "float_constants"):
             execute([str(args.compiler), "-n", f"@{args.config}", f"-{mode}", f"-FU{units}", f"-FE{units}",
                      str(work / f"{name}.pas")], work)
-        execute([str(units / "float_texts.exe"), str(work / "questions.txt"), str(units / "answers.txt")], work)
+        execute([str(units / f"float_texts{EXE}"), str(work / "questions.txt"), str(units / "answers.txt")], work)
         answers = (units / "answers.txt").read_text("ascii").split("\n")[:-1]
         if len(answers) != len(asked):
             raise SystemExit(f"FAIL {mode}: {len(answers)} answers to {len(asked)} questions")
@@ -335,7 +335,7 @@ def main() -> int:
                     print(f"  {mode} {question[:100]}: {answer!r}, expected {expected!r}")
         for what in total:
             print(f"{'FAIL' if wrong[what] else 'PASS'} {mode} {what}: {wrong[what]} wrong of {total[what]}")
-        lines = execute([str(units / "float_constants.exe")], work).splitlines()
+        lines = execute([str(units / f"float_constants{EXE}")], work).splitlines()
         for line in lines[:-1]:
             way = " ".join(line.split()[:2])
             shown[way] += 1

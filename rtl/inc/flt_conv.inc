@@ -610,6 +610,86 @@ end;
     {$i flt_exact.inc}
 {$endif}
     {$i flt_core.inc}
+{$ifdef FPC_VAL_DOUBLE}
+    {$i flt_exact.inc}
+
+(****************************************************************************
+ * val_real_kind [local]
+ *
+ * val_real as the bits of a Double or a Single, rounded once. val_real gives
+ * 64 bits of mantissa, the last few of them uncertain: they decide unless they
+ * lie close to a half, and there the text does.
+ *
+ ****************************************************************************)
+function val_real_kind( const src: shortstring; const kind: TFltKind; out err_pos: ValSInt ): qword;
+const
+    C_UNCERTAIN = 64;
+type
+    TExt80 = packed record
+        mantissa: qword;
+        exp_sign: word;
+    end;
+var
+    value: ValReal;
+    ext: TExt80 absolute value;
+    bits, rest, half: qword;
+    exp2, lost: longint;
+begin
+    value := val_real( src, err_pos );
+    lost := 63 - kind.frac_bits;
+    exp2 := longint( ext.exp_sign and $7FFF ) - 16383;
+    if ( ext.exp_sign and $7FFF = $7FFF ) then
+        // infinity or NaN
+        bits := kind.inf_bits or ( ( ext.mantissa and qword($7FFFFFFFFFFFFFFF) ) shr lost )
+    else
+    if ( ext.mantissa = 0 ) or ( exp2 < kind.min_exp2 - kind.frac_bits - 2 ) then
+        bits := 0
+    else
+    if ( exp2 > 1 - kind.min_exp2 + 1 ) then
+        bits := kind.inf_bits
+    else
+    if ( exp2 < kind.min_exp2 ) then
+    begin
+        // subnormal
+        bits := 0;
+        inc( lost, kind.min_exp2 - exp2 );
+        if ( lost < 64 ) then
+            bits := ext.mantissa shr lost;
+        bits := flt_decide( src, bits, kind );
+    end
+    else
+    if ( exp2 > 1 - kind.min_exp2 ) then
+        bits := flt_decide( src, kind.inf_bits, kind )
+    else
+    begin
+        bits := ( qword( exp2 - kind.min_exp2 ) shl kind.frac_bits ) + ( ext.mantissa shr lost );
+        rest := ext.mantissa and ( ( qword(1) shl lost ) - 1 );
+        half := qword(1) shl ( lost - 1 );
+        if ( rest > half + C_UNCERTAIN ) then
+            inc( bits )
+        else
+        if ( rest >= half - C_UNCERTAIN ) then
+            bits := flt_decide( src, bits, kind );
+    end;
+    if ( ext.exp_sign and $8000 <> 0 ) then
+        bits := bits or ( ( kind.inf_bits shl 1 ) and not kind.inf_bits );
+    val_real_kind := bits;
+end;
+
+(****************************************************************************
+ * val_real_double
+ *
+ * val_real for a Double where ValReal is wider: rounded once
+ *
+ ****************************************************************************)
+function val_real_double( const src: shortstring; out err_pos: ValSInt ): double;
+var
+    res: double;
+begin
+    pqword( @res )^ := val_real_kind( src, C_FLT_DOUBLE, err_pos );
+    val_real_double := res;
+end;
+{$endif FPC_VAL_DOUBLE}
 
 {$ifndef cpujvm}
 (****************************************************************************
@@ -638,9 +718,18 @@ begin
     val_real_single := res;
 end;
 {$else}
+{$ifdef FPC_VAL_DOUBLE}
+var
+    res: single;
+begin
+    pdword( @res )^ := dword( val_real_kind( src, C_FLT_SINGLE, err_pos ) );
+    val_real_single := res;
+end;
+{$else}
 begin
     val_real_single := val_real( src, err_pos );
 end;
+{$endif FPC_VAL_DOUBLE}
 {$endif FLT_EXACT64}
 {$endif not cpujvm}
 

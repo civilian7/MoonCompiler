@@ -197,6 +197,10 @@ Type
   { win64 doesn't support the legacy fpu }
   {$define DEFAULT_EXTENDED}
   {$define SUPPORT_EXTENDED}
+  { Val into a Double is rounded once and not to an Extended first }
+  {$ifndef VER3_2}
+    {$define FPC_VAL_DOUBLE}
+  {$endif}
   {$define SUPPORT_COMP}
   {$ifndef FPUNONE}
     ValReal = Extended;

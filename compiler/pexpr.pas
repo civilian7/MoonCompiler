@@ -3034,6 +3034,7 @@ implementation
     function real_const_node_from_pattern(const s:string):tnode;
       var
         d : bestreal;
+        dbl : double;
         code : integer;
         cur : currency;
       begin
@@ -3055,11 +3056,17 @@ implementation
         else if (current_settings.minfpconstprec=s64real) and
                 (d = double(d)) then
           result:=crealconstnode.create(d,s64floattype)
-        else if (m_delphi in current_settings.modeswitches) and
+        else if ([m_delphi,m_unleashed]*current_settings.modeswitches<>[]) and
                 (excesspromotiondef<>pbestrealtype^) then
           { Delphi has no 80-bit literals on SSE targets: an untyped real
-            literal carries double precision and rounds at parse time }
-          result:=crealconstnode.create(double(d),s64floattype)
+            literal carries double precision and rounds at parse time, once
+            and not to 80 bits first }
+          begin
+            val(s,dbl,code);
+            if code<>0 then
+              dbl:=d;
+            result:=crealconstnode.create(dbl,s64floattype);
+          end
         else
           result:=crealconstnode.create(d,pbestrealtype^);
         trealconstnode(result).set_literal_single(s);
@@ -3679,7 +3686,7 @@ implementation
                    else
                      begin
                        { just convert the ordconst to a realconst }
-                       p2:=crealconstnode.create(tordconstnode(p1).value,pbestrealtype^);
+                       p2:=crealconstnode.create(tordconstnode(p1).value,excesspromotiondef);
                        p1.free;
                        p1:=p2;
                        again:=false;
@@ -5986,6 +5993,7 @@ implementation
          pd         : tprocdef;
          hclassdef  : tobjectdef;
          d          : bestreal;
+         dbl        : double;
          hs,hsorg   : string;
          hdef       : tdef;
          filepos    : tfileposinfo;
@@ -6381,8 +6389,15 @@ implementation
                        end
                      else
                        begin
+                          if (excesspromotiondef<>pbestrealtype^) and
+                             (tfloatdef(excesspromotiondef).floattype=s64real) then
+                            begin
+                              { rounded once }
+                              val(current_scanner.pattern,dbl,code);
+                              d:=dbl;
+                            end;
                           consume(_INTCONST);
-                          p1:=crealconstnode.create(d,pbestrealtype^);
+                          p1:=crealconstnode.create(d,excesspromotiondef);
                           trealconstnode(p1).set_literal_single(current_scanner.pattern);
                        end;
                    end

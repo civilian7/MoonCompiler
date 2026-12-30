@@ -372,6 +372,12 @@ def reraise(gate, config, name, options):
         gate.run(name, work, 'reraise', RERAISE, exact=True)
 
 
+def realconst(gate, config, name, options):
+    work = gate.folder(name, HERE / 'realconst')
+    if gate.build(name, work, config, 'realconst.dpr', options):
+        gate.run(name, work, 'realconst', ['failures=0'], exact=True)
+
+
 def not_position_independent(gate, config):
     """a unit compiled without -Cg cannot go into a package: said by name;
     a program linked with packages compiles such a unit again"""
@@ -421,6 +427,8 @@ def main():
             gate, configuration, 'asm' + case, options)
         cases['reraise' + case] = lambda case=case, configuration=configuration, options=options: reraise(
             gate, configuration, 'reraise' + case, options)
+        cases['realconst' + case] = lambda case=case, configuration=configuration, options=options: realconst(
+            gate, configuration, 'realconst' + case, options)
     for case in STAGE_CASES:
         cases[case[0]] = lambda case=case: stage(gate, base, *case)
         cases[case[0] + '-gw'] = lambda case=case: stage(gate, base, *case, ['-gw3'])

@@ -31,4 +31,5 @@ The rules of `Str`:
 
 The table of powers, `rtl/inc/flt_pow5.inc`, must be what
 `scripts/gen_flt_pow5.py` makes. The gate is for Win64: on Linux x86-64 `System`
-uses the 80-bit `Extended` and another conversion.
+uses the 80-bit `Extended` and another conversion; there the gate asks about
+`Val` and the constants only, which are rounded once to the type they go into.

@@ -1918,6 +1918,15 @@ implementation
             if (tfloatdef(destpara.resultdef).floattype=s32real) and
                has_system_proc('fpc_val_single_shortstr') then
               suffix:='single_'
+            { the same for a Double where ValReal is wider }
+            else if (tfloatdef(destpara.resultdef).floattype=s64real) and
+               has_system_proc('fpc_val_double_shortstr') then
+              suffix:='double_'
+            { a Currency that is a real type of the target is read as the whole
+              number it is, too: no real type holds all of its digits here }
+            else if (tfloatdef(destpara.resultdef).floattype=s64currency) and
+               has_system_proc('fpc_val_currency_shortstr') then
+              suffix:='currency_'
             else
               suffix:='real_';
           enumdef:
@@ -3589,6 +3598,22 @@ implementation
               if def<>excesspromotiondef then
                 inserttypeconv(p,excesspromotiondef);
               def:=excesspromotiondef;
+            end
+          { where the target also has a wider type it is a Double unless the
+            argument is an Extended variable, which keeps its precision }
+          else if (m_unleashed in current_settings.modeswitches) and
+             (excesspromotiondef<>pbestrealtype^) and
+             ((def.typ=orddef) or
+              ((def=pbestrealtype^) and
+               ((p.nodetype=realconstn) or
+                ((p.nodetype=typeconvn) and
+                 not(nf_explicit in p.flags) and
+                 ((ttypeconvnode(p).left.resultdef.typ=orddef) or
+                  ((ttypeconvnode(p).left.resultdef.typ=floatdef) and
+                   (tfloatdef(ttypeconvnode(p).left.resultdef).floattype in [s32real,s64real]))))))) then
+            begin
+              inserttypeconv(p,excesspromotiondef);
+              def:=excesspromotiondef;
             end;
         end;
 
@@ -4467,7 +4492,7 @@ implementation
 
               in_pi_real :
                 begin
-                  resultdef:=pbestrealtype^;
+                  resultdef:=excesspromotiondef;
                 end;
 
               in_abs_long:
@@ -4496,7 +4521,8 @@ implementation
                     resultdef:=removefloatupcasts(temp_pnode^,[s32real,s64real,s80real,sc80real,s128real,s64currency],true)
                   else
                     resultdef:=removefloatupcasts(temp_pnode^,[s32real,s64real,s80real,sc80real,s128real],true);
-                  if inlinenumber=in_sqrt_real then
+                  if (inlinenumber=in_sqrt_real) or
+                     (m_unleashed in current_settings.modeswitches) then
                     setdelphirealintrinsicresult(temp_pnode^,resultdef);
                 end;
 
@@ -5264,7 +5290,7 @@ implementation
 
     function tinlinenode.first_pi : tnode;
       begin
-        result:=crealconstnode.create(getpi,pbestrealtype^);
+        result:=crealconstnode.create(getpi,resultdef);
       end;
 
 

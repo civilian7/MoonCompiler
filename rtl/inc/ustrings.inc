@@ -1746,6 +1746,18 @@ begin
     fpc_Val_Single_UnicodeStr := val_real_single(SS,code);
 end;
 {$endif not cpujvm}
+{$ifdef FPC_VAL_DOUBLE}
+Function fpc_Val_Double_UnicodeStr(Const S : UnicodeString; out Code : ValSInt): Double; [public, alias:'FPC_VAL_DOUBLE_UNICODESTR']; compilerproc;
+Var
+  SS: ShortString;
+begin
+  fpc_Val_Double_UnicodeStr:=0;
+  if not fpc_UnicodeAscii_To_ShortStr(S,SS) then
+    code:=256
+  else
+    fpc_Val_Double_UnicodeStr := val_real_double(SS,code);
+end;
+{$endif FPC_VAL_DOUBLE}
 {$endif}
 
 
