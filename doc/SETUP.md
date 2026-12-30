@@ -126,10 +126,10 @@ If the bootstrap compiler is not on `PATH`:
 MOONBOT_BOOTSTRAP_FPC=/path/to/fpc ./build compiler
 ```
 
-MoonCompiler also builds itself, so FPC is needed only where there is no
-MoonCompiler yet. Without `fpc` on `PATH`, `./build compiler` starts from the
-`toolchain` directory already present in the checkout; another toolchain is
-named the same way:
+MoonCompiler builds itself: when the checkout already has a `toolchain`
+directory, `./build compiler` starts from it, even with `fpc` on `PATH`. FPC is
+needed only where there is no MoonCompiler yet, or when
+`MOONBOT_BOOTSTRAP_FPC` names it. Another toolchain is named the same way:
 
 ```bash
 MOONBOT_BOOTSTRAP_FPC=/path/to/toolchain/ide/bin/ppcx64 ./build compiler

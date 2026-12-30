@@ -212,11 +212,12 @@ ensure_moonormot() {
 build_compiler() {
   local bootstrap target_compiler target_fpcmake version_dir
   local compiler_options='-n -O2 -dMOONCOMPILER_PRODUCT_RUNTIME -dMOONCOMPILER_VANILLA_RUNTIME'
-  bootstrap=${MOONBOT_BOOTSTRAP_FPC:-$(command -v fpc || true)}
-  # Without FPC the toolchain already here builds its successor. It stays in
-  # place until the new one is complete.
+  # The toolchain already here builds its successor and stays in place until
+  # the new one is complete. FPC is for a checkout that has none yet.
+  bootstrap=${MOONBOT_BOOTSTRAP_FPC:-}
   [[ -n "$bootstrap" || ! -x "$TOOLCHAIN/ide/bin/ppcx64" ]] ||
     bootstrap="$TOOLCHAIN/ide/bin/ppcx64"
+  [[ -n "$bootstrap" ]] || bootstrap=$(command -v fpc || true)
   [[ -n "$bootstrap" && -x "$bootstrap" ]] || {
     echo "FPC 3.2.2 or a MoonCompiler toolchain is required; set MOONBOT_BOOTSTRAP_FPC" >&2
     exit 1
