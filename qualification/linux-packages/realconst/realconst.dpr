@@ -25,10 +25,13 @@ begin
   Result := 64;
 end;
 
+{$ifndef WIN64}
+{ on Win64 an Extended is a Double }
 function Bits(Value: Extended): Integer; overload;
 begin
   Result := 80;
 end;
+{$endif}
 
 var
   D, E: Double;
@@ -71,7 +74,11 @@ begin
   C := 1 / 8;
   Check('an expression', PInt64(@C)^ = 1250);
   X := 2;
+{$ifdef WIN64}
+  Check('an Extended variable', (Bits(X) = 64) and (Sqrt(X) = Sqrt(2.0)));
+{$else}
   Check('an Extended variable', (Bits(X) = 80) and (Bits(Sqrt(X)) = 80) and (Bits(X * 1.1) = 80) and (Sqrt(X) <> Sqrt(2.0)));
+{$endif}
   WriteLn('failures=', Failures);
   if Failures > 0 then
     Halt(1);
