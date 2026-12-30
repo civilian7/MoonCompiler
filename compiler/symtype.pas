@@ -610,6 +610,20 @@ implementation
 
 
     function tdef.getreusablesymtab: tsymtable;
+
+      { st is in a unit other than the current one; false for the symtables of a
+        routine that has no owner yet }
+      function in_other_unit(st: TSymtable): boolean;
+        begin
+          while assigned(st) and
+                not(st.symtabletype in [staticsymtable,globalsymtable]) and
+                assigned(st.defowner) do
+            st:=st.defowner.owner;
+          result:=assigned(st) and
+            (st.symtabletype in [staticsymtable,globalsymtable]) and
+            not st.iscurrentunit;
+        end;
+
       var
         origowner: TSymtable;
       begin
@@ -633,7 +647,13 @@ implementation
           temporary) exceptionsymtable is freed }
         if assigned(origowner) and (origowner.symtabletype=exceptsymtable) then
           internalerror(2015111701)
-        else if assigned(origowner) and (origowner.symtabletype=localsymtable) then
+        { the body of an inline routine of another unit uses the types local to
+          that routine: they are in the ppu of that unit, and what is derived
+          from them here belongs to this unit.  Put into the routine's symtable
+          it had no deref data there, and the other unit could not be resolved
+          again when a unit it uses was recompiled (internal error 200306067) }
+        else if assigned(origowner) and (origowner.symtabletype=localsymtable) and
+           not in_other_unit(origowner) then
           result:=origowner
         else if assigned(current_module.localsymtable) then
           result:=current_module.localsymtable

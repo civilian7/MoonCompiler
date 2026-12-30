@@ -24,3 +24,10 @@ multiple units and reversal to the original sources. Runtime values must match
 each phase; an immediate unchanged rebuild must reuse the fixture PPUs. Initial
 PPUs and per-phase compiler/runtime logs remain in the output directory. Each
 process has a 60-second timeout.
+
+The module state checks (`module_state_cycles.py`) change the interface of one
+unit of a cycle, so that the next build compiles some of the units twice in one
+run. Nothing of the first compilation of a unit may be used by the second one:
+the specializations made for a generic, the threadvars declared in routines and
+the types derived from those local to an inline routine of another unit. Each
+graph must really compile a unit twice, and the programs check their values.

@@ -103,11 +103,6 @@ uses
       without them generics that name each other would be read again for every
       way that leads from one to another }
     partial_specializations : tfphashobjectlist = nil;
-    { those of them that stay as long as the module does, also for the next
-      specialization made for a generic: without them generics that name each
-      other from their nested types take exponential time }
-    module_partial_specializations : tfphashobjectlist = nil;
-    module_partial_specializations_owner : tmodule = nil;
     { the method of a generic class or record whose body names the type that is
       specialized, and that class or record }
     replay_routine : tprocdef = nil;
@@ -2197,23 +2192,17 @@ uses
       end;
 
 
-    { remember a specialization made for a generic for the rest of the module }
+    { remember a specialization made for a generic for the rest of the module,
+      also for the next one made for a generic: without them generics that name
+      each other from their nested types take exponential time }
     procedure keep_partial_specialization(const name:TIDString;def:tdef);
       begin
         if not symtable_stays(def.owner) then
           exit;
-        if module_partial_specializations_owner<>current_module then
-          begin
-            module_partial_specializations.free;
-            module_partial_specializations:=nil;
-          end;
-        if not assigned(module_partial_specializations) then
-          begin
-            module_partial_specializations:=tfphashobjectlist.create(false);
-            module_partial_specializations_owner:=current_module;
-          end;
-        if module_partial_specializations.findindexof(name)<0 then
-          module_partial_specializations.add(name,def);
+        if not assigned(current_module.partialspecializations) then
+          current_module.partialspecializations:=tfphashobjectlist.create(false);
+        if current_module.partialspecializations.findindexof(name)<0 then
+          current_module.partialspecializations.add(name,def);
       end;
 
 
@@ -2870,10 +2859,9 @@ uses
         if not assigned(result) and
            parse_generic and
            not assigned(context.forwarddef) and
-           assigned(module_partial_specializations) and
-           (module_partial_specializations_owner=current_module) then
+           assigned(current_module.partialspecializations) then
           begin
-            result:=tdef(module_partial_specializations.find(finalspecializename));
+            result:=tdef(current_module.partialspecializations.find(finalspecializename));
             if assigned(result) and
                (tstoreddef(result).genericdef<>genericdef) then
               result:=nil;
@@ -3905,7 +3893,15 @@ uses
       pu:=tused_unit(hmodule.used_units.first);
       while assigned(pu) do
         begin
-          if not assigned(pu.u.globalsymtable) then
+          if pu.u.do_reload and not pu.in_interface then
+            { the implementation of the generic's unit uses a unit that waits to
+              be resolved again, because one it uses itself was compiled again:
+              its symbols still point at the freed definitions of that one.  The
+              scheduler waits for the units this module uses, not for this one.
+              A declaration can not name what comes from there, and the bodies
+              of routines are made once the generic's unit is through with its
+              implementation }
+          else if not assigned(pu.u.globalsymtable) then
             { in certain circular, but valid unit constellations it can happen
               that we specialize a generic in a different unit that was used
               in the implementation section of the generic's unit and were the
