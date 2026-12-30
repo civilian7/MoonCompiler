@@ -745,8 +745,10 @@ implementation
            outppu.writeentry(b);
          end;
       until (b=untilb);
-    { we have now reached the section for the files which need to be added,
-      now add them to the list }
+    { the object files. They are not added to the package module's own list: the
+      unit is loaded, and tlinker.AddModuleFiles takes them from it, from the
+      unit's folder. By its name alone a file is looked for elsewhere, and what
+      is found there is linked beside the unit's own }
       case b of
         iblinkunitofiles :
           begin
@@ -761,7 +763,6 @@ implementation
                   outppu.putstring(s);
                   outppu.putlongint(m);
                 end;
-               current_module.linkotherofiles.add(s,link_always);
              end;
             if not MakeStatic then
              outppu.writeentry(b);

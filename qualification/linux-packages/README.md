@@ -43,6 +43,9 @@ python3 -I qualification/linux-packages/run_gate.py \
   each built without and with `-gw3`. The runner changes what names Windows:
   `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows
   unit, and one import from kernel32 is replaced by one from libc.
+- `folders`, `folders-release`, `folders-nodebug`: a package whose units are in
+  another folder than itself (`-FU`, `-FE`), with an old object file of a unit's
+  name beside it.
 - `no-pic`: a package refuses units compiled without `-Cg`.
 
 ## Contract

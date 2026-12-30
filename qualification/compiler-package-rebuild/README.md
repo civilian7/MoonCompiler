@@ -17,3 +17,6 @@ builds once the named unit was compiled.
 | `-B` with a package | 10080 |
 | Neither PPU nor source | 10022, as before |
 | `-Fa` with a unit without a PPU | 10077 |
+
+One more case builds a package whose units are in another folder than itself
+(`-FU`, `-FE`), with an old object file of a unit's name beside it.

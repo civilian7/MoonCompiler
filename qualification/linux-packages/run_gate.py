@@ -378,6 +378,21 @@ def realconst(gate, config, name, options):
         gate.run(name, work, 'realconst', ['failures=0'], exact=True)
 
 
+def folders(gate, config, name, options):
+    """the units' folder is not the package's, where an object of the unit's name lies: the unit's own is linked, once"""
+    work = gate.folder(name, HERE / 'folders')
+    (work / 'units').mkdir()
+    if not (gate.build(name, work, config, 'rtlpkg.dpk', options) and
+            gate.build(name, work, config, 'BaseU.pas', ['-Cg', '-dOLD', *options])):
+        return
+    (work / 'out' / 'BaseU.ppu').unlink()
+    apart = [*options, '-FUunits', '-Fuunits']
+    if gate.build(name, work, config, 'BaseU.pas', ['-Cg', *apart]) and gate.build(name, work, config, 'Pack.dpk', apart):
+        code = (work / 'out' / 'libPack.so').read_bytes()
+        gate.check(f'{name} links the unit of the units\' folder',
+                   (123456789).to_bytes(4, 'little') in code and (987654321).to_bytes(4, 'little') not in code)
+
+
 def not_position_independent(gate, config):
     """a unit compiled without -Cg cannot go into a package: said by name;
     a program linked with packages compiles such a unit again"""
@@ -429,6 +444,8 @@ def main():
             gate, configuration, 'reraise' + case, options)
         cases['realconst' + case] = lambda case=case, configuration=configuration, options=options: realconst(
             gate, configuration, 'realconst' + case, options)
+        cases['folders' + case] = lambda case=case, configuration=configuration, options=options: folders(
+            gate, configuration, 'folders' + case, options)
     for case in STAGE_CASES:
         cases[case[0]] = lambda case=case: stage(gate, base, *case)
         cases[case[0] + '-gw'] = lambda case=case: stage(gate, base, *case, ['-gw3'])
