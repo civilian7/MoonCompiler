@@ -213,14 +213,22 @@ build_compiler() {
   local bootstrap target_compiler target_fpcmake version_dir
   local compiler_options='-n -O2 -dMOONCOMPILER_PRODUCT_RUNTIME -dMOONCOMPILER_VANILLA_RUNTIME'
   bootstrap=${MOONBOT_BOOTSTRAP_FPC:-$(command -v fpc || true)}
+  # Without FPC the toolchain already here builds its successor. It stays in
+  # place until the new one is complete.
+  [[ -n "$bootstrap" || ! -x "$TOOLCHAIN/ide/bin/ppcx64" ]] ||
+    bootstrap="$TOOLCHAIN/ide/bin/ppcx64"
   [[ -n "$bootstrap" && -x "$bootstrap" ]] || {
-    echo "FPC 3.2.2 is required once; set MOONBOT_BOOTSTRAP_FPC" >&2
+    echo "FPC 3.2.2 or a MoonCompiler toolchain is required; set MOONBOT_BOOTSTRAP_FPC" >&2
     exit 1
   }
-  [[ "$($bootstrap -iV)" == 3.2.2 ]] || {
-    echo "bootstrap compiler must be FPC 3.2.2" >&2
+  if [[ "$("$bootstrap" -i)" == MoonCompiler\ * ]]; then
+    # The makefiles accept only a released FPC unless told otherwise.
+    export OVERRIDEVERSIONCHECK=1
+  elif [[ "$("$bootstrap" -iV)" != 3.2.2 ]]; then
+    echo "bootstrap compiler must be FPC 3.2.2 or MoonCompiler" >&2
     exit 1
-  }
+  fi
+  echo "bootstrap compiler: $bootstrap"
 
   new_toolchain="$ROOT/toolchain.new.$$"
   old_toolchain="$ROOT/toolchain.old.$$"

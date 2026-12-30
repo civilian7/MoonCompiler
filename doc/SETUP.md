@@ -126,6 +126,15 @@ If the bootstrap compiler is not on `PATH`:
 MOONBOT_BOOTSTRAP_FPC=/path/to/fpc ./build compiler
 ```
 
+MoonCompiler also builds itself, so FPC is needed only where there is no
+MoonCompiler yet. Without `fpc` on `PATH`, `./build compiler` starts from the
+`toolchain` directory already present in the checkout; another toolchain is
+named the same way:
+
+```bash
+MOONBOT_BOOTSTRAP_FPC=/path/to/toolchain/ide/bin/ppcx64 ./build compiler
+```
+
 Python 3 is not required to build the compiler or applications. It is needed
 only for qualification scripts.
 
@@ -268,8 +277,8 @@ validated MoonCompiler update.
 
 ## Common Errors
 
-- `bootstrap compiler must be FPC 3.2.2` — a bootstrap compiler of another
-  version was selected;
+- `bootstrap compiler must be FPC 3.2.2` (on Linux `... or MoonCompiler`) — a
+  bootstrap compiler of another version was selected;
 - `the archive is not a complete ... MoonCompiler toolchain` — the archive is
   damaged or belongs to the other platform;
 - `GNU make.exe was not found` — pass the path with `-Make` or `MOONBOT_MAKE`;
