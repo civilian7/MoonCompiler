@@ -24,7 +24,7 @@ grep -q 'sbuf1.st_ino != 0 && SAME_INODE' "$work/binutils-$version/ld/ldfile.c"
 # File names are UTF-8, as the compiler writes them into the linker script; bfd reads them in the user's code page. The
 # manifest makes UTF-8 the code page of the arguments and of every other file function too (Windows 10 1903 and later).
 sed -i 's/const unsigned int cp = ___lc_codepage_func ();/const unsigned int cp = CP_UTF8;/' "$work/binutils-$version/bfd/bfdio.c"
-! grep -q 'cp = ___lc_codepage_func' "$work/binutils-$version/bfd/bfdio.c"
+[[ $(grep -c 'cp = CP_UTF8;' "$work/binutils-$version/bfd/bfdio.c") -eq 2 ]]
 mkdir "$work/build"; cd "$work/build"
 cat > utf8.manifest <<'XML'
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
