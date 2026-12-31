@@ -21,15 +21,24 @@ tar -C "$work" -xf "$archive"
 # Windows' stat gives every file the number 0, so ld takes two linker scripts (the compiler's and libc.so) for one
 sed -i 's/&& SAME_INODE (sbuf1, sbuf2))/\&\& sbuf1.st_ino != 0 &/' "$work/binutils-$version/ld/ldfile.c"
 grep -q 'sbuf1.st_ino != 0 && SAME_INODE' "$work/binutils-$version/ld/ldfile.c"
+# File names are UTF-8, as the compiler writes them into the linker script; bfd reads them in the user's code page. The
+# manifest makes UTF-8 the code page of the arguments and of every other file function too (Windows 10 1903 and later).
+sed -i 's/const unsigned int cp = ___lc_codepage_func ();/const unsigned int cp = CP_UTF8;/' "$work/binutils-$version/bfd/bfdio.c"
+! grep -q 'cp = ___lc_codepage_func' "$work/binutils-$version/bfd/bfdio.c"
 mkdir "$work/build"; cd "$work/build"
+cat > utf8.manifest <<'XML'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0"><application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage></windowsSettings></application></assembly>
+XML
+echo '1 24 "utf8.manifest"' | x86_64-w64-mingw32-windres -o "$work/utf8.o"
 quiet() { "$@" > "$work/log" 2>&1 || { tail -20 "$work/log" >&2; exit 1; }; }
 quiet "../binutils-$version/configure" --host=x86_64-w64-mingw32 --target=x86_64-linux-gnu --prefix=/ld \
   --disable-nls --disable-gdb --disable-gprofng --disable-gprof --disable-gold --disable-plugins --disable-shared \
   --disable-werror --without-zstd --enable-default-hash-style=gnu CFLAGS=-O2 LDFLAGS='-static -s'
 quiet make -j"$(nproc)" MAKEINFO=true all-bfd all-opcodes all-libiberty all-libctf all-libsframe configure-ld configure-binutils
 # libtool drops -static, not -all-static
-quiet make -j"$(nproc)" MAKEINFO=true LDFLAGS='-all-static -s' -C ld
-quiet make -j"$(nproc)" MAKEINFO=true LDFLAGS='-all-static -s' -C binutils strip-new.exe objcopy.exe
+quiet make -j"$(nproc)" MAKEINFO=true LDFLAGS="-all-static -s -Wl,$work/utf8.o" -C ld
+quiet make -j"$(nproc)" MAKEINFO=true LDFLAGS="-all-static -s -Wl,$work/utf8.o" -C binutils strip-new.exe objcopy.exe
 cp ld/ld-new.exe "$output/x86_64-linux-ld.exe"
 cp binutils/strip-new.exe "$output/x86_64-linux-strip.exe"
 cp binutils/objcopy.exe "$output/x86_64-linux-objcopy.exe"
@@ -37,5 +46,8 @@ cp "../binutils-$version/COPYING3" "$output/BINUTILS-GPL3.txt"
 for tool in ld strip objcopy; do
   if x86_64-w64-mingw32-objdump -p "$output/x86_64-linux-$tool.exe" | grep 'DLL Name' | grep -vqiE 'kernel32|msvcrt|api-ms-win|ucrtbase'; then
     echo "x86_64-linux-$tool.exe needs a DLL Windows does not have" >&2; exit 1
+  fi
+  if ! grep -q activeCodePage "$output/x86_64-linux-$tool.exe"; then
+    echo "x86_64-linux-$tool.exe has no manifest" >&2; exit 1
   fi
 done
