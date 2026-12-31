@@ -5924,8 +5924,13 @@ implementation
             else if is_class(left.resultdef) or
                     is_javaclass(left.resultdef) then
               begin
-                { the operands must be related }
-                if (not(def_is_related(tobjectdef(left.resultdef),
+                { the operands must be related; in the code of a specialization the
+                  type may be an argument of the generic: that one is asked at run time }
+                if not(assigned(current_procinfo) and
+                       (df_specialization in current_procinfo.procdef.defoptions)) and
+                   not(assigned(current_structdef) and
+                       (df_specialization in current_structdef.defoptions)) and
+                   (not(def_is_related(tobjectdef(left.resultdef),
                    tobjectdef(tclassrefdef(right.resultdef).pointeddef)))) and
                    (not(def_is_related(tobjectdef(tclassrefdef(right.resultdef).pointeddef),
                    tobjectdef(left.resultdef)))) then

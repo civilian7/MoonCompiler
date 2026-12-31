@@ -487,7 +487,7 @@ implementation
         name: shortstring;
       begin
         if assigned(def.typesym) then
-          name:=ttypesym(def.typesym).realname
+          name:=tstoreddef(def).RttiTypeName
         else
           name:='';
         { TTypeInfo, always packed and doesn't need alignment }
@@ -802,7 +802,7 @@ implementation
            def:=tarraydef(def).elementdef;
          { name }
          if assigned(def.typesym) then
-           tcb.emit_shortstring_const(rtti_string(ttypesym(def.typesym).prettyname, def))
+           tcb.emit_shortstring_const(rtti_string(tstoreddef(def).RttiTypeName, def))
          else
            tcb.emit_shortstring_const('');
       end;
@@ -2483,7 +2483,7 @@ implementation
            end;
 
            { generate the name }
-           tcb.emit_shortstring_const(rtti_string(def.objrealname^, def));
+           tcb.emit_shortstring_const(rtti_string(def.RttiTypeName, def));
 
            tcb.begin_anonymous_record('',defaultpacking,reqalign,
              targetinfos[target_info.system]^.alignment.recordalignmin);
