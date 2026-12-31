@@ -4630,8 +4630,10 @@ implementation
             result:=funcref_for_procdef(tprocdef(result),initexpr.fileinfo);
             exit;
           end;
-        if is_conststring_array(result) or
-           (not(nf_explicit in initexpr.flags) and is_char(result)) then
+        { A character literal is text here. An AnsiChar value (a variable, an
+          element of a string, the result of a function) keeps its type, as
+          Delphi infers it. }
+        if is_conststring_array(result) or is_char_literal(initexpr) then
           begin
             if m_default_unicodestring in current_settings.modeswitches then
               result:=cunicodestringtype

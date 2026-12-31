@@ -205,6 +205,9 @@ interface
           procedure keep_literal;
           { the bracket lists the expression chooses from (not owned) }
           procedure literal_values(list : TFPList);
+          { true if every value of an if, case, match or try expression is a
+            character literal, which is text and not a character value }
+          function values_are_char_literals : boolean;
           { the expression as a set of the given type; can be called once }
           function take_literal_as_set(def : tdef) : tnode;
           property statements : tnode read left write left;
@@ -441,6 +444,9 @@ interface
        { Create a blocknode and statement node for multiple statements
          generated internally by the parser }
        function  internalstatements(out laststatement:tstatementnode):tblocknode;
+       { true for a character literal, and for an expression that chooses between
+         such; AnsiChar('a') is none }
+       function  is_char_literal(n : tnode) : boolean;
        function  laststatement(block:tblocknode):tstatementnode;
        procedure addstatement(var laststatement:tstatementnode;n:tnode);
 
@@ -1061,6 +1067,63 @@ implementation
 
       begin
         add_values(literal);
+      end;
+
+
+    type
+      tcharliteralsarg = record
+        temp : ptempinfo;
+        count : longint;
+        valid : boolean;
+      end;
+      pcharliteralsarg = ^tcharliteralsarg;
+
+
+    { looks at the values assigned to the temp, not at what is inside of a
+      condition }
+    function check_char_literal(var n : tnode; arg : pointer) : foreachnoderesult;
+      var
+        literalsarg : pcharliteralsarg absolute arg;
+      begin
+        result:=fen_false;
+        if (n.nodetype<>assignn) or
+           (tassignmentnode(n).left.nodetype<>temprefn) or
+           (ttemprefnode(tassignmentnode(n).left).tempinfo<>literalsarg^.temp) then
+          exit;
+        result:=fen_norecurse_false;
+        inc(literalsarg^.count);
+        if not is_char_literal(tassignmentnode(n).right) then
+          literalsarg^.valid:=false;
+      end;
+
+
+    function tblocknode.values_are_char_literals : boolean;
+      var
+        literalsarg : tcharliteralsarg;
+        hp : tstatementnode;
+      begin
+        result:=false;
+        hp:=tstatementnode(left);
+        if not assigned(hp) then
+          exit;
+        while assigned(hp.right) do
+          hp:=tstatementnode(hp.right);
+        if not assigned(hp.left) or (hp.left.nodetype<>temprefn) then
+          exit;
+        literalsarg.temp:=ttemprefnode(hp.left).tempinfo;
+        literalsarg.count:=0;
+        literalsarg.valid:=true;
+        foreachnodestatic(left,@check_char_literal,@literalsarg);
+        result:=literalsarg.valid and (literalsarg.count>0);
+      end;
+
+
+    function is_char_literal(n : tnode) : boolean;
+      begin
+        result:=assigned(n.resultdef) and is_char(n.resultdef) and
+          not(nf_explicit in n.flags) and
+          ((n.nodetype=ordconstn) or
+           ((n.nodetype=blockn) and tblocknode(n).values_are_char_literals));
       end;
 
 
