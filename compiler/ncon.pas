@@ -44,6 +44,7 @@ interface
           value_real : bestreal;
           value_currency : currency;
           delphi_currency_literal : boolean;
+          exact_scaled : int64;
           { a literal whose nearest Single is not the Single nearest to
             value_real (rounding twice): that Single }
           has_value_single : boolean;
@@ -57,6 +58,11 @@ interface
           function value_for(def:tdef):bestreal;
           { the literal as a scaled Currency: more digits than a Double holds }
           function scaled_currency(out scaled:int64):boolean;
+          { a node of the type Currency (a float on this target): the scaled
+            value, which value_real may only hold rounded, because a Double is
+            the best the system the compiler runs on has }
+          constructor create_scaled_currency(scaled:int64;def:tdef);
+          function scaled_value:int64;
           procedure negate;
           constructor ppuload(t:tnodetype;ppufile:tcompilerppufile);override;
           procedure ppuwrite(ppufile:tcompilerppufile);override;
@@ -671,7 +677,28 @@ implementation
          value_currency:=v;
          delphi_currency_literal:=false;
          has_value_single:=false;
+         exact_scaled:=0;
          lab_real:=nil;
+      end;
+
+
+    constructor trealconstnode.create_scaled_currency(scaled:int64;def:tdef);
+      begin
+        create(scaled,def);
+        exact_scaled:=scaled;
+      end;
+
+
+    function trealconstnode.scaled_value:int64;
+      var
+        unrounded : bestreal;
+      begin
+        { value_real may have been changed since }
+        unrounded:=exact_scaled;
+        if unrounded=value_real then
+          result:=exact_scaled
+        else
+          result:=round(value_real);
       end;
 
 
@@ -722,6 +749,7 @@ implementation
       begin
         value_real:=-value_real;
         value_single:=-value_single;
+        exact_scaled:=-exact_scaled;
         { Avoid integer overflow on x86_64 CPU for currency value }
         { i386 uses fildll/fchs/fistll instructions which never seem
           to raise any coprocessor flags .. }
@@ -739,6 +767,8 @@ implementation
         value_real:=ppufile.getreal;
         i:=ppufile.getint64;
         value_currency:=PCurrency(@i)^;
+        { see ppuwrite; anything else is not the value and not used }
+        exact_scaled:=i;
         delphi_currency_literal:=ppufile.getboolean;
         lab_real:=tasmlabel(ppufile.getasmsymbol);
       end;
@@ -749,7 +779,10 @@ implementation
         inherited ppuwrite(ppufile);
         ppufile.putderef(typedefderef);
         ppufile.putreal(value_real);
-        ppufile.putint64(PInt64(@value_currency)^);
+        if exact_scaled<>0 then
+          ppufile.putint64(exact_scaled)
+        else
+          ppufile.putint64(PInt64(@value_currency)^);
         ppufile.putboolean(delphi_currency_literal);
         ppufile.putasmsymbol(lab_real);
       end;
@@ -777,6 +810,7 @@ implementation
          n.typedef:=typedef;
          n.value_real:=value_real;
          n.value_currency:=value_currency;
+         n.exact_scaled:=exact_scaled;
          n.delphi_currency_literal:=delphi_currency_literal;
          n.has_value_single:=has_value_single;
          n.value_single:=value_single;
@@ -894,7 +928,7 @@ implementation
             tcb.emit_tai(tai_realconst.create_s64compreal(round(value_real)),typedef);
           s64currency:
             { we don't need to multiply by 10000 here }
-            tcb.emit_tai(tai_realconst.create_s64compreal(round(value_real)),typedef);
+            tcb.emit_tai(tai_const.create_64bit(scaled_value),typedef);
           s128real:
             internalerror(2019070804);
         end;

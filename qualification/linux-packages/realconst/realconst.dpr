@@ -65,6 +65,10 @@ begin
   Check('the largest Currency', (Int64(PInt64(@C)^) = High(Int64)) and (Int64(PInt64(@Most)^) = High(Int64)));
   C := -900000000000000.0001;
   Check('a long Currency', PInt64(@C)^ = -9000000000000000001);
+  C := 900000000000000.0002;
+  Check('its neighbour, the same as a Double', PInt64(@C)^ = 9000000000000000002);
+  C := 900000000000000.0001;
+  Check('and back', PInt64(@C)^ = 9000000000000000001);
   Val('900000000000000.0001', C, Code);
   Check('Val of a Currency', (Code = 0) and (PInt64(@C)^ = 9000000000000000001));
   Val('922337203685477.5808', C, Code);

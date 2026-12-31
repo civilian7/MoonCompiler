@@ -3,6 +3,9 @@ check the lines they print and what the ELF files hold.
 
 python3 -I run_gate.py --compiler <ppcx64> --config <moon-base.cfg> --product-config <fpc.cfg> --output <new folder>
 
+On Windows, with a toolchain that has the Linux target (scripts/linux-target), --distribution <name> builds everything
+here and runs it in that WSL distribution.
+
 "layers" (here) is three packages one on the other: with the product
 configuration (debug and release) and without debug information. "runtime" (here)
 loads packages while the program runs: order, reloading, threadvars of threads
@@ -21,6 +24,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 STAGES = HERE.parent / 'dynamic-packages'
@@ -157,9 +161,21 @@ LINUX_IMPORT = b"cdecl; external 'c' name 'getpid';"
 
 
 class Gate:
-    def __init__(self, compiler, output):
-        self.compiler, self.output = compiler, output
+    def __init__(self, compiler, output, distribution=None):
+        self.compiler, self.output, self.distribution = compiler, output, distribution
         self.cases, self.failures = 0, []
+
+    def linux(self, command, **more):
+        """runs a program in / on Linux, its paths given as this system has them"""
+        if self.distribution:
+            command = ['wsl', '-d', self.distribution, '--cd', '/', '-e'] + [
+                f'/mnt/{part.drive[0].lower()}{part.as_posix()[2:]}' if isinstance(part, Path) else part for part in command]
+        return subprocess.run([str(part) for part in command], cwd=None if self.distribution else '/',
+                              capture_output=True, **more)
+
+    def readelf(self, option, path):
+        done = self.linux(['readelf', option, path], check=True)
+        return done.stdout.decode(errors='replace')
 
     def check(self, name, ok, detail=''):
         self.cases += 1
@@ -191,7 +207,12 @@ class Gate:
         return work
 
     def compile(self, work, config, source, options=()):
-        command = [str(self.compiler), '-n', '@' + str(config), '-vew', '-Fp' + str(work / 'out'), '-Fu.',
+        target = []
+        if self.distribution:
+            target = ['-Tlinux']
+            if config.name != 'fpc.cfg':  # which has these itself
+                target += ['-dPOSIX', '-XPx86_64-linux-', f'-XR{self.compiler.parents[2] / "sysroot" / "x86_64-linux"}']
+        command = [str(self.compiler), '-n', *target, '@' + str(config), '-vew', '-Fp' + str(work / 'out'), '-Fu.',
                    '-FUout', '-FEout', *options, source]
         done = subprocess.run(command, cwd=work, capture_output=True, timeout=600)
         log = (done.stdout + done.stderr).decode(errors='replace')
@@ -207,8 +228,7 @@ class Gate:
         # from another folder and without LD_LIBRARY_PATH: the libraries are found next to the program
         environment = {k: v for k, v in os.environ.items() if k != 'LD_LIBRARY_PATH'}
         try:
-            ran = subprocess.run([str(work / 'out' / program), *arguments], cwd='/', env=environment,
-                                 capture_output=True, timeout=60)
+            ran = self.linux([work / 'out' / program, *arguments], env=environment, timeout=60)
         except subprocess.TimeoutExpired as expired:
             return self.check(f'{case} run {program}', False, f'no end within 60 s\n{expired.stdout}')
         text = ran.stdout.decode(errors='replace')
@@ -224,8 +244,7 @@ class Gate:
         """no copy of a package's object in a program, no relocation in read-only pages"""
         for name in names:
             path = work / 'out' / name
-            relocations = subprocess.run(['readelf', '-rW', str(path)], capture_output=True, text=True).stdout
-            dynamic = subprocess.run(['readelf', '-dW', str(path)], capture_output=True, text=True).stdout
+            relocations, dynamic = self.readelf('-rW', path), self.readelf('-dW', path)
             self.check(f'{case} {name} has no COPY relocation', 'R_X86_64_COPY' not in relocations)
             self.check(f'{case} {name} has no TEXTREL', 'TEXTREL' not in dynamic, dynamic)
 
@@ -313,8 +332,7 @@ def delayed(gate, config, name, options):
         return
 
     def needed(image):
-        text = subprocess.run(['readelf', '-dW', str(work / 'out' / image)], capture_output=True, text=True).stdout
-        found = re.findall(r'NEEDED.*\[(.*)\]', text)
+        found = re.findall(r'NEEDED.*\[(.*)\]', gate.readelf('-dW', work / 'out' / image))
         gate.check(f'{name} {image} needs no delayed library',
                    not any(re.search('sales|nosuch|unusedlib|icuuc', library) for library in found), found)
 
@@ -324,9 +342,10 @@ def delayed(gate, config, name, options):
         needed('host1')
     # without SysUtils, which the product's memory manager uses
     if gate.build(name, work, config, 'bare.dpr', [*options, '-dMOONCOMPILER_VANILLA_RUNTIME']):
-        ran = subprocess.run([str(work / 'out' / 'bare')], capture_output=True, text=True, timeout=60)
-        gate.check(f'{name} run bare', ran.returncode == 212 and ran.stdout.startswith('before') and
-                   'nosuch' in ran.stderr and 'NoFunction' in ran.stderr, f'{ran.returncode}\n{ran.stdout}{ran.stderr}')
+        ran = gate.linux([work / 'out' / 'bare'], timeout=60)
+        out, error = ran.stdout.decode(errors='replace'), ran.stderr.decode(errors='replace')
+        gate.check(f'{name} run bare', ran.returncode == 212 and out.startswith('before') and
+                   'nosuch' in error and 'NoFunction' in error, f'{ran.returncode}\n{out}{error}')
     # the declarations and some of the calls in a package
     if not gate.build(name, work, config, 'DelayUnit.pas', ['-Cg', '-B', *options]):
         return
@@ -378,6 +397,25 @@ def realconst(gate, config, name, options):
         gate.run(name, work, 'realconst', ['failures=0'], exact=True)
 
 
+WHOLE = [
+    'strings \u00c4\u00df\ud55c\uae00\u00d1 6 3.142|      42|x',
+    'floats TRUE 7FEFFFFFFFFFFFFF 0000000000000001 2.35 0.479425538604203 1.414213562373095',
+    'exception deep 21',
+    'fault EAccessViolation',
+    'thread 500500 from the thread 21',
+    'generics 9605 TList<System.LongInt>',
+    'rtti Blue \uc774\ub984',
+    'end',
+]
+
+
+def whole(gate, config, name, options):
+    work = gate.folder(name, HERE / 'program')
+    if gate.build(name, work, config, 'whole.dpr', options):
+        gate.run(name, work, 'whole', WHOLE, exact=True)
+        gate.elf(name, work, ['whole'])
+
+
 def folders(gate, config, name, options):
     """the units' folder is not the package's, where an object of the unit's name lies: the unit's own is linked, once"""
     work = gate.folder(name, HERE / 'folders')
@@ -409,16 +447,20 @@ def not_position_independent(gate, config):
 
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8')
     parser = argparse.ArgumentParser()
     parser.add_argument('--compiler', required=True, type=Path)
     parser.add_argument('--config', required=True, type=Path)
     parser.add_argument('--product-config', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--distribution', help='on Windows: the WSL distribution that runs what is built')
     parser.add_argument('--only', action='append', help='case name (repeatable)')
     args = parser.parse_args()
+    if (sys.platform == 'win32') != bool(args.distribution):
+        parser.error('--distribution is for Windows, and needed there')
     output = args.output.resolve()
     output.mkdir(parents=True)
-    gate = Gate(args.compiler.resolve(), output)
+    gate = Gate(args.compiler.resolve(), output, args.distribution)
     product, base = args.product_config.resolve(), args.config.resolve()
 
     cases = {
@@ -444,6 +486,8 @@ def main():
             gate, configuration, 'reraise' + case, options)
         cases['realconst' + case] = lambda case=case, configuration=configuration, options=options: realconst(
             gate, configuration, 'realconst' + case, options)
+        cases['whole' + case] = lambda case=case, configuration=configuration, options=options: whole(
+            gate, configuration, 'whole' + case, options)
         cases['folders' + case] = lambda case=case, configuration=configuration, options=options: folders(
             gate, configuration, 'folders' + case, options)
     for case in STAGE_CASES:

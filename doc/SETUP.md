@@ -176,6 +176,32 @@ published toolchain.
 Python 3 is needed only for qualification. If it is not on `PATH`, set its full
 path in `$env:PYTHON`.
 
+### Linux programs from Win64
+
+A Win64 toolchain can build and link programs and packages for Linux x86-64.
+What it needs for that is made once on Linux, from a toolchain of the same
+commit, and copied into the Win64 toolchain:
+
+```sh
+scripts/linux-target/make_target.sh toolchain /path/to/linux-target
+```
+
+```powershell
+.\scripts\linux-target\Add-LinuxTarget.ps1 -Source D:\linux-target
+.\toolchain\bin\x86_64-win64\fpc.exe -Tlinux hello.dpr
+```
+
+- `units`, `units-release`: the units of the Linux toolchain.
+- `sysroot`: the system libraries to link with. They hold the names and versions
+  of the symbols only, taken from the system `make_target.sh` ran on. A program
+  needs that glibc or a later one, as it does when built there.
+- `bin`: GNU `ld`, `strip` and `objcopy` (binutils, GPL 3) as Windows programs.
+  `make_target.sh` needs a mingw-w64 `gcc` and downloads the binutils sources
+  unless it is given their archive.
+
+A constant of type `Extended` has the precision of a `Double` when the compiler
+runs on Win64, which has no 80-bit type.
+
 ### What `build compiler` leaves behind
 
 `build compiler` installs the toolchain into `toolchain` inside the clone,

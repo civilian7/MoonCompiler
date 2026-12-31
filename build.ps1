@@ -396,6 +396,12 @@ function Build-Compiler {
       '#ELSE',
       '#INCLUDE $FPCBINDIR/moon-base.cfg',
       '#ENDIF',
+      # Programs for Linux: scripts/linux-target adds the units and the tools.
+      '#IFDEF LINUX',
+      '-dPOSIX',
+      '-XPx86_64-linux-',
+      '-XR$FPCBINDIR/../../sysroot/$fpctarget',
+      '#ENDIF',
       '-Mdelphi',
       '-Municodestrings',
       '-MduplicateLocals',

@@ -738,7 +738,7 @@ begin
        begin
          { crti.o must come first }
          if librarysearchpath.FindFile('crti.o',false,s) then
-           AddFileName(s)
+           AddFileName(maybequoted(s))
          else
            Message1(exec_w_init_file_not_found,'crti.o');
 
@@ -752,7 +752,7 @@ begin
          then
            begin
              if librarysearchpath.FindFile('crtbeginS.o',false,s) then
-               AddFileName(s)
+               AddFileName(maybequoted(s))
              else
                Message1(exec_w_init_file_not_found,'crtbeginS.o');
            end
@@ -760,12 +760,12 @@ begin
            if (cs_link_staticflag in current_settings.globalswitches) then
              begin
                if librarysearchpath.FindFile('crtbeginT.o',false,s) then
-                 AddFileName(s)
+                 AddFileName(maybequoted(s))
                else
                  Message1(exec_w_init_file_not_found,'crtbeginT.o');
              end
            else if librarysearchpath.FindFile('crtbegin.o',false,s) then
-             AddFileName(s)
+             AddFileName(maybequoted(s))
            else
              Message1(exec_w_init_file_not_found,'crtbegin.o');
        end;
@@ -886,9 +886,9 @@ begin
           begin
             Add('INPUT(');
             if found1 then
-             AddFileName(s1);
+             AddFileName(maybequoted(s1));
             if found2 then
-             AddFileName(s2);
+             AddFileName(maybequoted(s2));
             Add(')');
           end;
        end;

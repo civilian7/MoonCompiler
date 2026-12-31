@@ -2200,7 +2200,7 @@ implementation
                  begin
                    { the literal carries its exact value, more digits than its
                      type holds (typecheck_real_to_currency) }
-                   result:=crealconstnode.create(scaled,resultdef);
+                   result:=crealconstnode.create_scaled_currency(scaled,resultdef);
                    include(result.flags,nf_is_currency);
                    include(flags,nf_is_currency);
                  end
@@ -4521,6 +4521,8 @@ implementation
                 begin
                   hp:=result;
                   result:=crealconstnode.create(trealconstnode(hp).value_for(resultdef),resultdef);
+                  if is_currency(resultdef) then
+                    trealconstnode(result).exact_scaled:=trealconstnode(hp).exact_scaled;
                   if runtimeexpr then
                     include(result.transientflags,tnf_runtime_expression);
                   if nf_is_currency in hp.flags then

@@ -5949,3 +5949,17 @@ time, as in Delphi: `EInvalidCast`, or `False` for `is`. Outside a specializatio
 classes are known, the error stays.
 
 Permanent tests: `tests/test/tgenasunrelated.pp`, `tests/test/tasunrelated_fail.pp`.
+
+## A Currency constant for Linux keeps its digits when the compiler runs on Win64
+
+`Currency` is a floating point type on x86_64-linux, and the compiler passed its constants through its own largest
+floating point type, a `Double` on Win64: `922337203685477.5807` lost its last digits. The scaled integer is kept
+beside the value and written as an integer. A compiler running on Linux was not affected.
+
+Permanent test: the `realconst` cases of [linux-packages](../qualification/linux-packages/README.md), built on Windows.
+
+## Linking for Linux from a folder with a space in its name
+
+The names of the start files (`crti.o`, `crtbegin.o` and the others) were not quoted in the linker script.
+
+Permanent test: none; `scripts/linux-target/Add-LinuxTarget.ps1` checks a toolchain where it lies.

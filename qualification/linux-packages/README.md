@@ -8,6 +8,16 @@ python3 -I qualification/linux-packages/run_gate.py \
 
 `--only <case>` runs one case.
 
+On Windows, with a toolchain that has the Linux target
+(`scripts/linux-target`), the same cases are built there and run in a WSL
+distribution:
+
+```powershell
+python -I qualification\linux-packages\run_gate.py `
+  --compiler toolchain\bin\x86_64-win64\ppcx64.exe --config toolchain\bin\x86_64-win64\moon-base.cfg `
+  --product-config toolchain\bin\x86_64-win64\fpc.cfg --distribution <name> --output <new folder>
+```
+
 ## Cases
 
 - `layers`, `layers-release`, `layers-nodebug`: three packages that require one
@@ -38,7 +48,10 @@ python3 -I qualification/linux-packages/run_gate.py \
 - `realconst`, `realconst-release`, `realconst-nodebug`: a real constant is a
   `Double` as on Win64, in expressions, as an argument and through `Pi`, `Sqrt`
   and the like; it and `Val` are rounded once. An `Extended` variable keeps its
-  80 bits.
+  80 bits, and a `Currency` literal all its digits.
+- `whole`, `whole-release`, `whole-nodebug`: what every program needs. Text,
+  floating point output, exceptions and an access violation through the
+  unwinder, a thread, generics and RTTI.
 - `stageN`: sources of `qualification/dynamic-packages` (the Win64 stages),
   each built without and with `-gw3`. The runner changes what names Windows:
   `'X.fpl'` becomes `'libX.so'`, `shim/Windows.pas` stands for the Windows

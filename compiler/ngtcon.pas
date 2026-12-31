@@ -825,7 +825,9 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
                if not is_constrealnode(node) or
                   not trealconstnode(node).scaled_currency(scaled) then
                  scaled:=round(value*10000);
-               ftcb.emit_tai(tai_realconst.create_s64compreal(scaled),def);
+               { as an integer: the real constant holds a bestreal, which is a
+                 Double where the compiler runs on Win64 }
+               ftcb.emit_tai(tai_const.create_64bit(scaled),def);
              end;
            s128real:
              ftcb.emit_tai(tai_realconst.create_s128real(value),def);

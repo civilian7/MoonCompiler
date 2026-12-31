@@ -97,6 +97,8 @@ implementation
       type
         tfloatkey = record
           value: bestreal;
+          { of a Currency, more digits than value may hold }
+          scaled: int64;
           typ: tfloattype;
           swapped: boolean;
         end;
@@ -124,6 +126,8 @@ implementation
             fillchar(key,sizeof(key),0);
             key.value:=value_real;
             key.typ:=tfloatdef(resultdef).floattype;
+            if key.typ=s64currency then
+              key.scaled:=scaled_value;
 {$ifdef ARM}
             key.swapped:=hiloswapped;
 {$endif ARM}
@@ -171,6 +175,9 @@ implementation
                     aitrealconst_s64comp :
                       if (value_real>9223372036854775807.0) or (value_real<-9223372036854775808.0) then
                         message(parser_e_range_check_error)
+                      { as an integer, which a bestreal may not hold exactly }
+                      else if key.typ=s64currency then
+                        current_asmdata.asmlists[al_typedconsts].concat(tai_const.create_64bit(scaled_value))
                       else
                         current_asmdata.asmlists[al_typedconsts].concat(tai_realconst.create_s64compreal(round(value_real)));
 {$ifndef cpufloat128}
