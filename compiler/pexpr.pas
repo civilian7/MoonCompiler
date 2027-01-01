@@ -27,8 +27,8 @@ interface
 
     uses
       cclasses,
-      symtype,symdef,symbase,symsym,
-      node,ncal,compinnr,
+      symtype,symdef,symbase,symsym,symtable,
+      node,ncal,nbas,compinnr,
       tokens,globtype,globals,constexp,
       pgentype;
 
@@ -66,6 +66,35 @@ interface
 
     { parses the body of a `sync` statement (`sync` already consumed) }
     function parse_sync_block:tnode;
+
+    type
+      { where the variables of type patterns (`X is T var V`) of one statement,
+        or of one branch of match, live }
+      ppatternscope = ^tpatternscope;
+      tpatternscope = record
+        outer : ppatternscope;
+        { the symtable on top when the scope began }
+        base : tsymtable;
+        { made and pushed for the first variable; nil while there is none }
+        st : tblocksymtable;
+        { a declaration: the variables go where the declared one goes }
+        direct : boolean;
+        { a branch: the statement around it clears the variables }
+        is_branch : boolean;
+        { clears the variables before the statement; nil while there is none }
+        inits : tblocknode;
+        laststat : tstatementnode;
+      end;
+
+    procedure begin_pattern_scope(out scope:tpatternscope;direct,is_branch:boolean);
+    { the statement with what its pattern variables need around it }
+    function end_pattern_scope(var scope:tpatternscope;code:tnode):tnode;
+    { whether "Value is T" is a type pattern in match: an object tested against
+      the class or interface type that typenode names }
+    function is_type_pattern(value,typenode:tnode):boolean;
+    { "value is T var Name", with the scanner on VAR: whether it is, and Name
+      holds the value as a T, nil when it is not. Takes both nodes }
+    function parse_type_pattern_var(value,typenode:tnode):tnode;
 
     procedure string_dec(var def: tdef; allowtypedef: boolean);
 
@@ -108,18 +137,21 @@ implementation
        verbose,
        systems,widestr,
        { symtable }
-       symconst,symtable,symcpu,defutil,defcmp,
+       symconst,symcpu,defutil,defcmp,
        { module }
-       fmodule,ppu,
+       fmodule,ppu,ngenutil,
        { pass 1 }
        pass_1,htypechk,
-       nmat,nadd,nmem,nset,ncnv,ninl,ncon,nld,nflw,nbas,nutils,
+       nmat,nadd,nmem,nset,ncnv,ninl,ncon,nld,nflw,nutils,
        { parser }
        scanner,
        pbase,pstatmnt,pinline,ptype,pgenutil,psub,procdefutil,procinfo,cpuinfo
        ;
 
     function sub_expr(pred_level:Toperator_precedence;flags:texprflags;factornode:tnode):tnode;forward;
+    function postfixoperators(var p1:tnode;var again:boolean;getaddr:boolean): boolean;forward;
+    procedure handle_procvar(pv : tprocvardef;var p2 : tnode);forward;
+    procedure handle_funcref(fr:tobjectdef;var p2:tnode);forward;
     function exit_tuple_body(out block:tnode;out single_expr:tnode):boolean;forward;
     function try_inc_dec_property_rewrite(getter_call:tcallnode;delta:tnode;is_dec:boolean):tnode;forward;
 
@@ -128,6 +160,489 @@ implementation
        anon_inherited : boolean = false;
        { last def found, only used by anon. inherited calls to insert proper type casts }
        srdef : tdef = nil;
+       current_pattern_scope : ppatternscope = nil;
+
+
+{****************************************************************************
+                               Type patterns
+****************************************************************************}
+
+    procedure begin_pattern_scope(out scope:tpatternscope;direct,is_branch:boolean);
+      begin
+        fillchar(scope,sizeof(scope),0);
+        scope.outer:=current_pattern_scope;
+        scope.base:=symtablestack.top;
+        scope.direct:=direct;
+        scope.is_branch:=is_branch;
+        current_pattern_scope:=@scope;
+      end;
+
+
+    function end_pattern_scope(var scope:tpatternscope;code:tnode):tnode;
+      begin
+        result:=code;
+        current_pattern_scope:=scope.outer;
+        if assigned(scope.st) then
+          begin
+            symtablestack.pop(scope.st);
+            if not assigned(current_procinfo.procdef.blocklocalsymtables) then
+              current_procinfo.procdef.blocklocalsymtables:=tfpobjectlist.create(true);
+            current_procinfo.procdef.blocklocalsymtables.add(scope.st);
+          end;
+        if not assigned(scope.inits) then
+          exit;
+        addstatement(scope.laststat,code);
+        include(scope.inits.blocknodeflags,bnf_defer_transparent);
+        if assigned(scope.st) then
+          begin
+            { the debugger shows the variables for this block }
+            exclude(scope.inits.blocknodeflags,bnf_strippable);
+            scope.inits.blocksymtable:=scope.st;
+          end;
+        result:=scope.inits;
+        do_typecheckpass(result);
+      end;
+
+
+    { the type a type node names, nil for another node }
+    function type_of_typenode(n:tnode):tdef;
+      begin
+        result:=nil;
+        if n.nodetype=typen then
+          result:=ttypenode(n).typedef
+        else if (n.nodetype=loadvmtaddrn) and
+           (tloadvmtaddrnode(n).left.nodetype=typen) then
+          result:=ttypenode(tloadvmtaddrnode(n).left).typedef;
+      end;
+
+
+    function is_type_pattern(value,typenode:tnode):boolean;
+      var
+        def : tdef;
+      begin
+        def:=type_of_typenode(typenode);
+        result:=assigned(def) and assigned(value.resultdef) and
+          is_class_or_interface_or_dispinterface(def) and
+          is_class_or_interface_or_dispinterface(value.resultdef);
+      end;
+
+
+    function parse_type_pattern_var(value,typenode:tnode):tnode;
+      var
+        def : tdef;
+        name : string;
+        vs : tabstractnormalvarsym;
+        scope,initscope : ppatternscope;
+        st : tsymtable;
+        stat : tstatementnode;
+        valuetemp : ttempcreatenode;
+        named,typepara : tnode;
+        helper : string;
+      begin
+        consume(_VAR);
+        name:=current_scanner.orgpattern;
+        def:=type_of_typenode(typenode);
+        scope:=current_pattern_scope;
+        if (current_scanner.token<>_ID) or not assigned(scope) or
+           not assigned(current_procinfo) then
+          begin
+            if current_scanner.token<>_ID then
+              consume(_ID)
+            else
+              begin
+                Message(parser_e_syntax_error);
+                consume(_ID);
+              end;
+            value.free;
+            typenode.free;
+            exit(cerrornode.create);
+          end;
+        { the variable }
+        if not scope^.direct and (symtablestack.top=scope^.base) then
+          begin
+            scope^.st:=tblocksymtable.create(symtablestack.top);
+            scope^.st.for_patterns:=true;
+            symtablestack.push(scope^.st);
+          end;
+        st:=symtablestack.top;
+        if not(st.symtabletype in [localsymtable,staticsymtable,blocksymtable]) then
+          begin
+            Message(parser_e_syntax_error);
+            consume(_ID);
+            value.free;
+            typenode.free;
+            exit(cerrornode.create);
+          end;
+        if st.symtabletype=staticsymtable then
+          vs:=cstaticvarsym.create(name,vs_value,def,[])
+        else
+          vs:=clocalvarsym.create(name,vs_value,def,[]);
+        vs.register_sym;
+        st.insertsym(vs);
+        if vs.typ=staticvarsym then
+          cnodeutils.insertbssdata(tstaticvarsym(vs));
+        consume(_ID);
+        { the body of a generic is only read; its specialization is compiled }
+        if df_generic in current_procinfo.procdef.defoptions then
+          exit(cisnode.create(value,typenode));
+        do_typecheckpass(value);
+        maybe_call_procvar(value,true);
+        do_typecheckpass(value);
+        if not is_type_pattern(value,typenode) then
+          begin
+            if (value.nodetype<>errorn) and (value.resultdef.typ<>errordef) then
+              MessagePos1(typenode.fileinfo,type_e_class_or_interface_type_expected,
+                def.typename);
+            value.free;
+            typenode.free;
+            exit(cerrornode.create);
+          end;
+        { a test that is skipped (the right side of AND) leaves it nil }
+        initscope:=scope;
+        while initscope^.is_branch and assigned(initscope^.outer) do
+          initscope:=initscope^.outer;
+        if not assigned(initscope^.inits) then
+          initscope^.inits:=internalstatements(initscope^.laststat);
+        addstatement(initscope^.laststat,cassignmentnode.create(
+          cloadnode.create(vs,vs.owner),cnilnode.create));
+        { Value:=value;
+          if Value is T then Name:=T(Value) else Name:=nil;
+          Result:=Name<>nil
+          An interface is asked for once: a test of its own would release, and
+          so free, an object that no interface variable holds yet }
+        result:=internalstatements(stat);
+        named:=cloadnode.create(vs,vs.owner);
+        if is_class(def) and is_class(value.resultdef) then
+          begin
+            valuetemp:=ctempcreatenode.create(value.resultdef,value.resultdef.size,tt_persistent,true);
+            addstatement(stat,valuetemp);
+            addstatement(stat,cassignmentnode.create(ctemprefnode.create(valuetemp),value));
+            addstatement(stat,cifnode.create(
+              cisnode.create(ctemprefnode.create(valuetemp),typenode),
+              cassignmentnode.create(named,
+                ctypeconvnode.create_explicit(ctemprefnode.create(valuetemp),def)),
+              cassignmentnode.create(named.getcopy,cnilnode.create)));
+            addstatement(stat,ctempdeletenode.create(valuetemp));
+          end
+        else
+          begin
+            if is_class(def) then
+              begin
+                helper:='fpc_intf_cast_class';
+                if typenode.nodetype=typen then
+                  typenode:=cloadvmtaddrnode.create(typenode);
+                typepara:=typenode;
+              end
+            else
+              begin
+                if is_class(value.resultdef) then
+                  helper:='fpc_class_cast_intf'
+                else
+                  helper:='fpc_intf_cast';
+                if not(oo_has_valid_guid in tobjectdef(def).objectoptions) then
+                  begin
+                    MessagePos1(typenode.fileinfo,type_e_interface_has_no_guid,def.typename);
+                    value.free;
+                    typenode.free;
+                    named.free;
+                    result.free;
+                    exit(cerrornode.create);
+                  end;
+                typepara:=cguidconstnode.create(tobjectdef(def).iidguid^);
+                typenode.free;
+              end;
+            addstatement(stat,cassignmentnode.create(named,
+              ccallnode.createinternres(helper,
+                ccallparanode.create(typepara,ccallparanode.create(
+                  ctypeconvnode.create_internal(value,voidpointertype),nil)),def)));
+          end;
+        addstatement(stat,caddnode.create(unequaln,cloadnode.create(vs,vs.owner),cnilnode.create));
+      end;
+
+
+    function at_postfix_operator:boolean;
+      begin
+        result:=(current_scanner.token in postfixoperator_tokens) or
+          (current_scanner.token=_QUEST);
+      end;
+
+
+{****************************************************************************
+                       Null conditional and coalescing
+****************************************************************************}
+
+    { a value that can be nil: what `?.` and `??` test }
+    function is_nilable(def:tdef):boolean;
+      begin
+        result:=is_class_or_interface_or_dispinterface(def) or
+          is_dynamic_array(def) or
+          (def.typ in [pointerdef,procvardef,classrefdef]);
+      end;
+
+
+    function is_undefined_in_generic(n:tnode):boolean;
+      begin
+        result:=(n.nodetype=errorn) or not assigned(n.resultdef) or
+          (n.resultdef.typ in [undefineddef,errordef]);
+      end;
+
+
+    { n<>nil. A procedural value is not called for it }
+    function not_nil_test(n:tnode):tnode;
+      begin
+        if assigned(n.resultdef) and
+           ((n.resultdef.typ=procvardef) or is_invokable(n.resultdef)) then
+          begin
+            include(n.flags,nf_load_procvar);
+            result:=cinlinenode.create(in_assigned_x,false,ccallparanode.create(n,nil));
+          end
+        else
+          result:=caddnode.create(unequaln,n,cnilnode.create);
+      end;
+
+
+    function temp_value(temp:ttempcreatenode):tnode;
+      begin
+        result:=ctemprefnode.create(temp);
+        do_typecheckpass(result);
+        if (temp.tempinfo^.typedef.typ=procvardef) or
+           is_invokable(temp.tempinfo^.typedef) then
+          include(result.flags,nf_load_procvar);
+      end;
+
+
+    { `n?.Member`, `n?[Index]`, `Event?.(Args)`, with the scanner on the `?`:
+      n once, then the rest of the chain only if it is not nil. The value is
+      that of the chain, or the default of its type; a call without a result
+      and an assignment have none }
+    function parse_null_conditional(n:tnode;getaddr:boolean):tnode;
+      var
+        block : tblocknode;
+        stat : tstatementnode;
+        ntemp,restemp : ttempcreatenode;
+        rest,test,value : tnode;
+        again : boolean;
+        oldprocvardef : tprocvardef;
+        oldfuncrefdef : tobjectdef;
+
+      function value_again:tnode;
+        begin
+          if assigned(ntemp) then
+            exit(temp_value(ntemp));
+          result:=n.getcopy;
+          do_typecheckpass(result);
+        end;
+
+      procedure keep_value;
+        begin
+          test:=value_again;
+          if not assigned(ntemp) then
+            begin
+              n.free;
+              exit;
+            end;
+          addstatement(stat,ntemp);
+          addstatement(stat,cassignmentnode.create(ctemprefnode.create(ntemp),n));
+        end;
+
+      procedure drop_value;
+        begin
+          if not assigned(ntemp) then
+            exit;
+          { an object held by an interface is not kept until the routine ends }
+          if is_managed_type(ntemp.tempinfo^.typedef) and
+             is_interfacecom_or_dispinterface(ntemp.tempinfo^.typedef) then
+            addstatement(stat,cassignmentnode.create(ctemprefnode.create(ntemp),cnilnode.create));
+          addstatement(stat,ctempdeletenode.create(ntemp));
+        end;
+
+      begin
+        consume(_QUEST);
+        { the caller reads the member }
+        if is_undefined_in_generic(n) then
+          exit(n);
+        if not is_nilable(n.resultdef) then
+          begin
+            Comment(V_Error,'The value before `?.` is never nil: a '+n.resultdef.typename);
+            exit(n);
+          end;
+        if getaddr then
+          Comment(V_Error,'`@` cannot take the address of a `?.` expression');
+        oldprocvardef:=getprocvardef;
+        oldfuncrefdef:=getfuncrefdef;
+        { a local variable or parameter is read twice, anything else once }
+        if (n.nodetype=loadn) and
+           (tloadnode(n).symtableentry.typ in [localvarsym,paravarsym]) then
+          ntemp:=nil
+        else
+          ntemp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+        if (n.resultdef.typ=procvardef) or is_invokable(n.resultdef) then
+          include(n.flags,nf_load_procvar);
+        block:=internalstatements(stat);
+        rest:=value_again;
+        if (current_scanner.token=_POINT) and
+           ((n.resultdef.typ=procvardef) or is_invokable(n.resultdef)) then
+          begin
+            { Event?.(Sender) and Event?.Invoke(Sender) }
+            getprocvardef:=nil;
+            getfuncrefdef:=nil;
+            consume(_POINT);
+            if (current_scanner.token=_ID) and (current_scanner.pattern='INVOKE') then
+              consume(_ID);
+            if current_scanner.token<>_LKLAMMER then
+              consume(_LKLAMMER);
+          end;
+        again:=true;
+        postfixoperators(rest,again,false);
+        getprocvardef:=oldprocvardef;
+        getfuncrefdef:=oldfuncrefdef;
+        do_typecheckpass(rest);
+        if (current_scanner.token=_ASSIGNMENT) and (rest.nodetype<>errorn) and
+           not is_void(rest.resultdef) then
+          begin
+            { a field: a property has read its value already }
+            consume(_ASSIGNMENT);
+            if rest.resultdef.typ=procvardef then
+              getprocvardef:=tprocvardef(rest.resultdef)
+            else if is_invokable(rest.resultdef) then
+              getfuncrefdef:=tobjectdef(rest.resultdef);
+            value:=sub_expr(opcompare,[ef_accept_equal],nil);
+            if assigned(getprocvardef) then
+              handle_procvar(getprocvardef,value)
+            else if assigned(getfuncrefdef) then
+              handle_funcref(getfuncrefdef,value);
+            getprocvardef:=oldprocvardef;
+            getfuncrefdef:=oldfuncrefdef;
+            rest:=cassignmentnode.create(rest,value);
+            do_typecheckpass(rest);
+          end;
+        if (rest.nodetype=errorn) or (rest.resultdef.typ=errordef) then
+          begin
+            n.free;
+            ntemp.free;
+            block.free;
+            exit(rest);
+          end;
+        if is_void(rest.resultdef) then
+          begin
+            keep_value;
+            addstatement(stat,cifnode.create(not_nil_test(test),rest,nil));
+            drop_value;
+          end
+        else
+          begin
+            maybe_call_procvar(rest,false);
+            do_typecheckpass(rest);
+            restemp:=ctempcreatenode.create(rest.resultdef,rest.resultdef.size,tt_persistent,true);
+            addstatement(stat,restemp);
+            keep_value;
+            addstatement(stat,cifnode.create(not_nil_test(test),
+              cassignmentnode.create(ctemprefnode.create(restemp),rest),
+              cassignmentnode.create(ctemprefnode.create(restemp),
+                geninlinenode(in_default_x,false,ctypenode.create(rest.resultdef)))));
+            drop_value;
+            addstatement(stat,ctempdeletenode.create_normal_temp(restemp));
+            addstatement(stat,ctemprefnode.create(restemp));
+            include(block.blocknodeflags,bnf_null_conditional);
+            exclude(block.blocknodeflags,bnf_strippable);
+          end;
+        result:=block;
+        do_typecheckpass(result);
+      end;
+
+
+    { the default value of the chain n replaced by value, in each link }
+    procedure replace_chain_default(n:tnode;value:tnode);
+      var
+        stat : tstatementnode;
+        restemp : ttempcreatenode;
+        test : tifnode;
+        inner : tnode;
+      begin
+        restemp:=nil;
+        test:=nil;
+        stat:=tstatementnode(tblocknode(n).left);
+        while assigned(stat) and not assigned(test) do
+          begin
+            if not assigned(restemp) and (stat.left.nodetype=tempcreaten) then
+              restemp:=ttempcreatenode(stat.left);
+            if stat.left.nodetype=ifn then
+              test:=tifnode(stat.left);
+            stat:=tstatementnode(stat.right);
+          end;
+        if not assigned(restemp) or not assigned(test) then
+          internalerror(2027010101);
+        inner:=test.right;
+        if (inner.nodetype=assignn) and
+           (tassignmentnode(inner).right.nodetype=blockn) and
+           (bnf_null_conditional in tblocknode(tassignmentnode(inner).right).blocknodeflags) then
+          replace_chain_default(tassignmentnode(inner).right,value.getcopy);
+        test.t1.free;
+        if value.nodetype=raisen then
+          test.t1:=value
+        else
+          test.t1:=cassignmentnode.create(ctemprefnode.create(restemp),value);
+        do_typecheckpass(test.t1);
+      end;
+
+
+    { left ?? right, where right may be a raise }
+    function build_coalesce(left,right:tnode):tnode;
+      var
+        def : tdef;
+        block : tblocknode;
+        stat : tstatementnode;
+        restemp : ttempcreatenode;
+        instead : tnode;
+      begin
+        do_typecheckpass(left);
+        do_typecheckpass(right);
+        if is_undefined_in_generic(left) or
+           ((right.nodetype<>raisen) and is_undefined_in_generic(right)) then
+          begin
+            right.free;
+            exit(left);
+          end;
+        def:=left.resultdef;
+        if not is_nilable(def) then
+          begin
+            if (left.nodetype=blockn) and
+               (bnf_null_conditional in tblocknode(left).blocknodeflags) then
+              replace_chain_default(left,right)
+            else
+              begin
+                Comment(V_Error,'The left side of `??` is never nil: a '+def.typename);
+                right.free;
+              end;
+            exit(left);
+          end;
+        { the more general of two classes or interfaces }
+        if (right.nodetype<>raisen) and (def.typ=objectdef) and
+           (right.resultdef.typ=objectdef) and
+           def_is_related(tobjectdef(def),tobjectdef(right.resultdef)) then
+          def:=right.resultdef;
+        block:=internalstatements(stat);
+        restemp:=ctempcreatenode.create(def,def.size,tt_persistent,true);
+        addstatement(stat,restemp);
+        if (left.resultdef.typ=procvardef) or is_invokable(left.resultdef) then
+          include(left.flags,nf_load_procvar);
+        addstatement(stat,cassignmentnode.create(ctemprefnode.create(restemp),left));
+        if right.nodetype=raisen then
+          instead:=right
+        else
+          begin
+            if def.typ=procvardef then
+              handle_procvar(tprocvardef(def),right)
+            else if is_invokable(def) then
+              handle_funcref(tobjectdef(def),right);
+            instead:=cassignmentnode.create(ctemprefnode.create(restemp),right);
+          end;
+        addstatement(stat,cifnode.create(not_nil_test(temp_value(restemp)),nil,instead));
+        addstatement(stat,ctempdeletenode.create_normal_temp(restemp));
+        addstatement(stat,temp_value(restemp));
+        exclude(block.blocknodeflags,bnf_strippable);
+        result:=block;
+      end;
 
     procedure string_dec(var def:tdef; allowtypedef: boolean);
     { reads a string type with optional length }
@@ -2278,6 +2793,36 @@ implementation
       end;
 
 
+    { target ??= value: the value is assigned only if the target is nil, and
+      both the target's parts and the value are evaluated once at most }
+    function null_coalescing_assignment(target,value:tnode):tnode;
+      var
+        op : tswapoperand;
+        block : tblocknode;
+        stat : tstatementnode;
+        temps : tfplist;
+        i : longint;
+      begin
+        if not analyze_swap_operand(target,op) or
+           (not assigned(op.prop) and not valid_for_assignment(op.n,true)) then
+          begin
+            target.free;
+            value.free;
+            exit(cerrornode.create);
+          end;
+        temps:=tfplist.create;
+        block:=internalstatements(stat);
+        prepare_swap_operand(op,stat,temps,true);
+        addstatement(stat,cifnode.create(not_nil_test(swap_operand_read(op)),nil,
+          swap_operand_write(op,value)));
+        for i:=temps.count-1 downto 0 do
+          addstatement(stat,ctempdeletenode.create(ttempcreatenode(temps[i])));
+        temps.free;
+        op.n.free;
+        result:=block;
+      end;
+
+
     function tuple_destructure_assignment(targets:tfplist;const fields:array of tfieldvarsym;initexpr:tnode):tnode;
       var
         ops : array of tswapoperand;
@@ -3433,6 +3978,13 @@ implementation
          end;
         { handle token }
         case current_scanner.token of
+          _QUEST:
+            begin
+              p1:=parse_null_conditional(p1,getaddr);
+              { it read the whole chain, unless the value before it is wrong }
+              again:=current_scanner.token in [_POINT,_LECKKLAMMER];
+              result:=true;
+            end;
           _CARET:
              begin
                consume(_CARET);
@@ -5167,6 +5719,131 @@ implementation
            inline anon, expose) accumulates every carrier's own offset along
            the chain before descending into its record. caller has not
            consumed the OFFSETOF token yet. }
+         { NameOf(Name), NameOf(Unit.Name), NameOf(Type.Member),
+           NameOf(Variable.Member): the last name, as it is declared }
+         function parse_nameof: tnode;
+           var
+             sym : tsym;
+             symtab : tsymtable;
+             def : tdef;
+             name : string;
+             t : ttoken;
+             depth : longint;
+
+           { what the members after a dot are looked up in; nil: not known }
+           function def_of(s: tsym): tdef;
+             begin
+               case s.typ of
+                 typesym:
+                   result:=ttypesym(s).typedef;
+                 staticvarsym,localvarsym,paravarsym,fieldvarsym:
+                   result:=tabstractvarsym(s).vardef;
+                 propertysym:
+                   result:=tpropertysym(s).propdef;
+                 procsym:
+                   result:=tprocdef(tprocsym(s).procdeflist[0]).returndef;
+                 else
+                   result:=nil;
+               end;
+               if assigned(result) and (result.typ=pointerdef) then
+                 result:=tpointerdef(result).pointeddef;
+               if assigned(result) and (result.typ=classrefdef) then
+                 result:=tclassrefdef(result).pointeddef;
+             end;
+
+           { a name of a generic is stored with the count of its parameters }
+           function declared_name(s: tsym; const written: string): string;
+             begin
+               if (pos('$',s.realname)>0) or (upper(s.realname)<>upper(written)) then
+                 result:=written
+               else
+                 result:=s.realname;
+             end;
+
+           procedure skip_type_arguments;
+             begin
+               if not(current_scanner.token in [_LT,_LSHARPBRACKET]) then
+                 exit;
+               depth:=0;
+               repeat
+                 if current_scanner.token in [_LT,_LSHARPBRACKET] then
+                   inc(depth)
+                 else if current_scanner.token in [_GT,_RSHARPBRACKET] then
+                   dec(depth);
+                 consume(current_scanner.token);
+               until (depth=0) or (current_scanner.token in [_EOF,_SEMICOLON]);
+             end;
+
+           begin
+             consume(_ID);
+             consume(_LKLAMMER);
+             name:=current_scanner.orgpattern;
+             if current_scanner.token<>_ID then
+               begin
+                 consume(_ID);
+                 exit(cerrornode.create);
+               end;
+             searchsym(current_scanner.pattern,sym,symtab);
+             consume(_ID);
+             if not assigned(sym) then
+               begin
+                 identifier_not_found(name);
+                 if try_to_consume(_RKLAMMER) then
+                   ;
+                 exit(cerrornode.create);
+               end;
+             if try_consume_unitsym_no_specialize(sym,symtab,t,[],name) then
+               begin
+                 name:=current_scanner.orgpattern;
+                 consume(t);
+                 if not assigned(sym) then
+                   begin
+                     identifier_not_found(name);
+                     if try_to_consume(_RKLAMMER) then
+                       ;
+                     exit(cerrornode.create);
+                   end;
+               end;
+             name:=declared_name(sym,name);
+             addsymref(sym);
+             skip_type_arguments;
+             while try_to_consume(_POINT) do
+               begin
+                 name:=current_scanner.orgpattern;
+                 if current_scanner.token<>_ID then
+                   begin
+                     consume(_ID);
+                     exit(cerrornode.create);
+                   end;
+                 if assigned(sym) then
+                   begin
+                     def:=def_of(sym);
+                     if assigned(def) and (def.typ=undefineddef) then
+                       sym:=nil
+                     else
+                       begin
+                         sym:=nil;
+                         if assigned(def) then
+                           if def.typ in [objectdef,recorddef] then
+                             sym:=search_struct_member(tabstractrecorddef(def),current_scanner.pattern)
+                           else if def.typ=enumdef then
+                             sym:=tsym(tenumdef(def).symtable.find(current_scanner.pattern));
+                         if assigned(sym) then
+                           begin
+                             name:=declared_name(sym,name);
+                             addsymref(sym);
+                           end
+                         else
+                           Message1(sym_e_id_no_member,name);
+                       end;
+                   end;
+                 consume(_ID);
+                 skip_type_arguments;
+               end;
+             consume(_RKLAMMER);
+             result:=cstringconstnode.createpchar(@name[1],length(name),nil);
+           end;
+
          function parse_offsetof_like_intrinsic(in_bits: boolean): tnode;
            { shared walker for offsetof() and bitoffsetof().
 
@@ -5529,6 +6206,21 @@ implementation
                if not assigned(srsym) then
                  begin
                    p1:=inline_swapvalues;
+                   again:=false;
+                   exit;
+                 end;
+             end;
+
+           { NameOf(X): the name of a declaration as text, which follows a
+             rename. A NameOf in scope is that one }
+           if (current_scanner.token=_ID) and
+              (m_unleashed in current_settings.modeswitches) and
+              (current_scanner.pattern='NAMEOF') then
+             begin
+               searchsym(current_scanner.pattern,srsym,srsymtable);
+               if not assigned(srsym) then
+                 begin
+                   p1:=parse_nameof;
                    again:=false;
                    exit;
                  end;
@@ -6649,7 +7341,7 @@ implementation
                        interp_temp));
                      addstatement(interp_stmt,ctemprefnode.create(interp_temp));
                    end;
-                 if current_scanner.token in postfixoperator_tokens then
+                 if at_postfix_operator then
                    begin
                      again:=true;
                      postfixoperators(p1,again,getaddr);
@@ -6667,7 +7359,7 @@ implementation
                    pansichar(current_scanner.cstringpattern),
                    length(current_scanner.cstringpattern));
                  consume(_CSTRING);
-                 if current_scanner.token in postfixoperator_tokens then
+                 if at_postfix_operator then
                    begin
                      again:=true;
                      postfixoperators(p1,again,getaddr);
@@ -6704,7 +7396,7 @@ implementation
                  else
                    p1:=cstringconstnode.createunistr(current_scanner.patternw);
                  consume(_CWSTRING);
-                 if current_scanner.token in postfixoperator_tokens then
+                 if at_postfix_operator then
                    begin
                      again:=true;
                      postfixoperators(p1,again,getaddr);
@@ -6737,7 +7429,7 @@ implementation
                   end
                  else
                   p1:=factor(true,[]);
-                 if (current_scanner.token in postfixoperator_tokens) and
+                 if at_postfix_operator and
                    { TP7 ugliness: @proc^ is parsed as (@proc)^, but @notproc^
                      is parsed as @(notproc^) }
                     not
@@ -6761,7 +7453,7 @@ implementation
                  if assigned(getprocvardef) and
                     (taddrnode(p1).left.nodetype = loadn) then
                    taddrnode(p1).getprocvardef:=getprocvardef;
-                 if (current_scanner.token in postfixoperator_tokens) then
+                 if at_postfix_operator then
                   begin
                     again:=true;
                     postfixoperators(p1,again,getaddr);
@@ -6798,7 +7490,7 @@ implementation
                    tunaryminusnode(p1).unparenthesizedsign:=false;
                  { it's not a good solution
                    but (a+b)^ makes some problems  }
-                 if current_scanner.token in postfixoperator_tokens then
+                 if at_postfix_operator then
                   begin
                     again:=true;
                     postfixoperators(p1,again,getaddr);
@@ -7572,6 +8264,18 @@ implementation
                             (pred_level<>highest_precedence) then
                            p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
                          ptmp:=p2;
+                         if (current_scanner.token=_VAR) and istypenode(p2) and
+                            not is_not_op and
+                            (m_unleashed in current_settings.modeswitches) then
+                           begin
+                             p1:=parse_type_pattern_var(p1,p2);
+                             if pred_level<>highest_precedence then
+                               begin
+                                 p1.fileinfo:=filepos;
+                                 p1:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p1);
+                               end;
+                             continue;
+                           end;
                          p1:=cisnode.create(p1,p2);
                          if is_not_op then
                            p1:=cnotnode.create(p1);
@@ -7669,6 +8373,19 @@ implementation
                 goto SubExprStart;}
               end else
                 message(parser_e_illegal_expression);
+          end;
+        { it binds tighter than a comparison and looser than + and OR, and
+          groups from the right }
+        if (pred_level=opaddition) and (current_scanner.token=_QUESTQUEST) then
+          begin
+            filepos:=current_tokenpos;
+            consume(_QUESTQUEST);
+            if current_scanner.token=_RAISE then
+              p2:=raise_statement
+            else
+              p2:=sub_expr(opaddition,[ef_accept_equal],nil);
+            p1:=build_coalesce(p1,p2);
+            p1.fileinfo:=filepos;
           end;
         sub_expr:=p1;
       end;
@@ -8070,7 +8787,8 @@ implementation
             dotypecheck then
           do_typecheckpass(p1);
          filepos:=current_tokenpos;
-         if current_scanner.token in [_ASSIGNMENT,_PLUSASN,_MINUSASN,_ANDASN,_ORASN,_STARASN,_SLASHASN,_MODASN,_DIVASN,_XORASN,_SHLASN,_SHRASN] then
+         if (current_scanner.token in [_ASSIGNMENT,_PLUSASN,_MINUSASN,_ANDASN,_ORASN,_STARASN,_SLASHASN,_MODASN,_DIVASN,_XORASN,_SHLASN,_SHRASN]) or
+            (current_scanner.token=_QUESTQUESTASN) then
            afterassignment:=true;
          updatefpos:=true;
          case current_scanner.token of
@@ -8121,6 +8839,41 @@ implementation
                     else
                       p1:=cassignmentnode.create(p1,p2);
                   end;
+             end;
+           _QUESTQUESTASN :
+             begin
+               consume(_QUESTQUESTASN);
+               do_typecheckpass(p1);
+               if is_undefined_in_generic(p1) then
+                 begin
+                   p1.free;
+                   p1:=sub_expr(opcompare,[ef_accept_equal],nil);
+                   p1.free;
+                   p1:=cnothingnode.create;
+                 end
+               else
+                 begin
+                   if p1.resultdef.typ=procvardef then
+                     getprocvardef:=tprocvardef(p1.resultdef)
+                   else if is_invokable(p1.resultdef) then
+                     getfuncrefdef:=tobjectdef(p1.resultdef);
+                   p2:=sub_expr(opcompare,[ef_accept_equal],nil);
+                   if assigned(getprocvardef) then
+                     handle_procvar(getprocvardef,p2)
+                   else if assigned(getfuncrefdef) then
+                     handle_funcref(getfuncrefdef,p2);
+                   getprocvardef:=nil;
+                   getfuncrefdef:=nil;
+                   if is_nilable(p1.resultdef) then
+                     p1:=null_coalescing_assignment(p1,p2)
+                   else
+                     begin
+                       Comment(V_Error,'The left side of `??=` is never nil: a '+p1.resultdef.typename);
+                       p1.free;
+                       p2.free;
+                       p1:=cerrornode.create;
+                     end;
+                 end;
              end;
            _PLUSASN :
              begin

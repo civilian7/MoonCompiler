@@ -7663,6 +7663,29 @@ type
                else
                 Illegal_Char(c);
 
+             '?' :
+               if (m_unleashed in current_settings.modeswitches) and
+                  (nextchar in ['.','[','?']) then
+                 begin
+                   readchar;
+                   if c<>'?' then
+                     token:=_QUEST
+                   else
+                     begin
+                       readchar;
+                       if c='=' then
+                         begin
+                           readchar;
+                           token:=_QUESTQUESTASN;
+                         end
+                       else
+                         token:=_QUESTQUEST;
+                     end;
+                   goto exit_label;
+                 end
+               else
+                 Illegal_Char(c);
+
              '=' :
                begin
                  readchar;

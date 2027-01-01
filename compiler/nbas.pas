@@ -173,7 +173,11 @@ interface
          { exact wrapper emitted by tvecnode.gen_array_rangecheck for an
            open-array access; preserves the check/access relationship for
            later structural range proofs }
-         bnf_open_array_rangecheck
+         bnf_open_array_rangecheck,
+         { the value of `A?.B`: its statements are the result's temp, the temp
+           of A, the assignment to that, and the test whose else branch gives
+           the default value, which `??` replaces }
+         bnf_null_conditional
        );
 
        TBlockNodeFlags = set of TBlockNodeFlag;

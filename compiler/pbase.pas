@@ -434,7 +434,7 @@ implementation
             _EQ,_NE,_LT,_GT,_LTE,_GTE,_STAR,_SLASH,_STARSTAR,_SYMDIF,_PIPE,_AMPERSAND,
             _OP_AS,_OP_IN,_OP_IS,_OP_OR,_OP_AND,_OP_DIV,_OP_MOD,_OP_SHL,_OP_SHR,_OP_XOR,
             _OF,_DO,_THEN,_ELSE,_OTHERWISE,_TO,_DOWNTO,_UNTIL,_EXCEPT,_FINALLY,_END,
-            _INTERP_EXPR_END,_EOF:
+            _QUEST,_QUESTQUEST,_QUESTQUESTASN,_INTERP_EXPR_END,_EOF:
               result:=true;
             else
               result:=false;

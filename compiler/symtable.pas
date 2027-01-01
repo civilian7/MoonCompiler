@@ -336,6 +336,9 @@ interface
             the debugger shows only variables visible in the current scope. }
           dbg_begin_label,
           dbg_end_label : TAsmLabel;
+          { it holds the variables of type patterns (`X is T var V`): one of an
+            enclosing pattern may have the same name }
+          for_patterns : boolean;
           constructor create(aparentst: TSymtable);
           function checkduplicate(var hashedid:THashedIDString;sym:TSymEntry):boolean;override;
        end;
@@ -3710,7 +3713,11 @@ implementation
         st:=blockparentst;
         while assigned(st) and (st.symtabletype=blocksymtable) do
           begin
-            hsym:=tsym(st.FindWithHash(hashedid));
+            { `if X is TA var V then ... else if X is TB var V then` }
+            if for_patterns and tblocksymtable(st).for_patterns then
+              hsym:=nil
+            else
+              hsym:=tsym(st.FindWithHash(hashedid));
             if assigned(hsym) then
               begin
                 DuplicateSym(hashedid,sym,hsym,false);

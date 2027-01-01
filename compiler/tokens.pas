@@ -334,7 +334,12 @@ type
     _INTERP_START,
     _INTERP_EXPR_END,
     _INTERP_END,
-    _INTERP_FRAG
+    _INTERP_FRAG,
+    { null conditional: '?' before '.' or '[', '??', '??='. They stand beyond
+      255, where a set of tokens cannot hold them }
+    _QUEST,
+    _QUESTQUEST,
+    _QUESTQUESTASN
   );
 
   { sub_expr(opmultiply) is need to get -1 ** 4 to be
@@ -698,7 +703,10 @@ var
       (str:'$'''             ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'}'                ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:''''               ;special:true ;keyword:[m_none];op:NOTOKEN),
-      (str:''                 ;special:true ;keyword:[m_none];op:NOTOKEN)
+      (str:''                 ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'??'            ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'??='           ;special:true ;keyword:[m_none];op:NOTOKEN)
   );
 
 

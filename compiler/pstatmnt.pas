@@ -31,6 +31,7 @@ interface
 
     function statement_block(starttoken : ttoken) : tnode;
     function statement_expr(var p1 : tnode) : boolean;
+    function raise_statement : tnode;
 
     { parses exactly one statement - the headerless `sync <stmt>` body }
     function single_statement : tnode;
@@ -880,6 +881,79 @@ implementation
             end;
         end;
 
+      type
+        tcovered = record
+          first,last : TConstExprInt;
+        end;
+      var
+        { the constants that branches without a guard match }
+        covered : array of tcovered;
+
+      procedure cover(const first,last:TConstExprInt);
+        begin
+          setlength(covered,length(covered)+1);
+          covered[high(covered)].first:=first;
+          covered[high(covered)].last:=last;
+        end;
+
+      { the values of an enumeration or a Boolean that no branch matches, with
+        commas; '?' for any other type }
+      function missing_values(def:tdef) : string;
+
+        function is_covered(const value:TConstExprInt) : boolean;
+          var
+            i : longint;
+          begin
+            result:=false;
+            for i:=0 to high(covered) do
+              if (value>=covered[i].first) and (value<=covered[i].last) then
+                exit(true);
+          end;
+
+        procedure check(const value:TConstExprInt;const name:string);
+          begin
+            if is_covered(value) then
+              exit;
+            if result<>'' then
+              result:=result+', ';
+            result:=result+name;
+          end;
+
+        var
+          i : longint;
+          sym : tsym;
+        begin
+          result:='';
+          if is_boolean(def) then
+            begin
+              check(0,'False');
+              check(1,'True');
+            end
+          else if def.typ=enumdef then
+            begin
+              if assigned(tenumdef(def).basedef) then
+                begin
+                  { a subrange: its values are those of the whole type }
+                  for i:=0 to tenumdef(def).basedef.symtable.symlist.count-1 do
+                    begin
+                      sym:=tsym(tenumdef(def).basedef.symtable.symlist[i]);
+                      if (sym.typ=enumsym) and (tenumsym(sym).value>=tenumdef(def).min) and
+                         (tenumsym(sym).value<=tenumdef(def).max) then
+                        check(tenumsym(sym).value,sym.realname);
+                    end;
+                end
+              else
+                for i:=0 to tenumdef(def).symtable.symlist.count-1 do
+                  begin
+                    sym:=tsym(tenumdef(def).symtable.symlist[i]);
+                    if sym.typ=enumsym then
+                      check(tenumsym(sym).value,sym.realname);
+                  end;
+            end
+          else
+            result:='?';
+        end;
+
       function parse_branch_cond(has_subject:boolean;subject:tnode;out is_catchall:boolean) : tnode;
         { Parse pattern(s) for a branch. Subject mode supports comma-separated
           patterns (OR'd) and tuple patterns with _ wildcards. A bare `_`
@@ -901,6 +975,8 @@ implementation
               begin
                 hi:=comp_expr([ef_accept_equal]);
                 do_typecheckpass(hi);
+                if (subj=subject) and (lo.nodetype=ordconstn) and (hi.nodetype=ordconstn) then
+                  cover(tordconstnode(lo).value,tordconstnode(hi).value);
                 skip_lower:=false;
                 skip_upper:=false;
                 if is_ordinal(subj.resultdef) then
@@ -933,7 +1009,45 @@ implementation
                     caddnode.create(lten,subj.getcopy,hi));
               end
             else
-              result:=caddnode.create(equaln,subj.getcopy,lo);
+              begin
+                if (subj=subject) and (lo.nodetype=ordconstn) then
+                  cover(tordconstnode(lo).value,tordconstnode(lo).value);
+                result:=caddnode.create(equaln,subj.getcopy,lo);
+              end;
+          end;
+
+        { one pattern for subj: a value, First..Last, a comparison (`>= 90`),
+          a class or interface type an object is tested for, or that with a
+          variable (`TButton var Button`) }
+        function parse_pattern(subj:tnode):tnode;
+          var
+            pattern : tnode;
+            op : tnodetype;
+          begin
+            case current_scanner.token of
+              _LT : op:=ltn;
+              _LTE : op:=lten;
+              _GT : op:=gtn;
+              _GTE : op:=gten;
+              _NE : op:=unequaln;
+              else
+                op:=nothingn;
+            end;
+            if op<>nothingn then
+              begin
+                consume(current_scanner.token);
+                pattern:=comp_expr([]);
+                do_typecheckpass(pattern);
+                exit(caddnode.create(op,subj.getcopy,pattern));
+              end;
+            pattern:=comp_expr([ef_accept_equal]);
+            do_typecheckpass(pattern);
+            if current_scanner.token=_VAR then
+              result:=parse_type_pattern_var(subj.getcopy,pattern)
+            else if is_type_pattern(subj,pattern) then
+              result:=cisnode.create(subj.getcopy,pattern)
+            else
+              result:=build_match_cond(subj,pattern);
           end;
 
         var
@@ -1020,11 +1134,9 @@ implementation
                 end;
               { normal pattern with optional comma-separated OR; `_` is only
                 allowed as the FINAL element of the comma list }
-              pat:=comp_expr([ef_accept_equal]);
-              do_typecheckpass(pat);
               if has_subject then
                 begin
-                  result:=build_match_cond(subject,pat);
+                  result:=parse_pattern(subject);
                   while try_to_consume(_COMMA) do
                     begin
                       if is_wildcard_underscore then
@@ -1037,15 +1149,39 @@ implementation
                           result:=nil;
                           exit;
                         end;
-                      pat:=comp_expr([ef_accept_equal]);
-                      do_typecheckpass(pat);
-                      result:=caddnode.create(orn,result,
-                        build_match_cond(subject,pat));
+                      result:=caddnode.create(orn,result,parse_pattern(subject));
                     end;
                 end
               else
-                result:=pat;
+                begin
+                  result:=comp_expr([ef_accept_equal]);
+                  do_typecheckpass(result);
+                end;
             end;
+        end;
+
+      { the pattern and the guard after it, `Pattern when Condition` }
+      function parse_branch(has_subject:boolean;subject:tnode;out is_catchall:boolean) : tnode;
+        var
+          before : longint;
+          guard : tnode;
+        begin
+          before:=length(covered);
+          result:=parse_branch_cond(has_subject,subject,is_catchall);
+          if not has_subject or (current_scanner.token<>_ID) or
+             (current_scanner.pattern<>'WHEN') then
+            exit;
+          consume(_ID);
+          setlength(covered,before);
+          guard:=comp_expr([ef_accept_equal]);
+          if is_catchall then
+            result:=guard
+          else
+            begin
+              result:=caddnode.create(andn,result,guard);
+              include(taddnode(result).addnodeflags,anf_short_bool);
+            end;
+          is_catchall:=false;
         end;
 
       var
@@ -1053,8 +1189,16 @@ implementation
         fallthrough,has_subject,has_catchall,branch_catchall : boolean;
         stmts,exprstatements : tstatementnode;
         branch : tbranchtype;
-        resultvar : ttempcreatenode;
+        resultvar,subjecttemp : ttempcreatenode;
+        scope : tpatternscope;
+        missing : string;
+        exhaustive : boolean;
+        subjectblock : tblocknode;
+        subjectstat : tstatementnode;
       begin
+        covered:=nil;
+        exhaustive:=false;
+        subjecttemp:=nil;
         if is_expr then
           begin_branches(branch);
         consume(_MATCH);
@@ -1088,6 +1232,22 @@ implementation
                 set_varstate(subject,vs_read,[vsf_must_be_valid]);
                 consume(_OF);
                 firstcond:=nil;
+                { evaluated once. A variable is read where it is compared, as
+                  the branches of MATCH ALL may change it }
+                if not(subject.nodetype in [loadn,ordconstn,realconstn,stringconstn,setconstn,niln,errorn,typen]) and
+                   assigned(subject.resultdef) and
+                   not(subject.resultdef.typ in [undefineddef,errordef]) and
+                   not(assigned(current_procinfo) and
+                       (df_generic in current_procinfo.procdef.defoptions)) then
+                  begin
+                    subjecttemp:=ctempcreatenode.create(subject.resultdef,subject.resultdef.size,tt_persistent,true);
+                    subjectblock:=internalstatements(subjectstat);
+                    include(subjectblock.blocknodeflags,bnf_defer_transparent);
+                    addstatement(subjectstat,subjecttemp);
+                    addstatement(subjectstat,cassignmentnode.create(ctemprefnode.create(subjecttemp),subject));
+                    subject:=ctemprefnode.create(subjecttemp);
+                    do_typecheckpass(subject);
+                  end;
               end;
           end;
         if fallthrough then
@@ -1095,6 +1255,7 @@ implementation
             { fallthrough: independent if-statements in repeat..until true }
             stmtblock:=internalstatements(stmts);
             repeat
+              begin_pattern_scope(scope,false,true);
               if firstcond<>nil then
                 begin
                   cond:=firstcond;
@@ -1102,16 +1263,17 @@ implementation
                   branch_catchall:=false;
                 end
               else
-                cond:=parse_branch_cond(has_subject,subject,branch_catchall);
+                cond:=parse_branch(has_subject,subject,branch_catchall);
               consume(_COLON);
               if branch_catchall then
                 begin
-                  addstatement(stmts,statement);
+                  addstatement(stmts,end_pattern_scope(scope,statement));
                   if not(current_scanner.token in [_END]) then
                     consume(_SEMICOLON);
                   break;
                 end;
-              addstatement(stmts,cifnode.create(cond,statement,nil));
+              stmt:=statement;
+              addstatement(stmts,cifnode.create(cond,end_pattern_scope(scope,stmt),nil));
               if not(current_scanner.token in [_ELSE,_OTHERWISE,_END]) then
                 consume(_SEMICOLON);
             until current_scanner.token in [_ELSE,_OTHERWISE,_END];
@@ -1131,6 +1293,7 @@ implementation
             has_catchall:=false;
             ifchain:=nil;
             repeat
+              begin_pattern_scope(scope,false,true);
               if firstcond<>nil then
                 begin
                   cond:=firstcond;
@@ -1138,12 +1301,13 @@ implementation
                   branch_catchall:=false;
                 end
               else
-                cond:=parse_branch_cond(has_subject,subject,branch_catchall);
+                cond:=parse_branch(has_subject,subject,branch_catchall);
               consume(_COLON);
               if is_expr then
                 stmt:=branch_value(branch)
               else
                 stmt:=statement;
+              stmt:=end_pattern_scope(scope,stmt);
               if branch_catchall then
                 begin
                   has_catchall:=true;
@@ -1180,7 +1344,17 @@ implementation
             else
               begin
                 if is_expr and not has_catchall then
-                  Comment(V_Error,'`match` expression needs `_:`, `else` or `otherwise` to cover unmatched values');
+                  begin
+                    missing:='?';
+                    if has_subject and assigned(subject.resultdef) then
+                      missing:=missing_values(subject.resultdef);
+                    if missing='' then
+                      exhaustive:=true
+                    else if missing='?' then
+                      Comment(V_Error,'`match` expression needs `_:`, `else` or `otherwise` to cover unmatched values')
+                    else
+                      Comment(V_Error,'`match` expression has no branch for '+missing+'; add one, or `_:`');
+                  end;
                 consume(_END);
               end;
             if has_subject then
@@ -1193,6 +1367,8 @@ implementation
                 result:=internalstatements(exprstatements);
                 finish_branch_type(branch);
                 resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
+                if assigned(subjecttemp) then
+                  addstatement(exprstatements,subjectblock);
                 addstatement(exprstatements,resultvar);
                 { walk if-chain, wrap each branch value in assignment }
                 walknode:=ifchain;
@@ -1210,14 +1386,25 @@ implementation
                         break;
                       end;
                   end;
+                { a value outside the type, as a cast can give }
+                if exhaustive and (walknode.nodetype=ifn) and not assigned(tifnode(walknode).t1) then
+                  tifnode(walknode).t1:=ccallnode.createintern('fpc_rangeerror',nil);
                 if ifchain.nodetype<>ifn then
                   { single catch-all value }
                   ifchain:=cassignmentnode.create(ctemprefnode.create(resultvar),ifchain);
                 addstatement(exprstatements,ifchain);
+                if assigned(subjecttemp) then
+                  addstatement(exprstatements,ctempdeletenode.create(subjecttemp));
                 addstatement(exprstatements,ctempdeletenode.create_normal_temp(resultvar));
                 addstatement(exprstatements,ctemprefnode.create(resultvar));
                 tblocknode(result).keep_literal;
               end;
+          end;
+        if assigned(subjecttemp) and (fallthrough or not is_expr) then
+          begin
+            addstatement(subjectstat,result);
+            addstatement(subjectstat,ctempdeletenode.create(subjecttemp));
+            result:=subjectblock;
           end;
       end;
 
@@ -5787,7 +5974,7 @@ implementation
       end;
 
 
-    function statement : tnode;
+    function statement_proper : tnode;
       var
          p,
          astatement,
@@ -6292,7 +6479,20 @@ implementation
              typecheckpass(code);
              code.fileinfo:=filepos;
            end;
-         statement:=code;
+         statement_proper:=code;
+      end;
+
+
+    { one statement, with the scope of its type pattern variables }
+    function statement : tnode;
+      var
+        scope : tpatternscope;
+      begin
+        begin_pattern_scope(scope,
+          (current_scanner.token=_VAR) or (current_scanner.token=_CONST) or
+          ((current_scanner.token=_ID) and
+           ((current_scanner.idtoken=_STATIC) or (current_scanner.idtoken=_THREADSTATIC))),false);
+        result:=end_pattern_scope(scope,statement_proper);
       end;
 
 
