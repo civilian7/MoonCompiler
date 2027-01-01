@@ -331,9 +331,19 @@ begin
   Result:=RtlCaptureStackBackTrace(skipframes+1,count,frames^,nil);
 end;
 
-{ note: context must be passed by value, so modifications are made to a local copy }
-function GetBacktrace(Context: TContext; StartingFrame: Pointer; out Frames: PPointer): Longint;
+{ The frames Context was called from, the innermost first; at most RaiseMaxFrameCount.
+  RaiseAddr: an address in the routine that raises, whose callers are wanted: the frames up to and including that
+  routine's are left out. It is found by its address, as optimized code keeps no frame pointer to compare.
+  StartingFrame: what the frame pointer must be above when RaiseAddr is nil or no code; nil takes every frame.
+  note: context must be passed by value, so modifications are made to a local copy }
+function GetBacktrace(Context: TContext; RaiseAddr, StartingFrame: Pointer; out Frames: PPointer): Longint;
+const
+  { how far down the routine that raises is looked for ("raise at" in a helper called from it) }
+  MaxSkipped = 64;
 var
+  RaiseFunction, Caller: PRUNTIME_FUNCTION;
+  CallerBase: QWord;
+  Skipped: Longint;
   UnwindHistory: UNWIND_HISTORY_TABLE;
   RuntimeFunction: PRUNTIME_FUNCTION;
   HandlerData: Pointer;
@@ -347,6 +357,11 @@ begin
   FrameCount:=0;
   FrameBufSize:=0;
   Frames:=nil;
+  Skipped:=0;
+  RaiseFunction:=nil;
+  { the address may be one behind a call that ends its routine }
+  if Assigned(RaiseAddr) then
+    RaiseFunction:=RtlLookupFunctionEntry(PtrUInt(RaiseAddr)-1, ImageBase, nil);
   repeat
     RuntimeFunction:=RtlLookupFunctionEntry(ContextGetIP(Context), ImageBase, @UnwindHistory);
 
@@ -379,7 +394,23 @@ begin
       even in optimized code (i.e. without rbp-based frames). But that's
       limited by factors such as 'raise' syntax. }
 
-    if (Pointer(ContextGetFP(Context))>StartingFrame) or (FrameCount>0) then
+    if Assigned(RaiseFunction) then
+    begin
+      Caller:=RtlLookupFunctionEntry(ContextGetIP(Context)-1, CallerBase, nil);
+      if (Caller=RaiseFunction) or (Pointer(ContextGetIP(Context))=RaiseAddr) then
+      begin
+        { from here on every frame }
+        RaiseFunction:=nil;
+        StartingFrame:=nil;
+        continue;
+      end;
+      Inc(Skipped);
+      if Skipped<MaxSkipped then
+        continue;
+      break;
+    end;
+
+    if (StartingFrame=nil) or (Pointer(ContextGetFP(Context))>StartingFrame) or (FrameCount>0) then
     begin
       if (FrameCount>=FrameBufSize) then
         begin
@@ -391,6 +422,15 @@ begin
     end;
   until False;
   Result:=FrameCount;
+end;
+
+{ The callers of the routine RaiseAddr is in, for a raise; by the frame pointer when that routine is not on the stack
+  ("raise at" an address of another kind) }
+function GetRaiseBacktrace(const Context: TContext; RaiseAddr, StartingFrame: Pointer; out Frames: PPointer): Longint;
+begin
+  Result:=GetBacktrace(Context,RaiseAddr,StartingFrame,Frames);
+  if Result=0 then
+    Result:=GetBacktrace(Context,nil,StartingFrame,Frames);
 end;
 
 
@@ -414,7 +454,7 @@ begin
   RtlCaptureContext(ctx);
   args[0]:=PtrUint(AnAddr);
   args[1]:=PtrUint(Obj);
-  args[2]:=GetBacktrace(ctx,AFrame,PPointer(args[3]));
+  args[2]:=GetRaiseBacktrace(ctx,AnAddr,AFrame,PPointer(args[3]));
   if assigned(ExceptionContextProc) then
     ExceptionContextProc(Obj,AnAddr,AFrame,Longint(args[2]),PCodePointer(args[3]),@ctx,false);
   RaiseException(FPC_EXCEPTION_CODE,EXCEPTION_NONCONTINUABLE,4,@args[0]);
@@ -480,7 +520,7 @@ begin
     if (Obj=nil) and (not AcceptNull) then
       Exit;
     adr:=rec.ExceptionAddress;
-    FrameCount:=GetBacktrace(context,nil,Frames);
+    FrameCount:=GetBacktrace(context,nil,nil,Frames);
     if assigned(ExceptionContextProc) and assigned(Obj) then
       ExceptionContextProc(Obj,adr,nil,FrameCount,PCodePointer(Frames),@context,true);
     if code<0 then
