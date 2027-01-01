@@ -26,7 +26,8 @@ unit pexpr;
 interface
 
     uses
-      symtype,symdef,symbase,
+      cclasses,
+      symtype,symdef,symbase,symsym,
       node,ncal,compinnr,
       tokens,globtype,globals,constexp,
       pgentype;
@@ -92,16 +93,22 @@ interface
       addressable and the in-place swap applies }
     function try_swapvalues_property_expand(paras:tnode):tnode;
 
+    { `(target, target, ...) := record`: reads the record first, then finds
+      every target, then writes the fields to them in order. targets holds
+      the parsed designators (nil: skip that field); they and initexpr belong
+      to the result. the number of targets must be that of fields }
+    function tuple_destructure_assignment(targets:tfplist;const fields:array of tfieldvarsym;initexpr:tnode):tnode;
+
 implementation
 
     uses
        { common }
-       cutils,cclasses,
+       cutils,
        { global }
        verbose,
        systems,widestr,
        { symtable }
-       symconst,symtable,symsym,symcpu,defutil,defcmp,
+       symconst,symtable,symcpu,defutil,defcmp,
        { module }
        fmodule,ppu,
        { pass 1 }
@@ -2075,7 +2082,7 @@ implementation
         result:=(n.nodetype=subscriptn) and tsubscriptnode(n).vs.is_weak_interface;
       end;
 
-    procedure prepare_swap_operand(var op: tswapoperand; var stmt: tstatementnode; temps: tfplist);
+    procedure prepare_swap_operand(var op: tswapoperand; var stmt: tstatementnode; temps: tfplist; destructuring: boolean);
       var
         para : tcallparanode;
       begin
@@ -2085,7 +2092,22 @@ implementation
               that a side-effecting index expression in it runs once }
             if is_weak_swap_field(op.n) then
               hoist_swap_instance(tsubscriptnode(op.n).left,stmt,temps)
-            else if (node_complexity(op.n)>3) and valid_for_addr(op.n,false) then
+            else if (op.n.nodetype=vecn) and
+                (is_ansistring(tvecnode(op.n).left.resultdef) or
+                 is_wide_or_unicode_string(tvecnode(op.n).left.resultdef)) then
+              begin
+                { a character: the write has to give the text an owner of its
+                  own first, which an address taken before would miss }
+                if (tvecnode(op.n).left.nodetype<>loadn) and
+                   valid_for_addr(tvecnode(op.n).left,false) then
+                  hoist_swap_addr(tvecnode(op.n).left,stmt,temps);
+                if tvecnode(op.n).right.nodetype<>ordconstn then
+                  hoist_swap_value(tvecnode(op.n).right,stmt,temps);
+              end
+            else if ((node_complexity(op.n)>3) or
+                { an earlier target may be the index of this one }
+                (destructuring and (op.n.nodetype<>loadn))) and
+                valid_for_addr(op.n,false) then
               hoist_swap_addr(op.n,stmt,temps);
             exit;
           end;
@@ -2105,7 +2127,8 @@ implementation
                 para:=tcallparanode(para.right);
               end;
           end;
-        MessagePos1(op.n.fileinfo,type_h_swapvalues_not_inplace,op.prop.realname);
+        if not destructuring then
+          MessagePos1(op.n.fileinfo,type_h_swapvalues_not_inplace,op.prop.realname);
       end;
 
 
@@ -2236,8 +2259,8 @@ implementation
         paras.free;
         temps:=tfplist.create;
         newblock:=internalstatements(stmt);
-        prepare_swap_operand(op1,stmt,temps);
-        prepare_swap_operand(op2,stmt,temps);
+        prepare_swap_operand(op1,stmt,temps,false);
+        prepare_swap_operand(op2,stmt,temps,false);
         tmp:=ctempcreatenode.create(op1.def,op1.def.size,tt_persistent,true);
         addstatement(stmt,tmp);
         addstatement(stmt,cassignmentnode.create(ctemprefnode.create(tmp),
@@ -2251,6 +2274,59 @@ implementation
         { the operand templates were only copied from }
         op1.n.free;
         op2.n.free;
+        result:=newblock;
+      end;
+
+
+    function tuple_destructure_assignment(targets:tfplist;const fields:array of tfieldvarsym;initexpr:tnode):tnode;
+      var
+        ops : array of tswapoperand;
+        newblock : tblocknode;
+        stmt : tstatementnode;
+        tmp : ttempcreatenode;
+        temps : tfplist;
+        i : longint;
+        ok : boolean;
+      begin
+        setlength(ops,targets.count);
+        ok:=true;
+        for i:=0 to targets.count-1 do
+          if assigned(targets[i]) then
+            begin
+              if not analyze_swap_operand(tnode(targets[i]),ops[i]) then
+                ok:=false
+              { an address is taken below, which alone would let a constant through }
+              else if not assigned(ops[i].prop) and
+                 not valid_for_assignment(ops[i].n,true) then
+                ok:=false;
+            end;
+        if not ok then
+          begin
+            for i:=0 to targets.count-1 do
+              tnode(targets[i]).free;
+            initexpr.free;
+            result:=cerrornode.create;
+            exit;
+          end;
+        temps:=tfplist.create;
+        newblock:=internalstatements(stmt);
+        tmp:=ctempcreatenode.create(initexpr.resultdef,initexpr.resultdef.size,tt_persistent,false);
+        addstatement(stmt,tmp);
+        addstatement(stmt,cassignmentnode.create(ctemprefnode.create(tmp),initexpr));
+        for i:=0 to targets.count-1 do
+          if assigned(targets[i]) then
+            prepare_swap_operand(ops[i],stmt,temps,true);
+        for i:=0 to targets.count-1 do
+          if assigned(targets[i]) then
+            addstatement(stmt,swap_operand_write(ops[i],
+              csubscriptnode.create(fields[i],ctemprefnode.create(tmp))));
+        for i:=temps.count-1 downto 0 do
+          addstatement(stmt,ctempdeletenode.create(ttempcreatenode(temps[i])));
+        temps.free;
+        addstatement(stmt,ctempdeletenode.create_normal_temp(tmp));
+        { the operand templates were only copied from }
+        for i:=0 to targets.count-1 do
+          ops[i].n.free;
         result:=newblock;
       end;
 

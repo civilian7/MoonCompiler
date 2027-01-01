@@ -5642,133 +5642,125 @@ implementation
         end;
       end;
 
-    { Detects ( id, id, ... ) := tuple_expr destructuring assignment at
-      the start of a statement. Uses scanner token recording to peek.
-      Returns a block of per-field assignments if the pattern matches,
-      otherwise nil with scanner state restored via replay. }
+    { Detects ( target, target, ... ) := tuple_expr destructuring assignment
+      at the start of a statement; a target is anything that can be assigned
+      to, or `_` for a field that is not wanted. Uses scanner token recording
+      to peek. Returns a block of per-field assignments if the pattern
+      matches, otherwise nil with scanner state restored via replay. }
     function try_tuple_destructure_assign : tnode;
       var
         buf : tdynamicarray;
-        names : array of string;
-        namecount : longint;
-        match : boolean;
-        initexpr : tnode;
+        parens,brackets : longint;
+        hascomma,match : boolean;
+        targets : tfplist;
+        target,initexpr : tnode;
         recdef : trecorddef;
         sym : tsym;
-        lookst : tsymtable;
         fieldsyms : array of tfieldvarsym;
         fieldcount : longint;
         i : longint;
-        tempnode : ttempcreatenode;
-        blk : tblocknode;
-        laststmt : tstatementnode;
-        lhs : tnode;
+
+      function failed : tnode;
+        var
+          j : longint;
+        begin
+          for j:=0 to targets.count-1 do
+            tnode(targets[j]).free;
+          initexpr.free;
+          result:=cerrornode.create;
+        end;
+
       begin
         result:=nil;
         if current_scanner.is_recording_tokens then
           exit;
         buf:=tdynamicarray.create(64);
         current_scanner.startrecordtokens(buf);
-        consume(_LKLAMMER);
-        namecount:=0;
-        setlength(names,4);
-        match:=true;
-        while current_scanner.token=_ID do
-          begin
-            if namecount>=length(names) then
-              setlength(names,length(names)*2);
-            names[namecount]:=current_scanner.orgpattern;
-            inc(namecount);
-            consume(_ID);
-            if current_scanner.token=_RKLAMMER then
+        parens:=0;
+        brackets:=0;
+        hascomma:=false;
+        repeat
+          case current_scanner.token of
+            _LKLAMMER:
+              inc(parens);
+            _RKLAMMER:
+              dec(parens);
+            _LECKKLAMMER:
+              inc(brackets);
+            _RECKKLAMMER:
+              dec(brackets);
+            _COMMA:
+              if (parens=1) and (brackets=0) then
+                hascomma:=true;
+            _SEMICOLON,_EOF,_END,_BEGIN:
               break;
-            if current_scanner.token<>_COMMA then
-              begin
-                match:=false;
-                break;
-              end;
-            consume(_COMMA);
+            else
+              ;
           end;
-        if match and (current_scanner.token=_RKLAMMER) then
-          begin
-            consume(_RKLAMMER);
-            match:=current_scanner.token=_ASSIGNMENT;
-          end
-        else
-          match:=false;
+          consume(current_scanner.token);
+        until parens=0;
+        match:=(parens=0) and hascomma and (current_scanner.token=_ASSIGNMENT);
         current_scanner.stoprecordtokens;
-        if not match or (namecount<2) then
-          begin
-            current_scanner.startreplaytokens(buf,false);
-            exit;
-          end;
-        { consumed already: (, ids, commas, ), := not yet consumed but flags done.
-          Replay gets us back, then re-consume to eat them properly }
         current_scanner.startreplaytokens(buf,false);
-        consume(_LKLAMMER);
-        for i:=0 to namecount-1 do
-          begin
-            consume(_ID);
-            if i<namecount-1 then
-              consume(_COMMA);
-          end;
-        consume(_RKLAMMER);
-        consume(_ASSIGNMENT);
+        if not match then
+          exit;
 
-        initexpr:=expr(true);
-        do_typecheckpass(initexpr);
-        if not assigned(initexpr.resultdef) or
-           (initexpr.resultdef.typ<>recorddef) then
-          begin
-            Message(parser_e_illegal_expression);
-            initexpr.free;
-            result:=cerrornode.create;
-            exit;
-          end;
-        recdef:=trecorddef(initexpr.resultdef);
-        fieldcount:=0;
-        setlength(fieldsyms,recdef.symtable.symlist.count);
-        for i:=0 to recdef.symtable.symlist.count-1 do
-          begin
-            sym:=tsym(recdef.symtable.symlist[i]);
-            if is_normal_fieldvarsym(sym) then
+        initexpr:=nil;
+        targets:=tfplist.create;
+        try
+          consume(_LKLAMMER);
+          repeat
+            if (current_scanner.token=_ID) and (current_scanner.pattern='_') then
               begin
-                fieldsyms[fieldcount]:=tfieldvarsym(sym);
-                inc(fieldcount);
-              end;
-          end;
-        setlength(fieldsyms,fieldcount);
-        if namecount<>fieldcount then
-          begin
-            Message(parser_e_illegal_expression);
-            initexpr.free;
-            result:=cerrornode.create;
-            exit;
-          end;
-        blk:=internalstatements(laststmt);
-        tempnode:=ctempcreatenode.create(recdef,recdef.size,tt_persistent,false);
-        addstatement(laststmt,tempnode);
-        addstatement(laststmt,
-          cassignmentnode.create(ctemprefnode.create(tempnode),initexpr));
-        for i:=0 to namecount-1 do
-          begin
-            if names[i]='_' then
-              continue;
-            if not searchsym(upper(names[i]),sym,lookst) then
+                consume(_ID);
+                target:=nil;
+              end
+            else
               begin
-                Message1(sym_e_id_not_found,names[i]);
-                continue;
+                target:=comp_expr([ef_accept_equal]);
+                do_typecheckpass(target);
               end;
-            if sym.typ in [localvarsym,staticvarsym,paravarsym] then
-              tabstractnormalvarsym(sym).varstate:=vs_initialised;
-            lhs:=cloadnode.create(sym,sym.owner);
-            addstatement(laststmt,
-              cassignmentnode.create(
-                lhs,
-                csubscriptnode.create(fieldsyms[i],ctemprefnode.create(tempnode))));
-          end;
-        addstatement(laststmt,ctempdeletenode.create_normal_temp(tempnode));
-        result:=blk;
+            targets.add(target);
+          until not try_to_consume(_COMMA);
+          consume(_RKLAMMER);
+          consume(_ASSIGNMENT);
+
+          initexpr:=expr(true);
+          do_typecheckpass(initexpr);
+          { told already }
+          if codegenerror then
+            exit(failed);
+          for i:=0 to targets.count-1 do
+            if assigned(targets[i]) and (tnode(targets[i]).nodetype=errorn) then
+              exit(failed);
+          if not assigned(initexpr.resultdef) or
+             (initexpr.resultdef.typ<>recorddef) then
+            begin
+              Message(parser_e_illegal_expression);
+              exit(failed);
+            end;
+          recdef:=trecorddef(initexpr.resultdef);
+          fieldcount:=0;
+          setlength(fieldsyms,recdef.symtable.symlist.count);
+          for i:=0 to recdef.symtable.symlist.count-1 do
+            begin
+              sym:=tsym(recdef.symtable.symlist[i]);
+              if is_normal_fieldvarsym(sym) then
+                begin
+                  fieldsyms[fieldcount]:=tfieldvarsym(sym);
+                  inc(fieldcount);
+                end;
+            end;
+          setlength(fieldsyms,fieldcount);
+          if targets.count<>fieldcount then
+            begin
+              Message(parser_e_illegal_expression);
+              exit(failed);
+            end;
+          result:=tuple_destructure_assignment(targets,fieldsyms,initexpr);
+        finally
+          targets.free;
+        end;
       end;
 
     { peeks whether the token after a leading `sync` identifier can start a
