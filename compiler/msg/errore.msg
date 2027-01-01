@@ -2029,12 +2029,17 @@ parser_e_short_property_field_type=03453_E_Property "$1" and its field "$2" are 
 % is one. Leave the type out or make both the same.
 parser_w_short_property_inherited=03454_W_Property "$1" is the inherited one and does not use the field "$2"
 % A property written without a type is the inherited one shown again, whatever
-% fields the class has. Give it a type or an accessor to declare a new property.
+% fields the class has. Write \var{override;} after it when that is meant, or give
+% it a type to declare a new property.
 parser_e_field_init_context=03455_E_Only an instance field of a class or object can have an initial value
 % There is no moment at which a field of a record would get it.
 parser_w_property_default_differs=03456_W_The default of property "$1" is not the initial value of its field "$2"
 % A property with its default value is not written to a stream: it comes back with
 % the initial value of the field. Leave the default out, it is taken from there.
+parser_e_no_property_to_override=03457_E_There is no property in an ancestor to be overridden: "$1"
+% \var{property X; override;} shows an inherited property again.
+parser_e_typed_property_override=03458_E_Property "$1" is a new one: it can not have a type and "override"
+% An inherited property is overridden without writing its type again.
 parser_w_unaligned_useless=03375_W_Unaligned is useless here.
 parser_w_aligned_useless=03376_W_Aligned is useless here.
 % Use of aligned(EXPR) or unaligned(EXPR) only has an effect if EXPR is a dereference.

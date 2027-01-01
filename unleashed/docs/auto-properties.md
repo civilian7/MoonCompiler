@@ -46,6 +46,7 @@ type
 - `property Age write SetAge;` reads the field; `property Age read GetAge;` is read-only, as it looks.
 - `property Age: Integer;` uses `FAge` too when the type has one of the same type, instead of making it.
 - An inherited property written without a type is still the inherited one shown again, as in Delphi. When the class has a field of that name as well, the compiler warns that the field is not used.
+- `property Text; override;` says that the inherited one is meant: it is an error when there is none, where `property Text;` would take the field `FText`, and there is no warning about a field. It goes with the rest of the declaration, `property Width default 100; override;`, but not with a type: that is a new property. Not required, so that Delphi code stays as it is.
 - Records have the short properties, but no initial values; class properties take the `class var`.
 
 The initial value follows the rules of the next section but one. `=` is accepted for `:=` and the other way round, here and in `property Port: Integer := 8080;`.
@@ -172,6 +173,8 @@ Without the modeswitch a bare typed property is rejected the classic way (a `rea
 | Assignment to a `readonly` property | `Cannot assign to read-only property "X"` |
 | Non-constant initializer | `Property initializer must be a constant expression` |
 | `property Age;` without an inherited property or a field `FAge` | `No inherited property "Age" and no field "FAge" declared before it in this type` |
+| `property Age; override;` without an inherited property | `There is no property in an ancestor to be overridden: "Age"` |
+| `property Age: Integer; override;` | `Property "Age" is a new one: it can not have a type and "override"` |
 | `property Age: Integer;` and `FAge` of another type | `Property "Age" and its field "FAge" are of different types` |
 | An initial value for a class variable or a field of a record | `Only an instance field of a class or object can have an initial value` |
 | Initializer where no field is synthesized (explicit accessor, indexed, record) | `Property initializer requires an accessor-less property in a class or object` |

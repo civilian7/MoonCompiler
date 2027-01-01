@@ -729,8 +729,6 @@ implementation
                 begin
                   tpropertysym(overridden).makeduplicate(p,readprocdef,writeprocdef,paranr);
                   p.register_override(tpropertysym(overridden));
-                  if assigned(own_property_field(p)) then
-                    Message2(parser_w_short_property_inherited,p.realname,autoproperty_field_prefix+p.realname);
                 end
               else if assigned(own_property_field(p)) then
                 begin
