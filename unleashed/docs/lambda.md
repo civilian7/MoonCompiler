@@ -14,8 +14,22 @@ Run(() => WriteLn('now'));
 | `X => Expr` | the value is the result; for a procedure the expression is a statement |
 | `X => Target := Expr` | one assignment, also `+=` and the like; a procedure |
 | `X => begin ... end` | statements; `Result := ...` or `Exit(...)` gives the value |
+| `X => { ... }` | the same |
 
 One parameter needs no parentheses, none is `()`. A parameter that is not used can be `_`, also several times. `()` also fits a target that has parameters, none of which the body uses: `Button.OnClick := () => Close`. Leaving out only some of them is an error. Parameters have no types: a lambda whose types matter to the reader is an anonymous function.
+
+## Braces
+
+```pascal
+Button.OnClick := () => {
+  Save;            { a comment, as everywhere }
+  Close;
+};
+```
+
+A `{` that follows `=>` on the same line, with nothing but blanks between them, is the `begin` of the body, and the `}` that belongs to it its `end`. Everywhere else, on the next line too, `{ ... }` is a comment, inside of the body as well, and `{$...}` is always a directive. So `X => { note } X + 1` is not a comment before `X + 1`: put a comment behind the arrow in `(* *)`.
+
+Code with such a body cannot be commented out with `{ ... }`, as the comment ends at the first `}`. Use `//`, `(* *)` or `{$IFDEF}`.
 
 ## Where the types come from
 

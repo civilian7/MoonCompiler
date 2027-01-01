@@ -170,7 +170,9 @@ implementation
           kind : tframekind;
           { a statement: it ends with end, also after an else }
           statement,
-          in_else : boolean;
+          in_else,
+          { begins with a brace, and so ends with one }
+          brace : boolean;
         end;
       var
         frames : array of tframe;
@@ -192,6 +194,7 @@ implementation
           frames[count].kind:=kind;
           frames[count].statement:=statement;
           frames[count].in_else:=false;
+          frames[count].brace:=current_scanner.brace_token;
           inc(count);
         end;
 
@@ -294,6 +297,11 @@ implementation
                   done:=true
                 else
                   begin
+                    if frames[count-1].brace<>current_scanner.brace_token then
+                      if frames[count-1].brace then
+                        Message2(scan_f_syn_expected,'}','END')
+                      else
+                        Message2(scan_f_syn_expected,'END','}');
                     dec(count);
                     if (count=0) and lambda.is_block then
                       begin

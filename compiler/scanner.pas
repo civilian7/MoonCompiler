@@ -232,6 +232,13 @@ interface
           { string interpolation state. interp_stack holds outer modes for
             nested $'...' literals inside an interpolation expression. }
           interp_mode : (im_none, im_string, im_expr, im_returning_end);
+          { the lambda bodies in braces that are open: how deep in interpolated
+            strings each one is }
+          brace_blocks : array of longint;
+          { the begin or end that was read is the brace of a lambda body }
+          brace_token : boolean;
+          { the line of the last =>, 0 if a comment follows it }
+          arrow_line : longint;
           interp_stack : array of byte;
 
           constructor Create(const fn:TPathStr; is_macro: boolean = false);
@@ -351,6 +358,8 @@ interface
           function read_interp_mask:ansistring;
           { pop interp_mode from stack, or set to im_none if no outer level }
           procedure exit_interp_level;
+          function  interp_depth:longint;
+          function  brace_block_open:boolean;
           function  readpreproc:ttoken;
           function  readpreprocint(var value:int64;const place:string):boolean;
           function  readpreprocset(conform_to:tsetdef;var value:tnormalset;const place:string):boolean;
@@ -6183,10 +6192,28 @@ type
       var
         found : longint;
         next_char_loaded : boolean;
+        { 1 behind an =, 2 behind => on its line: a brace there is the body of a lambda }
+        arrow : longint;
       begin
          found:=0;
          next_char_loaded:=false;
+         arrow:=0;
          repeat
+           if current_commentstyle=comment_none then
+             case c of
+               '=' :
+                 arrow:=1;
+               '>' :
+                 if arrow=1 then
+                   arrow:=2
+                 else
+                   arrow:=0;
+               ' ',#9,'{' :
+                 if arrow=1 then
+                   arrow:=0;
+               else
+                 arrow:=0;
+             end;
            case c of
              #10,
              #13 :
@@ -6200,7 +6227,10 @@ type
                end;
              '{' :
                begin
-                 if (current_commentstyle in [comment_tp,comment_none]) then
+                 if (arrow=2) and (current_commentstyle=comment_none) and
+                    (m_unleashed in current_settings.modeswitches) and (nextchar<>'$') then
+                   arrow:=0
+                 else if (current_commentstyle in [comment_tp,comment_none]) then
                    begin
                      current_commentstyle:=comment_tp;
                      if (comment_level=0) then
@@ -6333,6 +6363,7 @@ type
 
     procedure tscannerfile.skipcomment(read_first_char:boolean);
       begin
+        arrow_line:=0;
         current_commentstyle:=comment_tp;
         if read_first_char then
           readchar;
@@ -6376,6 +6407,7 @@ type
 
     procedure tscannerfile.skipdelphicomment;
       begin
+        arrow_line:=0;
         current_commentstyle:=comment_delphi;
         inc_comment_level;
         readchar;
@@ -6394,6 +6426,7 @@ type
       var
         found : longint;
       begin
+        arrow_line:=0;
         current_commentstyle:=comment_oldtp;
         inc_comment_level;
         { only load a char if last already processed,
@@ -7262,6 +7295,21 @@ type
       end;
 
 
+    function tscannerfile.interp_depth:longint;
+      begin
+        result:=length(interp_stack)+ord(interp_mode<>im_none);
+      end;
+
+
+    { a right brace ends the body of a lambda, and not the value in a string }
+    function tscannerfile.brace_block_open:boolean;
+      begin
+        while (length(brace_blocks)>0) and (brace_blocks[high(brace_blocks)]>interp_depth) do
+          setlength(brace_blocks,length(brace_blocks)-1);
+        result:=(length(brace_blocks)>0) and (brace_blocks[high(brace_blocks)]=interp_depth);
+      end;
+
+
     procedure tscannerfile.readtoken(allowrecordtoken:boolean);
       var
         low,high,mid : longint;
@@ -7275,6 +7323,7 @@ type
       begin
         had_newline:=false;
         first_multiline:=false;
+        brace_token:=false;
         flushpendingswitchesstate;
 
         { record tokens? }
@@ -7400,7 +7449,22 @@ type
         repeat
           case c of
             '{' :
-              skipcomment(true);
+              if (token=_ARROW) and (arrow_line=line_no) and (nextchar<>'$') then
+                begin
+                  { the body of a lambda: begin }
+                  gettokenpos;
+                  readchar;
+                  setlength(brace_blocks,length(brace_blocks)+1);
+                  brace_blocks[length(brace_blocks)-1]:=interp_depth;
+                  brace_token:=true;
+                  token:=_BEGIN;
+                  idtoken:=_BEGIN;
+                  pattern:='BEGIN';
+                  orgpattern:='begin';
+                  goto exit_label;
+                end
+              else
+                skipcomment(true);
             #26 :
               begin
                 reload;
@@ -7428,6 +7492,18 @@ type
       { Save current token position, for EOF its already loaded }
         if c<>#26 then
           gettokenpos;
+
+        if (c='}') and brace_block_open then
+          begin
+            readchar;
+            setlength(brace_blocks,length(brace_blocks)-1);
+            brace_token:=true;
+            token:=_END;
+            idtoken:=_END;
+            pattern:='END';
+            orgpattern:='end';
+            goto exit_label;
+          end;
 
       { close interpolation expression on right brace }
         if (interp_mode=im_expr) and (c='}') then
@@ -7897,6 +7973,7 @@ type
                    begin
                      readchar;
                      token:=_ARROW;
+                     arrow_line:=line_no;
                    end;
                  goto exit_label;
                end;
