@@ -24,4 +24,8 @@ The value of the expression is the object itself. Of a record it is a changed co
 
 ## Exceptions
 
-If an entry raises an exception, the new object is not freed, as with the same statements below each other. Give a control its owner in the constructor, or use [`autofree`](autofree.md) or `try..finally` around the whole.
+If an entry raises an exception, an object that was created right there, `T.Create(...) with (...)`, is freed and the exception goes on, as when the constructor itself had raised it. So nothing leaks, and the variable that was to get the object keeps its value.
+
+An object that existed before, `Edit with (Text := '')`, is not freed, and neither is one that a function returned: `NewEdit with (...)`. The entries before the exception have been executed.
+
+`Warning:` do not hand the new object to something that keeps and frees it in an entry that others follow, such as `Items.Add(...)` of an owning list: if a later entry raises, the list has a freed object. Hand it over after the expression.

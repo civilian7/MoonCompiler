@@ -803,13 +803,52 @@ implementation
       end;
 
 
-    { "Value with (Name := Value, Call(...), ...)", with the scanner on WITH:
-      the object with these members set, or a copy of the record with them }
-    function parse_with_members(n:tnode):tnode;
+    { n creates an object here: a constructor called with a class, not with an
+      object and not with INHERITED }
+    function is_new_object(n:tnode):boolean;
+      begin
+        while (n.nodetype in [typeconvn,asn]) and is_class(n.resultdef) do
+          if n.nodetype=asn then
+            n:=tasnode(n).left
+          else
+            n:=ttypeconvnode(n).left;
+        result:=(n.nodetype=calln) and
+          is_class(n.resultdef) and
+          assigned(tcallnode(n).procdefinition) and
+          (tcallnode(n).procdefinition.proctypeoption=potype_constructor) and
+          not(cnf_inherited in tcallnode(n).callnodeflags) and
+          assigned(tcallnode(n).methodpointer) and
+          assigned(tcallnode(n).methodpointer.resultdef) and
+          (tcallnode(n).methodpointer.resultdef.typ=classrefdef);
+      end;
+
+
+    { body, which fills the new object in temp. An exception frees the object
+      and goes on, as one in its constructor does: nobody else has it yet. }
+    function guard_new_object(body:tnode;temp:ttempcreatenode):tnode;
       var
         stat : tstatementnode;
+        handler : tnode;
+        free_sym : tsym;
+      begin
+        free_sym:=search_struct_member(class_tobject,'FREE');
+        if not assigned(free_sym) or (free_sym.typ<>procsym) then
+          exit(body);
+        handler:=internalstatements(stat);
+        addstatement(stat,ccallnode.create(nil,tprocsym(free_sym),free_sym.owner,
+          ctypeconvnode.create_internal(ctemprefnode.create(temp),class_tobject),[],nil));
+        addstatement(stat,craisenode.create(nil,nil,nil));
+        result:=ctryexceptnode.create(body,nil,handler);
+      end;
+
+
+    { "Value with (Name := Value, Call(...), ...)", with the scanner on WITH:
+      the object with these members set, or a copy of the record with them }
+    function parse_with_members(n:tnode;var is_new:boolean):tnode;
+      var
+        stat,entries : tstatementnode;
         temp : ttempcreatenode;
-        item : tnode;
+        item,body : tnode;
         oldprocvardef : tprocvardef;
         oldfuncrefdef : tobjectdef;
         old_after,old_args,is_object_value,wrong : boolean;
@@ -846,16 +885,20 @@ implementation
         old_after:=afterassignment;
         old_args:=in_args;
         result:=internalstatements(stat);
+        { of "X with (...) with (...)" the second has the object of the first }
+        is_new:=is_object_value and (is_new or is_new_object(n));
         temp:=nil;
         { a local object is not changed by this: the variable itself will do }
         if not(is_object_value and (n.nodetype=loadn) and
                (tloadnode(n).symtableentry.typ in [localvarsym,paravarsym])) and
            not is_undefined_in_generic(n) then
           begin
-            temp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+            { the handler reads the variable: no register }
+            temp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,not is_new);
             addstatement(stat,temp);
             addstatement(stat,cassignmentnode.create(ctemprefnode.create(temp),n));
           end;
+        body:=internalstatements(entries);
         consume(_LKLAMMER);
         repeat
           getprocvardef:=nil;
@@ -874,9 +917,12 @@ implementation
             end;
           if item.nodetype=calln then
             exclude(tcallnode(item).callnodeflags,cnf_return_value_used);
-          addstatement(stat,item);
+          addstatement(entries,item);
         until not try_to_consume(_COMMA);
         consume(_RKLAMMER);
+        if is_new and assigned(temp) then
+          body:=guard_new_object(body,temp);
+        addstatement(stat,body);
         getprocvardef:=oldprocvardef;
         getfuncrefdef:=oldfuncrefdef;
         afterassignment:=old_after;
@@ -953,7 +999,8 @@ implementation
 
     function parse_collection(def:tdef):tnode;
       var
-        stat : tstatementnode;
+        stat,elements : tstatementnode;
+        body : tnode;
         temp : ttempcreatenode;
         addsym,rangesym : tprocsym;
         elementdef : tdef;
@@ -1010,7 +1057,7 @@ implementation
           do_typecheckpass(p);
           if p.nodetype=calln then
             exclude(tcallnode(p).callnodeflags,cnf_return_value_used);
-          addstatement(stat,p);
+          addstatement(elements,p);
         end;
 
       { the elements read so far }
@@ -1066,13 +1113,19 @@ implementation
         elementdef:=element_of(rangesym,true);
         has_range:=assigned(elementdef);
         if not has_range then
-          elementdef:=element_of(addsym,false);
+          elementdef:=element_of(addsym,false)
+        else if is_class(elementdef) then
+          { one by one: if the next one cannot be created, the list that owns
+            its elements has those before it }
+          has_range:=false;
         ok:=assigned(addsym) and assigned(create_sym);
         if not ok then
           Comment(V_Error,'`[...]` makes an object of a class with Create and Add, which '+def.typename+' has not');
         result:=internalstatements(stat);
-        temp:=ctempcreatenode.create(def,def.size,tt_persistent,true);
+        { the handler reads the variable: no register }
+        temp:=ctempcreatenode.create(def,def.size,tt_persistent,false);
         addstatement(stat,temp);
+        body:=internalstatements(elements);
         if ok then
           addstatement(stat,cassignmentnode.create(ctemprefnode.create(temp),
             ccallnode.create(nil,create_sym,create_sym.owner,
@@ -1122,6 +1175,9 @@ implementation
         if ok then
           flush;
         consume(_RECKKLAMMER);
+        if ok and assigned(tblocknode(body).left) then
+          body:=guard_new_object(body,temp);
+        addstatement(stat,body);
         addstatement(stat,ctempdeletenode.create_normal_temp(temp));
         addstatement(stat,ctemprefnode.create(temp));
         do_typecheckpass(result);
@@ -8988,6 +9044,7 @@ implementation
         dummyagain : boolean;
         dummyspezctxt : tspecializationcontext;
         is_not_op,
+        is_new,
         was_in_pattern : boolean;
       begin
         SubExprStart:
@@ -8997,9 +9054,10 @@ implementation
               p1:=factor(false,flags)
             else
               p1:=factornode;
+            is_new:=false;
             while (current_scanner.token=_WITH) and
                (m_unleashed in current_settings.modeswitches) do
-              p1:=parse_with_members(p1);
+              p1:=parse_with_members(p1,is_new);
           end
         else
           p1:=sub_expr(succ(pred_level),flags+[ef_accept_equal],factornode);

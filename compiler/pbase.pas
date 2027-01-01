@@ -504,7 +504,11 @@ implementation
             else
               result:=not(follows_name or (next in [_LECKKLAMMER,_PLUS,_MINUS]));
           _YIELD:
-            if current_procinfo.returns_enumerable then
+            if current_procinfo.returns_enumerable and
+               (next in [_SEMICOLON,_END,_ELSE,_UNTIL,_EXCEPT,_FINALLY]) then
+              { its value is missing, or the call of a routine Yield }
+              result:=not is_visible(sym)
+            else if current_procinfo.returns_enumerable then
               { "yield (A+B)*2", "yield -1"; a call of a routine Yield needs its
                 unit or Self in front of it here }
               result:=not follows_name

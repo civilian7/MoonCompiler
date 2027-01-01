@@ -237,6 +237,11 @@ interface
           brace_blocks : array of longint;
           { the begin or end that was read is the brace of a lambda body }
           brace_token : boolean;
+          { the token _OP_SHR was written ">>". Recorded as _RIGHTSHIFT, which
+            is two closing brackets when it is replayed where a type stands }
+          symbol_shr,
+          { the second bracket of such a ">>" comes next }
+          split_shr : boolean;
           { the line of the last =>, 0 if a comment follows it }
           arrow_line : longint;
           interp_stack : array of byte;
@@ -4670,7 +4675,10 @@ type
             last_filepos.column:=current_tokenpos.column;
           end;
 
-        writetoken(token);
+        if symbol_shr and (token=_OP_SHR) then
+          writetoken(_RIGHTSHIFT)
+        else
+          writetoken(token);
         if token<>_GENERICSPECIALTOKEN then
           writetoken(idtoken);
         case token of
@@ -4987,6 +4995,17 @@ type
                   end;
                 continue;
               end;
+            _RIGHTSHIFT :
+              if block_type in [bt_type,bt_var_type,bt_const_type] then
+                begin
+                  token:=_RSHARPBRACKET;
+                  split_shr:=true;
+                end
+              else
+                begin
+                  token:=_OP_SHR;
+                  symbol_shr:=true;
+                end;
             else
               ;
           end;
@@ -7334,6 +7353,15 @@ type
         if allowrecordtoken and
            assigned(recordtokenbuf) then
           recordtoken;
+        symbol_shr:=false;
+
+        if split_shr then
+          begin
+            split_shr:=false;
+            token:=_RSHARPBRACKET;
+            idtoken:=_NOID;
+            goto exit_label;
+          end;
 
         { replay tokens? }
         if assigned(replaytokenbuf) then
@@ -8051,6 +8079,7 @@ type
                          begin
                            readchar;
                            token:=_OP_SHR;
+                           symbol_shr:=true;
                            goto exit_label;
                          end;
                        '<' :

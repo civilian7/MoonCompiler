@@ -23,4 +23,4 @@ Without a type, `var A := [1, 2, 3]` is an array as before, and `[1, 2, 3]` behi
 
 - The class needs a method `Add` with one parameter, or with two for `Key: Value`. Queues and stacks have none.
 - An assignment to a variable that has an object already does not free that object, as with `Create`.
-- If an element raises an exception, the new object is not freed, as with the same statements below each other.
+- If an element raises an exception, the new object is freed and the exception goes on. Objects that are elements are added one by one as they are created, so a list that owns them, such as `TObjectList<T>`, frees those before. A list that does not own them leaves them, as `Add` would.

@@ -7480,6 +7480,11 @@ implementation
       begin
         consume(_YIELD);
         element:=iterator_element(current_procinfo.procdef.returndef,enumerator);
+        if current_scanner.token in [_SEMICOLON,_END,_ELSE,_UNTIL,_EXCEPT,_FINALLY] then
+          begin
+            Comment(V_Error,'`yield` needs the value it gives: `yield Value`. `Exit` ends the sequence');
+            exit(cerrornode.create);
+          end;
         if at_collection(element) then
           value:=parse_collection(element)
         else
