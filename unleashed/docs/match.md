@@ -14,7 +14,7 @@ match x of
 end;
 ```
 
-The subject expression is evaluated once, then compared against each branch pattern with `=`. The first matching branch executes; the rest are skipped.
+The subject expression is evaluated once (a plain variable is read where it is compared, as the branches of `match all` may change it), then compared against each branch pattern with `=`. The first matching branch executes; the rest are skipped.
 
 ## Catch-all: `_`, `else`, `otherwise`
 
@@ -100,6 +100,44 @@ match x of
 end;
 ```
 
+## Comparisons
+
+```pascal
+var Grade := match Score of
+  >= 90: 'A';
+  >= 80: 'B';
+  < 0, > 100: 'invalid';
+  else 'C';
+```
+
+A pattern may start with `<`, `<=`, `>`, `>=` or `<>`.
+
+## Types
+
+```pascal
+match Shape of
+  nil: writeln('nothing');
+  TCircle var C: writeln('radius ', C.Radius);
+  TSquare: writeln('square');
+  _: writeln(Shape.ClassName);
+end;
+```
+
+When the subject is an object or an interface, a class or interface type as the pattern tests it as `is` does. `var` names the object as that type inside the branch; see [type patterns](type-patterns.md).
+
+## Guards: `when`
+
+```pascal
+match Order of
+  TExport var E when E.Weight > 30: Fee := 50000;
+  TExport: Fee := 30000;
+  _ when IsHoliday: Fee := 5000;
+  _: Fee := 3000;
+end;
+```
+
+A condition after the patterns; the branch is taken only if both hold. `_ when ...` is an ordinary branch, not the catch-all. Guards are for the subject-based form.
+
 ## Condition-based matching (no `of`)
 
 ```pascal
@@ -169,12 +207,22 @@ end;
 
 Each branch yields a value; the result type unifies across branches with the same promotion rules as [if-expressions](statement-expressions.md). Both the subject-based and the condition-based form work, and both close with `end`.
 
-A match expression must be exhaustive: without a `_` / `else` / `otherwise` branch it reports `` `match` expression needs `_:`, `else` or `otherwise` to cover unmatched values ``.
+A match expression must be exhaustive. Over an enumeration or a Boolean the catch-all can be left out when every value has a branch without a guard; the compiler names the ones that are missing, so a value added to the type later is found everywhere:
+
+```pascal
+var Name := match Color of
+  clRed: 'red';
+  clGreen, clBlue: 'cold';
+end;
+// `match` expression has no branch for clBlack; add one, or `_:`
+```
+
+Any other subject needs a `_` / `else` / `otherwise` branch: `` `match` expression needs `_:`, `else` or `otherwise` to cover unmatched values ``. A value outside the type, which only a cast can give, is a range error (`ERangeError`).
 
 ## Not supported
 
-- `where` guards on patterns - use the condition-based mode (no `of`) or nest an `if`.
-- Binding / capturing matched values into named variables.
+- Comparisons and types inside a tuple pattern.
+- Binding anything but an object or interface to a name.
 
 ## Demo
 

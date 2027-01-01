@@ -118,9 +118,21 @@ Declare variables at the point of first use, with type inference (`var x := expr
 
 `if`, `case`, and `try` as expressions that yield a value, computed where it is consumed. Only the taken branch is evaluated, numeric branches widen to a common type, and `try X except 'fallback'` turns an exception into a value. Each branch is a single expression - value-less statements (`raise`, `exit`) are rejected. Modeswitch `statementexpressions`.
 
+### [Null operators `?.` `?[` `??` `??=`](null-operators.md)
+
+`Order?.Customer?.City ?? 'unknown'` reads through values that may be `nil`, `FCache ??= TCache.Create` creates on first use, and `OnChange?.(Self)` calls an event that is set. The value before `?.` is evaluated once; an ordinary value type keeps its type and is its default when the chain is cut short.
+
+### [Type patterns `X is T var V`](type-patterns.md)
+
+`if Sender is TButton var Button then` tests an object and names it as that type, for classes and interfaces. The variable belongs to the statement.
+
+### [`NameOf`](nameof.md)
+
+`NameOf(ACustomer)` is the declared name as a string constant, checked by the compiler.
+
 ### [`match` Statement](match.md)
 
-First-match pattern matching - a superset of `case`. It adds string subjects, a catch-all (`_` / `else` / `otherwise`), comma patterns, ranges, subject-less condition branches, tuple patterns with `_` wildcards, a fallthrough mode (`match all` + `leave`), and an expression form. The modern default for value dispatch; reach for `case` only for a plain ordinal switch. Modeswitch `match`.
+First-match pattern matching - a superset of `case`. It adds string subjects, a catch-all (`_` / `else` / `otherwise`), comma patterns, ranges, subject-less condition branches, tuple patterns with `_` wildcards, comparisons (`>= 90`), types (`TButton var B`), guards (`when`), a fallthrough mode (`match all` + `leave`), and an expression form. The modern default for value dispatch; reach for `case` only for a plain ordinal switch. Modeswitch `match`.
 
 ### [Anonymous Tuples](tuples.md)
 
