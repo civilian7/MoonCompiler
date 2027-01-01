@@ -339,6 +339,20 @@ interface
           { it holds the variables of type patterns (`X is T var V`): one of an
             enclosing pattern may have the same name }
           for_patterns : boolean;
+          { it holds the variable of a handler, as tstt_exceptsymtable: one of
+            the routine may have the same name }
+          for_handler : boolean;
+          { it holds the variables of a for statement (`for var I`) }
+          for_header : boolean;
+          { the scope around the body of the innermost loop it is in, itself if
+            it is such a scope }
+          iteration : tblocksymtable;
+          { of the scope around the body of a loop: the one of the loop around
+            that; the instance of the capturer that an iteration creates for
+            the variables declared in the loop, nil if none is captured }
+          outer_iteration : tblocksymtable;
+          iteration_capturer,
+          iteration_capturer_alive : tsym;
           constructor create(aparentst: TSymtable);
           function checkduplicate(var hashedid:THashedIDString;sym:TSymEntry):boolean;override;
        end;
@@ -3688,6 +3702,7 @@ implementation
           begin
             symtablelevel:=current_procinfo.procdef.parast.symtablelevel;
             defowner:=current_procinfo.procdef;
+            iteration:=tblocksymtable(current_procinfo.loop_scope);
           end
         else
           symtablelevel:=aparentst.symtablelevel;
@@ -3708,6 +3723,8 @@ implementation
             result:=true;
             exit;
           end;
+        if for_handler then
+          exit;
         { inline vars must not shadow variables from enclosing block scopes
           or the procedure's var/parameter blocks }
         st:=blockparentst;

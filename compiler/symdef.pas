@@ -282,6 +282,22 @@ interface
        end;
        tundefineddefclass = class of tundefineddef;
 
+       { a lambda whose type is not known yet (plambda.pas) }
+       tlambdadef = class(tundefineddef)
+          function GetTypeName:string;override;
+          { whether it can become a def_to, and how well. overloaded: it is
+            one of several, so the value of the body counts }
+          function matches(def_to:tdef;overloaded:boolean):tequaltype;virtual;abstract;
+          function param_count:longint;virtual;abstract;
+          { the type a variable has that is declared with the value of the body
+            only, when the parameters have these types (tdef); nil if there is
+            no value or it is not known }
+          function result_for(types:tfplist):tdef;virtual;abstract;
+          { the node with the anonymous function, of the type def. An error is
+            reported, and the result is an error node }
+          function convert(def:tdef):tobject;virtual;abstract;
+       end;
+
        terrordef = class(tstoreddef)
           constructor create;virtual;
           { do not override this routine in platform-specific subclasses,
@@ -959,6 +975,10 @@ interface
          function Getcapturedsyms:tfplist;
          function getparentfpsym: tsym;
        public
+          { an anonymous function made a method of a capturer: the scope of the
+            loop whose iteration created the instance that Self is, nil for the
+            instance of the routine. Not stored in PPU }
+          capture_scope : TSymtable;
           messageinf : tmessageinf;
           dispid : longint;
 {$ifndef EXTDEBUG}
@@ -10318,6 +10338,12 @@ implementation
     function tundefineddef.GetTypeName:string;
       begin
         GetTypeName:='<undefined type>';
+      end;
+
+
+    function tlambdadef.GetTypeName:string;
+      begin
+        result:='lambda with '+tostr(param_count)+' parameter(s)';
       end;
 
 

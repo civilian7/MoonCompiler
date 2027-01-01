@@ -30,7 +30,7 @@ interface
     uses
       globals,cclasses,
       node,nbas,nutils,aasmdata,
-      symdef,procinfo,optdfa;
+      symtype,symdef,procinfo,optdfa;
 
     type
       tcgprocinfo = class(tprocinfo)
@@ -138,6 +138,17 @@ interface
       body is one headerless statement (`sync <stmt>`) instead of begin..end }
     function read_async_block(withcancelled:boolean=true;singlestmt:boolean=false):tprocdef;
 
+    type
+      { lb_block: begin .. end; lb_statement: one statement;
+        lb_expression: the result of the function }
+      tlambda_body = (lb_block,lb_statement,lb_expression);
+
+    { the anonymous routine of a lambda, without parameters yet; the scanner is
+      on a semicolon }
+    function begin_lambda(returndef:tdef):tprocdef;
+    { the body of a lambda, which comes after a semicolon and => }
+    function read_lambda(pd:tprocdef;returndef:tdef;kind:tlambda_body):tprocdef;
+
     { parses only the body of a non nested routine; needs a correctly setup pd }
     procedure read_proc_body(pd:tprocdef);
 
@@ -157,7 +168,7 @@ implementation
        aasmcpu,cgutils,ppu,
 {$endif}
        { symtable }
-       symconst,symbase,symsym,symtype,symtable,defutil,defcmp,procdefutil,symcreat,
+       symconst,symbase,symsym,symtable,defutil,defcmp,procdefutil,symcreat,
        paramgr,
        fmodule,
        { pass 1 }
@@ -172,7 +183,7 @@ implementation
 {$endif}
        { parser }
        scanner,gendef,
-       pbase,pstatmnt,pdecl,pdecsub,pexports,pgenutil,pparautl,
+       pbase,pexpr,pstatmnt,pdecl,pdecsub,pexports,pgenutil,pparautl,
        { codegen }
        tgobj,cgbase,cgobj,hlcgobj,hlcgcpu,dbgbase,
 
@@ -443,10 +454,13 @@ implementation
       { set by read_async_block right before the body parse; consumed by the
         next block() call }
       single_statement_body : boolean = false;
+      { the single statement is the value of a function }
+      expression_body : boolean = false;
 
     function block(islibrary : boolean) : tnode;
       var
         implicit_delphi_assembler : boolean;
+        p : tnode;
       begin
          implicit_delphi_assembler:=false;
          { the headerless `sync <stmt>` body: one statement, no declaration
@@ -455,7 +469,17 @@ implementation
            begin
               single_statement_body:=false;
               current_procinfo.parsing_main_block:=true;
-              block:=cblocknode.create(cstatementnode.create(single_statement,nil));
+              if expression_body then
+                begin
+                  expression_body:=false;
+                  p:=value_statement(current_procinfo.procdef.returndef);
+                  { as a statement in a block: a function in the value is made
+                    before this routine is finished }
+                  do_typecheckpass(p);
+                end
+              else
+                p:=single_statement;
+              block:=cblocknode.create(cstatementnode.create(p,nil));
               init_main_block_syms(block);
               exit;
            end;
@@ -3794,6 +3818,50 @@ implementation
             current_procinfo:=old_current_procinfo;
             current_structdef:=old_current_structdef;
           end;
+      end;
+
+
+    function begin_lambda(returndef:tdef):tprocdef;
+      var
+        old_current_procinfo : tprocinfo;
+        old_current_structdef : tabstractrecorddef;
+        kind : tproctypeoption;
+      begin
+        old_current_procinfo:=current_procinfo;
+        old_current_structdef:=current_structdef;
+        current_procinfo:=nil;
+        current_structdef:=nil;
+        if not assigned(returndef) or is_void(returndef) then
+          kind:=potype_procedure
+        else
+          kind:=potype_function;
+        if not parse_proc_head(old_current_structdef,kind,[ppf_anonymous],nil,nil,result) then
+          result:=nil;
+        current_procinfo:=old_current_procinfo;
+        current_structdef:=old_current_structdef;
+      end;
+
+
+    function read_lambda(pd:tprocdef;returndef:tdef;kind:tlambda_body):tprocdef;
+      var
+        old_current_procinfo : tprocinfo;
+        old_current_structdef : tabstractrecorddef;
+      begin
+        old_current_procinfo:=current_procinfo;
+        old_current_structdef:=current_structdef;
+        current_procinfo:=nil;
+        current_structdef:=nil;
+        parse_proc_dec_finish(pd,[ppf_anonymous],old_current_structdef);
+        if pd.proctypeoption=potype_function then
+          pd.returndef:=returndef;
+        handle_calling_convention(pd,hcc_default_actions_impl);
+        current_procinfo:=old_current_procinfo;
+        current_structdef:=old_current_structdef;
+        consume(_SEMICOLON);
+        consume(_ARROW);
+        single_statement_body:=kind<>lb_block;
+        expression_body:=kind=lb_expression;
+        result:=read_proc([rpf_anonymous],pd);
       end;
 
 

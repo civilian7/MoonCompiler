@@ -74,6 +74,7 @@ interface
     procedure Internalerror(i:longint);noreturn;
     procedure Internalerror(i:longint; const s : ansistring);noreturn;
     procedure Comment(l:longint;s:ansistring);
+    procedure CommentPos(const pos:tfileposinfo;l:longint;const s:ansistring);
     function  MessageStr(w:longint):TMsgStr;
     procedure Message(w:longint;onqueue:tmsgqueueevent=nil);
     procedure Message1(w:longint;const s1:TMsgStr;onqueue:tmsgqueueevent=nil);
@@ -118,6 +119,11 @@ interface
      function WriteConstPUInt(const P: TConstPtrUInt): ansistring;
      function WriteGUID(const GUID: TGUID): ansistring;
 {$endif DEBUG_NODE_XML}
+
+    var
+      { messages are counted, but not shown: something is only tried }
+      silent_messages : boolean = false;
+
 
 implementation
 
@@ -626,6 +632,12 @@ implementation
           else
            if l and V_Hint <> 0 then
             inc(status.countHints);
+        if silent_messages then
+          begin
+            if dostop then
+              raise ECompilerAbort.Create;
+            exit;
+          end;
       { check verbosity level }
         if not CheckVerbosity(l) then
           exit;
@@ -645,6 +657,17 @@ implementation
            raise ECompilerAbort.Create;
          end;
       end;
+
+    procedure CommentPos(const pos:tfileposinfo;l:longint;const s:ansistring);
+      var
+        oldpos : tfileposinfo;
+      begin
+        oldpos:=current_filepos;
+        current_filepos:=pos;
+        Comment(l,s);
+        current_filepos:=oldpos;
+      end;
+
 
     function GetMessageState(m:longint):tmsgstate;
       var
@@ -754,6 +777,12 @@ implementation
              end;
           end;
         Delete(s,1,idx);
+        if silent_messages then
+          begin
+            if dostop then
+              raise ECompilerAbort.Create;
+            exit;
+          end;
       { check verbosity level }
         if not CheckVerbosity(v) then
           begin

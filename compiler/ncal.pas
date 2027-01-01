@@ -353,6 +353,8 @@ interface
 
     { also returns the number of parameters }
     function reverseparameters(var p: tcallparanode) : sizeint;
+    { the type of a generic that depends on its type parameters }
+    function is_undefined_recursive(def:tdef):boolean;
     function translate_disp_call(selfnode,parametersnode: tnode; calltype: tdispcalltype; const methodname : ansistring;
       dispid : longint;resultdef : tdef) : tnode;
 
@@ -1383,6 +1385,16 @@ implementation
          if not assigned(left.resultdef) then
            typecheckpass(left);
 
+         if left.resultdef is tlambdadef then
+           begin
+             inserttypeconv(left,parasym.vardef);
+             if codegenerror then
+               begin
+                 resultdef:=generrordef;
+                 exit;
+               end;
+           end;
+
          if (left.nodetype<>nothingn) then
            begin
              { convert loads of the function result variable into procvars
@@ -1412,7 +1424,11 @@ implementation
                never be a procvar (it's a loadparentfpnode). }
              if not(vo_is_parentfp in parasym.varoptions) and
                 (left.resultdef.typ=procvardef) and
-                not(parasym.vardef.typ in [procvardef,formaldef]) then
+                not(parasym.vardef.typ in [procvardef,formaldef]) and
+                { a procedure variable becomes the function reference, as it
+                  does in an assignment; it is not called }
+                not(is_funcref(parasym.vardef) and
+                    (proc_to_funcref_equal(tprocvardef(left.resultdef),tobjectdef(parasym.vardef))>te_incompatible)) then
                begin
                  if maybe_call_procvar(left,true) then
                    resultdef:=left.resultdef
@@ -4662,26 +4678,38 @@ implementation
           end;
       end;
 
-    function tcallnode.pass_typecheck:tnode;
+    function is_undefined_recursive(def:tdef):boolean;
+      begin
+        { might become more refined in the future }
+        if def.typ=undefineddef then
+          result:=true
+        else if def.typ=arraydef then
+          result:=is_undefined_recursive(tarraydef(def).elementdef)
+        else if def.typ=pointerdef then
+          result:=is_undefined_recursive(tpointerdef(def).pointeddef)
+        { a specialization with a type parameter, or a type in one }
+        else if def.typ in [recorddef,objectdef] then
+          result:=tstoreddef(def).has_generic_paras or
+            (assigned(def.owner) and
+             (def.owner.symtabletype in [recordsymtable,objectsymtable]) and
+             is_undefined_recursive(tdef(def.owner.defowner)))
+        else
+          result:=false;
+      end;
 
-      function is_undefined_recursive(def:tdef):boolean;
-        begin
-          { might become more refined in the future }
-          if def.typ=undefineddef then
-            result:=true
-          else if def.typ=arraydef then
-            result:=is_undefined_recursive(tarraydef(def).elementdef)
-          else if def.typ=pointerdef then
-            result:=is_undefined_recursive(tpointerdef(def).pointeddef)
-          { a specialization with a type parameter, or a type in one }
-          else if def.typ in [recorddef,objectdef] then
-            result:=tstoreddef(def).has_generic_paras or
-              (assigned(def.owner) and
-               (def.owner.symtabletype in [recordsymtable,objectsymtable]) and
-               is_undefined_recursive(tdef(def.owner.defowner)))
-          else
-            result:=false;
-        end;
+
+    function has_lambda(paras:tnode):boolean;
+      begin
+        result:=false;
+        while assigned(paras) and not result do
+          begin
+            result:=tcallparanode(paras).left.resultdef is tlambdadef;
+            paras:=tcallparanode(paras).right;
+          end;
+      end;
+
+
+    function tcallnode.pass_typecheck:tnode;
 
       var
         candidates : tcallcandidates;
@@ -4697,7 +4725,10 @@ implementation
         statements : tstatementnode;
         converted_result_data : ttempcreatenode;
         calltype: tdispcalltype;
-        called_through_procvar : boolean;
+        called_through_procvar,
+        names_ok : boolean;
+        named : TFPList;
+        ordered : tnode;
 
         
       procedure maybe_reset_para_callnode;
@@ -4726,6 +4757,20 @@ implementation
               procdefinition)
           else
             current_procinfo.procdef.nonlocal_goto_has_opaque_transfer:=true;
+        end;
+
+      { left has the arguments in the order of the parameters now }
+      procedure arguments_were_ordered(ordered:tnode);
+        begin
+          left:=ordered;
+          paralength:=0;
+          pt:=tcallparanode(left);
+          while assigned(pt) do
+            begin
+              inc(paralength);
+              pt:=tcallparanode(pt.right);
+            end;
+          set_para_callnode(self);
         end;
 
       begin
@@ -4773,6 +4818,22 @@ implementation
                end
              else
                procdefinition:=tabstractprocdef(right.resultdef);
+
+             if has_argument_names(left) then
+               begin
+                 named:=TFPList.create;
+                 named.add(procdefinition);
+                 ordered:=left;
+                 names_ok:=order_named_arguments(ordered,named);
+                 named.free;
+                 if not names_ok then
+                   begin
+                     set_para_callnode(nil);
+                     result:=cerrornode.create;
+                     exit;
+                   end;
+                 arguments_were_ordered(ordered);
+               end;
 
              { Compare parameters from right to left }
              paraidx:=procdefinition.Paras.count-1;
@@ -4870,7 +4931,17 @@ implementation
                 if cnf_anon_inherited in callnodeflags then
                   ccflags:=ccflags+[cc_anoninherited];
 
+                names_ok:=has_argument_names(left);
                 candidates.init(symtableprocentry,symtableproc,left,ccflags,spezcontext);
+                if candidates.names_failed then
+                  begin
+                    candidates.done;
+                    set_para_callnode(nil);
+                    result:=cerrornode.create;
+                    exit;
+                  end;
+                if names_ok then
+                  arguments_were_ordered(candidates.paranode);
 
                 { no procedures found? then there is something wrong
                   with the parameter size or the procedures are
@@ -4890,6 +4961,12 @@ implementation
                       (po_overload in tprocdef(symtableprocentry.ProcdefList[0]).procoptions) and
                       (symtableprocentry.ProcdefList.Count>=2) then
                      result:=cnothingnode.create
+                   else if assigned(current_procinfo) and
+                      (df_generic in current_procinfo.procdef.defoptions) and
+                      has_lambda(left) then
+                     { its type parameters depend on the body of the lambda, which
+                       is not read in a generic }
+                     result:=ctypeconvnode.create_internal(cnilnode.create,cundefinedtype)
                    else
                      begin
                        { in tp mode we can try to convert to procvar if

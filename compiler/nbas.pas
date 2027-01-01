@@ -190,6 +190,9 @@ interface
             typecheck, for a target that is a set (keep_literal). It exists
             in memory only. }
           literal : tblocknode;
+          { It is the body of a loop with this scope, until the captured
+            variables are converted. In memory only. }
+          iteration : tblocksymtable;
           constructor create(l : tnode);virtual;
           destructor destroy; override;
           constructor ppuload(t:tnodetype;ppufile:tcompilerppufile);override;
@@ -857,6 +860,7 @@ implementation
            ((left.flags*[nf_block_with_exit,nf_usercode_entry]=[]) or
             ((left.flags*[nf_block_with_exit,nf_usercode_entry]=[nf_block_with_exit]) and not has_node_of_type(left, [exitn]))) and
            not assigned(tblocknode(left).blocksymtable) and
+           not assigned(tblocknode(left).iteration) and
            assigned(tblocknode(left).left) and
            not assigned(tstatementnode(tblocknode(left).left).right) then
           begin
@@ -1179,6 +1183,7 @@ implementation
         Result:=inherited dogetcopy;
         TBlockNode(Result).blocknodeflags:=blocknodeflags;
         TBlockNode(Result).blocksymtable:=nil;
+        TBlockNode(Result).iteration:=iteration;
         if assigned(literal) then
           TBlockNode(Result).literal:=TBlockNode(literal.getcopy)
         else
@@ -1222,7 +1227,7 @@ implementation
                       { if the current block contains only one statement, and
                         this one statement only contains another block, replace
                         this block with that other block.                       }
-                      if assigned(blocksymtable) then
+                      if assigned(blocksymtable) or assigned(iteration) then
                         exit;
                       result:=tstatementnode(left).left;
                       tstatementnode(left).left:=nil;
@@ -1290,6 +1295,7 @@ implementation
                           blockn:
                             if (bnf_strippable in TBlockNode(p.left).blocknodeflags) and
                               not assigned(TBlockNode(p.left).blocksymtable) and
+                              not assigned(TBlockNode(p.left).iteration) and
                               ((p.left.flags * [nf_block_with_exit] = []) or not has_node_of_type(p.left, [exitn])) then
                               begin
                                 { Attempt to merge this block into the main statement

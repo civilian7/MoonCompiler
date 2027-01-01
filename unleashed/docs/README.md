@@ -126,6 +126,18 @@ Declare variables at the point of first use, with type inference (`var x := expr
 
 `if Sender is TButton var Button then` tests an object and names it as that type, for classes and interfaces. The variable belongs to the statement.
 
+### [Lambdas `X => X * 2`](lambda.md)
+
+`List.Where(P => P.Age >= 18).Map(P => P.Name)`: an anonymous function without the declaration around it. The types come from where it goes; its value chooses between overloads and gives generic routines their type parameters.
+
+### [Named arguments](named-arguments.md)
+
+`Draw('a', Height := 5)` names the parameter an argument is for. The order is free and any parameter with a default value can be left out.
+
+### [Exception filters](exception-filters.md)
+
+`on E: EDatabaseError when E.Code = 1205 do` handles an exception only if a condition holds; otherwise the next handler is tried.
+
 ### [`NameOf`](nameof.md)
 
 `NameOf(ACustomer)` is the declared name as a string constant, checked by the compiler.

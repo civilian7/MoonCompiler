@@ -1672,6 +1672,116 @@ implementation
     end;
 
 
+  const
+    iteration_outer_name = 'iteration_outer';
+
+
+  { The scope of the loop in whose iterations sym is a new variable, nil if it
+    is not declared in a loop. }
+  function iteration_of(sym:tsym):tblocksymtable;
+    begin
+      result:=nil;
+      if sym.typ<>localvarsym then
+        exit;
+      if assigned(tlocalvarsym(sym).header_iteration) then
+        result:=tblocksymtable(tlocalvarsym(sym).header_iteration)
+      else if sym.owner.symtabletype=blocksymtable then
+        result:=tblocksymtable(sym.owner).iteration;
+    end;
+
+
+  { The iterations of a loop create an instance of the capturer of pd for the
+    variables declared in the loop. It is linked to the one around it: that of
+    an iteration of an outer loop or, last, that of the routine. }
+  procedure need_iteration_capturer(pd:tprocdef;scope:tblocksymtable);
+
+    procedure add_link(def:tobjectdef;const name:string;linkdef:tdef);
+      var
+        field : tfieldvarsym;
+      begin
+        field:=cfieldvarsym.create('$'+name,vs_value,linkdef,[]);
+        field.fileinfo:=pd.fileinfo;
+        def.symtable.insertsym(field);
+        tabstractrecordsymtable(def.symtable).addfield(field,vis_public);
+      end;
+
+    function add_variable(st:tsymtable;const name:string;def:tdef):tsym;
+      begin
+        if st.symtabletype=localsymtable then
+          result:=clocalvarsym.create('$'+name,vs_value,def,[vo_is_internal])
+        else
+          result:=cstaticvarsym.create('$'+name,vs_value,def,[vo_is_internal]);
+        result.fileinfo:=pd.fileinfo;
+        st.insertsym(result);
+        addsymref(result);
+        if st.symtabletype<>localsymtable then
+          cnodeutils.insertbssdata(tstaticvarsym(result));
+        tabstractvarsym(result).varstate:=vs_readwritten;
+      end;
+
+    var
+      capturer : tabstractvarsym;
+      def : tobjectdef;
+      name : string;
+    begin
+      if assigned(scope.iteration_capturer) then
+        exit;
+      capturer:=tabstractvarsym(get_or_create_capturer(pd));
+      def:=tobjectdef(capturer.vardef);
+      if not assigned(def.symtable.find(iteration_outer_name)) then
+        begin
+          add_link(def,iteration_outer_name+keepalive_suffix,interface_iunknown);
+          add_link(def,iteration_outer_name,def);
+        end;
+      name:=capturer_sym_name(pd)+'_iteration'+tostr(capturer.owner.symlist.count);
+      scope.iteration_capturer:=add_variable(capturer.owner,name,def);
+      scope.iteration_capturer_alive:=add_variable(capturer.owner,name+keepalive_suffix,interface_iunknown);
+    end;
+
+
+  { Gives pd, a method of the capturer of owner, the innermost instance that
+    has the variables it captures, and returns the variable for that. }
+  function capturer_of_iteration(pd,owner:tprocdef;capturer:tsym):tsym;
+    var
+      i : longint;
+      scope,
+      inner,
+      around : tblocksymtable;
+      sym : tsym;
+    begin
+      inner:=tblocksymtable(pd.capture_scope);
+      if assigned(pd.capturedsyms) then
+        for i:=0 to pd.capturedsyms.count-1 do
+          begin
+            sym:=pcapturedsyminfo(pd.capturedsyms[i])^.sym;
+            scope:=iteration_of(sym);
+            if not assigned(scope) or (scope.defowner<>owner) then
+              continue;
+            need_iteration_capturer(owner,scope);
+            { all of them are around the function: is this one in the other? }
+            around:=scope;
+            while assigned(around) and (around<>inner) do
+              around:=around.outer_iteration;
+            if around=inner then
+              inner:=scope;
+          end;
+      pd.capture_scope:=inner;
+      if assigned(inner) then
+        result:=inner.iteration_capturer
+      else
+        result:=capturer;
+    end;
+
+
+  { the loop around scope whose iterations create an instance as well }
+  function next_iteration(scope:tblocksymtable):tblocksymtable;
+    begin
+      result:=scope.outer_iteration;
+      while assigned(result) and not assigned(result.iteration_capturer) do
+        result:=result.outer_iteration;
+    end;
+
+
   function can_be_captured(sym:tsym;curpd:tprocdef):boolean;
     begin
       result:=false;
@@ -2394,6 +2504,13 @@ implementation
           capturedef.symtable.insertsym(fieldsym);
           tabstractrecordsymtable(capturedef.symtable).addfield(fieldsym,vis_public);
 
+          { each iteration of a loop keeps the value it had there }
+          if assigned(owner.loop_scope) then
+            begin
+              need_iteration_capturer(owner.procdef,tblocksymtable(owner.loop_scope));
+              pd.capture_scope:=tblocksymtable(owner.loop_scope);
+              capturer:=tblocksymtable(owner.loop_scope).iteration_capturer;
+            end;
           capturen:=csubscriptnode.create(fieldsym,cloadnode.create(capturer,capturer.owner));
 
           selfsym:=tsym(pd.parast.find('self'));
@@ -2470,6 +2587,8 @@ implementation
       implintf.AddMapping(upcase(result.objrealname^+'.')+method_name_funcref_invoke_find,upcase(invokename));
 
       capture_captured_syms(pd,owner,capturedef,oldpd);
+      if not assigned(pinested) then
+        capturer:=capturer_of_iteration(pd,owner.procdef,capturer);
     end;
 
 
@@ -2628,6 +2747,7 @@ implementation
       implintf.AddMapping(upcase(result.objrealname^+'.')+method_name_funcref_invoke_find,upcase(invokename));
 
       capture_captured_syms(pd,owner,capturedef,nil);
+      capturer:=capturer_of_iteration(pd,owner.procdef,capturer);
     end;
 
 
@@ -2962,6 +3082,128 @@ implementation
     end;
 
 
+  type
+    titeration_arg=record
+      procdef:tprocdef;
+    end;
+    piteration_arg=^titeration_arg;
+
+
+  { The body of a loop: creates the instance of the capturer for this iteration,
+    or removes the block if no variable of the loop is captured. }
+  function convert_iteration(var n:tnode;arg:pointer):foreachnoderesult;
+    var
+      pd : tprocdef;
+      scope,
+      outer : tblocksymtable;
+      capturedef : tobjectdef;
+      capturer,
+      outercapturer,
+      outeralive : tabstractvarsym;
+      block,
+      body : tnode;
+      stmt : tstatementnode;
+      convertarg : tconvert_arg;
+      mapping : pconvert_mapping;
+      sym : tsym;
+      st : tsymtable;
+      i,j : longint;
+
+    procedure set_field(const name:string;value:tabstractvarsym);
+      begin
+        addstatement(stmt,cassignmentnode.create(
+          csubscriptnode.create(tsym(capturedef.symtable.find(name)),load_capturer(capturer)),
+          cloadnode.create(value,value.owner)));
+      end;
+
+    begin
+      result:=fen_false;
+      if (n.nodetype<>blockn) or not assigned(tblocknode(n).iteration) then
+        exit;
+      pd:=piteration_arg(arg)^.procdef;
+      scope:=tblocknode(n).iteration;
+      tblocknode(n).iteration:=nil;
+      if pd.blocklocalsymtables.indexof(scope)<0 then
+        exit;
+      if not assigned(scope.iteration_capturer) then
+        begin
+          body:=tblocknode(n).left;
+          if (scope.symlist.count=0) and assigned(body) and
+              not assigned(tstatementnode(body).right) and
+              assigned(tstatementnode(body).left) and
+              (n.flags*[nf_block_with_exit,nf_usercode_entry]=[]) then
+            begin
+              block:=n;
+              n:=tstatementnode(body).left;
+              tstatementnode(body).left:=nil;
+              block.free;
+            end;
+          exit;
+        end;
+
+      capturer:=tabstractvarsym(scope.iteration_capturer);
+      capturedef:=tobjectdef(capturer.vardef);
+      block:=internalstatements(stmt);
+      addstatement(stmt,instantiate_capturer(capturer));
+      addstatement(stmt,cassignmentnode.create(
+        cloadnode.create(scope.iteration_capturer_alive,scope.iteration_capturer_alive.owner),
+        load_capturer(capturer)));
+      outer:=next_iteration(scope);
+      if assigned(outer) then
+        begin
+          outercapturer:=tabstractvarsym(outer.iteration_capturer);
+          outeralive:=tabstractvarsym(outer.iteration_capturer_alive);
+        end
+      else
+        begin
+          outercapturer:=get_capturer(pd);
+          outeralive:=get_capturer_alive(pd);
+        end;
+      set_field(iteration_outer_name,outercapturer);
+      set_field(iteration_outer_name+keepalive_suffix,outeralive);
+
+      { the variables declared in the header: the body works on a copy }
+      convertarg.mappings:=tfplist.create;
+      for i:=-1 to pd.blocklocalsymtables.count-1 do
+        begin
+          if i<0 then
+            st:=pd.localst
+          else
+            st:=tsymtable(pd.blocklocalsymtables[i]);
+          for j:=0 to st.symlist.count-1 do
+            begin
+              sym:=tsym(st.symlist[j]);
+              if (sym.typ<>localvarsym) or
+                  (tlocalvarsym(sym).header_iteration<>scope) or
+                  not assigned(tlocalvarsym(sym).capture_sym) then
+                continue;
+              new(mapping);
+              mapping^.oldsym:=sym;
+              mapping^.newsym:=tlocalvarsym(sym).capture_sym;
+              mapping^.olddef:=nil;
+              mapping^.selfnode:=load_capturer(capturer);
+              convertarg.mappings.add(mapping);
+              addstatement(stmt,cassignmentnode.create(
+                csubscriptnode.create(mapping^.newsym,load_capturer(capturer)),
+                cloadnode.create(sym,sym.owner)));
+            end;
+        end;
+      if convertarg.mappings.count>0 then
+        foreachnodestatic(pm_postprocess,tblocknode(n).left,@convert_captured_sym,@convertarg);
+      for i:=0 to convertarg.mappings.count-1 do
+        begin
+          mapping:=pconvert_mapping(convertarg.mappings[i]);
+          mapping^.selfnode.free; // no nil needed
+          dispose(mapping);
+        end;
+      convertarg.mappings.free; // no nil needed
+
+      typecheckpass(block);
+      tblocknode(n).left:=cstatementnode.create(block,tblocknode(n).left);
+      tblocknode(n).left.resultdef:=voidtype;
+    end;
+
+
   { The anonymous function around a nested routine, when the capturer belongs
     to a routine outside of that function: the frames of those are gone when it
     runs, they are reached through its Self. nil when the capturer is a local
@@ -3004,25 +3246,53 @@ implementation
 
   procedure convert_captured_syms(pd:tprocdef;tree:tnode);
 
-    function self_tree_for_sym(selfsym:tsym;fieldsym:tsym):tnode;
+    { selfsym is the instance that the iterations of scope create, fieldsym is
+      a member of the one that those of fieldscope do }
+    function self_tree_for_sym(selfsym:tsym;scope:tblocksymtable;fieldsym:tsym;fieldscope:tblocksymtable):tnode;
       var
         fieldowner : tdef;
         newsym : tsym;
+        outerpd : tdefentry;
+
+      procedure go_to_scope(target:tblocksymtable);
+        var
+          link : tsym;
+        begin
+          while scope<>target do
+            begin
+              if not assigned(scope) then
+                internalerror(2027010101);
+              link:=tsym(tobjectdef(tabstractvarsym(newsym).vardef).symtable.find(iteration_outer_name));
+              if not assigned(link) then
+                internalerror(2027010102);
+              result:=csubscriptnode.create(link,result);
+              scope:=next_iteration(scope);
+            end;
+        end;
+
       begin
         result:=cloadnode.create(selfsym,selfsym.owner);
         fieldowner:=tdef(fieldsym.owner.defowner);
         newsym:=selfsym;
         while (tabstractvarsym(newsym).vardef<>fieldowner) do
           begin
+            go_to_scope(nil);
+            { the Self of the routine with this capturer }
+            outerpd:=tobjectdef(tabstractvarsym(newsym).vardef).typesym.owner.defowner;
+            if assigned(outerpd) and (outerpd.typ=procdef) and tprocdef(outerpd).was_anonymous then
+              scope:=tblocksymtable(tprocdef(outerpd).capture_scope);
             newsym:=tsym(tobjectdef(tabstractvarsym(newsym).vardef).symtable.find(outer_self_field_name));
             if not assigned(newsym) then
               internalerror(2022011101);
             result:=csubscriptnode.create(newsym,result);
           end;
+        go_to_scope(fieldscope);
       end;
 
     var
       i, blk_i: longint;
+      iterationarg : titeration_arg;
+      fieldscope : tblocksymtable;
       capturer : tobjectdef;
       anonpd : tprocdef;
       tocapture,
@@ -3077,7 +3347,11 @@ implementation
               mapping^.olddef:=pcapturedsyminfo(pd.capturedsyms[i])^.def;
               if not assigned(mapping^.newsym) then
                 internalerror(2022010810);
-              mapping^.selfnode:=self_tree_for_sym(selfsym,mapping^.newsym);
+              if sym.typ=procsym then
+                fieldscope:=tblocksymtable(pd.capture_scope)
+              else
+                fieldscope:=iteration_of(sym);
+              mapping^.selfnode:=self_tree_for_sym(selfsym,tblocksymtable(pd.capture_scope),mapping^.newsym,fieldscope);
               convertarg.mappings.add(mapping);
               capturedsyms.add(sym);
             end;
@@ -3131,13 +3405,19 @@ implementation
               if not (capturer.typesym.owner.symtabletype in [localsymtable,staticsymtable]) then
                 internalerror(2022012702);
               anonpd:=anonymous_proc_between(pd,capturer);
+              fieldscope:=iteration_of(sym);
               if assigned(anonpd) then
                 selfsym:=tsym(anonpd.parast.find('self'))
+              else if assigned(fieldscope) then
+                selfsym:=fieldscope.iteration_capturer
               else
                 selfsym:=tsym(capturer.typesym.owner.find(capturer_sym_name_for_def(capturer)));
               if not assigned(selfsym) then
                 internalerror(2022012703);
-              mapping^.selfnode:=self_tree_for_sym(selfsym,mapping^.newsym);
+              if assigned(anonpd) then
+                mapping^.selfnode:=self_tree_for_sym(selfsym,tblocksymtable(anonpd.capture_scope),mapping^.newsym,fieldscope)
+              else
+                mapping^.selfnode:=self_tree_for_sym(selfsym,fieldscope,mapping^.newsym,fieldscope);
               convertarg.mappings.add(mapping);
               capturedsyms.add(sym);
             end;
@@ -3160,7 +3440,8 @@ implementation
               sym:=tsym(pd.localst.symlist[i]);
               if sym.typ<>localvarsym then
                 continue;
-              if assigned(tabstractnormalvarsym(sym).capture_sym) then
+              if assigned(tabstractnormalvarsym(sym).capture_sym) and
+                  not assigned(tlocalvarsym(sym).header_iteration) then
                 if capturedsyms.indexof(sym)<0 then
                   tocapture.add(sym);
             end;
@@ -3176,7 +3457,9 @@ implementation
                   sym:=tsym(TSymtable(pd.blocklocalsymtables[blk_i]).symlist[i]);
                   if sym.typ<>localvarsym then
                     continue;
-                  if assigned(tabstractnormalvarsym(sym).capture_sym) then
+                  if assigned(tabstractnormalvarsym(sym).capture_sym) and
+                      { converted in the body of the loop only }
+                      not assigned(tlocalvarsym(sym).header_iteration) then
                     if capturedsyms.indexof(sym)<0 then
                       tocapture.add(sym);
                 end;
@@ -3211,7 +3494,11 @@ implementation
               mapping^.newsym:=tabstractnormalvarsym(mapping^.oldsym).capture_sym;
               if not assigned(mapping^.newsym) then
                 internalerror(2022010805);
-              mapping^.selfnode:=self_tree_for_sym(selfsym,mapping^.newsym);
+              fieldscope:=iteration_of(mapping^.oldsym);
+              if assigned(fieldscope) then
+                mapping^.selfnode:=self_tree_for_sym(fieldscope.iteration_capturer,fieldscope,mapping^.newsym,fieldscope)
+              else
+                mapping^.selfnode:=self_tree_for_sym(selfsym,nil,mapping^.newsym,nil);
               convertarg.mappings.add(mapping);
             end;
 
@@ -3230,6 +3517,13 @@ implementation
         exception object. Copy its raw, non-owning value into the capturer
         before running the handler body. }
       foreachnodestatic(pm_postprocess,tree,@initialize_captured_exception_sym,pointer(pd));
+
+      { the scopes of the bodies of loops are not needed anymore }
+      if assigned(pd.blocklocalsymtables) then
+        begin
+          iterationarg.procdef:=pd;
+          foreachnodestatic(pm_postprocess,tree,@convert_iteration,@iterationarg);
+        end;
 
       for i:=0 to convertarg.mappings.count-1 do
         begin

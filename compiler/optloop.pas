@@ -1508,6 +1508,17 @@ unit optloop;
       end;
 
 
+    { a finally part may already be a routine of its own (Win64), whose reads of
+      the counter are not replaced by the values }
+    function find_finally_part(var n : tnode; arg : pointer) : foreachnoderesult;
+      begin
+        if n.nodetype=tryfinallyn then
+          result:=fen_norecurse_true
+        else
+          result:=fen_false;
+      end;
+
+
     function unroll_loop(node : tnode) : tnode;
       var
         unrolls,i : cardinal;
@@ -1528,6 +1539,8 @@ unit optloop;
           exit;
         { the unroller assumes a stride of one }
         if assigned(tfornode(node).loopstep) then
+          exit;
+        if foreachnodestatic(tfornode(node).t2,@find_finally_part,nil) then
           exit;
         unrolls:=number_unrolls(tfornode(node).t2);
         if (unrolls>1) and node_is_private_routine_storage(tfornode(node).left) then

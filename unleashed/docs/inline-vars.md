@@ -132,6 +132,24 @@ end;
 
 An unmanaged declaration without an initializer (`var x: integer;`) stays undefined until assigned, as usual.
 
+### Closures in loops
+
+A closure (an anonymous function or a [lambda](lambda.md)) captures a variable, not its value. Every iteration of a loop has its own inline variables, also the one in the header, so closures made in a loop do not see those of the next iteration:
+
+```pascal
+for var i := 1 to 3 do begin
+  var name := 'item ' + IntToStr(i);
+  Tasks.Add(procedure begin writeln(i, ' ', name); end);
+end;
+// run later: 1 item 1, 2 item 2, 3 item 3
+```
+
+Unlike Delphi, where all three print the last values. Variables declared before the loop, in a `var` section or inline, are shared by all iterations.
+
+This costs one small object per iteration, only in a loop whose own variables are captured. Variables declared in the condition of a `while` (`is T var V`, `var` arguments) belong to the iteration as well: its closures get a copy of the value they have when the body starts.
+
+The statements between `repeat` and `until` are such a scope: a variable declared there can be used in the condition, not after the loop.
+
 ## Inline constants
 
 `const` works in statement blocks too, with the same block scoping:

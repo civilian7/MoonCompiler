@@ -938,6 +938,10 @@ implementation
         typecheckpass(right);
         aktassignmentnode:=oldassignmentnode;
 
+        if assigned(right.resultdef) and (right.resultdef is tlambdadef) and
+           assigned(left.resultdef) then
+          inserttypeconv(right,left.resultdef);
+
         set_varstate(right,vs_read,[vsf_must_be_valid]);
         set_varstate(left,vs_written,[]);
         if codegenerror then

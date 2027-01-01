@@ -26,7 +26,7 @@ unit pstatmnt;
 interface
 
     uses
-      tokens,node;
+      tokens,node,symtype;
 
 
     function statement_block(starttoken : ttoken) : tnode;
@@ -38,6 +38,9 @@ interface
 
     { reads an assembler block }
     function assembler_block : tnode;
+
+    { the type of a variable that is declared with this value only }
+    function inline_inferred_def(initexpr: tnode; infer_array_literal: boolean): tdef;
 
 
 implementation
@@ -53,14 +56,14 @@ implementation
        { module - current_module.localsymtable for threadstatic registration }
        fmodule,
        { symtable }
-       symconst,symbase,symtype,symdef,symsym,symutil,symtable,defutil,defcmp,
+       symconst,symbase,symdef,symsym,symutil,symtable,defutil,defcmp,
        paramgr,
        { pass 1 }
        pass_1,htypechk,
        nutils,ngenutil,nbas,nadd,ncal,nmem,nset,ncnv,ncon,nld,nflw,ninl,nmat,
        { parser }
        scanner,
-       pbase,ptype,pexpr,ptconst,pdecl,pdecsub,pparautl,procdefutil,
+       pbase,ptype,pexpr,plambda,ptconst,pdecl,pdecsub,pparautl,procdefutil,
        { codegen }
        procinfo,cgbase,ncgutil,
        { assembler reader }
@@ -565,6 +568,66 @@ implementation
         current_procinfo.procdef.blocklocalsymtables.add(blockst);
         if assigned(block) and (block.nodetype=blockn) then
           tblocknode(block).blocksymtable:=blockst;
+      end;
+
+
+    { begins the scope around the body of a loop. Closures that capture a
+      variable declared in it, or in the header, get the one of their
+      iteration. Unlike Delphi, where all iterations share one }
+    function begin_iteration : tblocksymtable;
+      begin
+        result:=nil;
+        if not(m_unleashed in current_settings.modeswitches) then
+          exit;
+        result:=begin_inline_block_scope;
+        if not assigned(result) then
+          exit;
+        result.outer_iteration:=result.iteration;
+        result.iteration:=result;
+        current_procinfo.loop_scope:=result;
+      end;
+
+
+    function end_iteration(scope : tblocksymtable; body : tnode) : tnode;
+      begin
+        result:=body;
+        if not assigned(scope) then
+          exit;
+        if assigned(result) then
+          begin
+            result:=cblocknode.create(cstatementnode.create(result,nil));
+            result.fileinfo:=body.fileinfo;
+            tblocknode(result).iteration:=scope;
+          end;
+        end_inline_block_scope(scope,result);
+        current_procinfo.loop_scope:=scope.outer_iteration;
+      end;
+
+
+    { the variables of header from the one with the index first on are declared
+      in the header of the loop }
+    procedure variables_of_iteration(header : tsymtable; first : longint; scope : tblocksymtable);
+      var
+        i : longint;
+      begin
+        if assigned(scope) then
+          for i:=first to header.symlist.count-1 do
+            if tsym(header.symlist[i]).typ=localvarsym then
+              tlocalvarsym(header.symlist[i]).header_iteration:=scope;
+      end;
+
+
+    { the body of a for statement }
+    function iteration_statement : tnode;
+      var
+        header : tsymtable;
+        scope : tblocksymtable;
+      begin
+        header:=symtablestack.top;
+        scope:=begin_iteration;
+        if (header.symtabletype=blocksymtable) and tblocksymtable(header).for_header then
+          variables_of_iteration(header,0,scope);
+        result:=end_iteration(scope,statement);
       end;
 
 
@@ -1413,9 +1476,11 @@ implementation
 
       var
          first,last,p_e : tnode;
+         scope : tblocksymtable;
 
       begin
          consume(_REPEAT);
+         scope:=begin_iteration;
 
          first:=nil;
          last:=nil;
@@ -1438,7 +1503,9 @@ implementation
          consume(_UNTIL);
 
          first:=cblocknode.create(first);
+         { the condition sees the variables of the body, as it does in Delphi }
          p_e:=comp_expr([ef_accept_equal]);
+         first:=end_iteration(scope,first);
          result:=cwhilerepeatnode.create(p_e,first,false,true);
       end;
 
@@ -1447,12 +1514,22 @@ implementation
 
       var
          p_e,p_a : tnode;
+         header : tsymtable;
+         scope : tblocksymtable;
+         before : longint;
 
       begin
          consume(_WHILE);
+         header:=symtablestack.top;
+         before:=header.symlist.count;
          p_e:=comp_expr([ef_accept_equal]);
          consume(_DO);
-         p_a:=statement;
+         if symtablestack.top<>header then
+           before:=0;
+         header:=symtablestack.top;
+         scope:=begin_iteration;
+         variables_of_iteration(header,before,scope);
+         p_a:=end_iteration(scope,statement);
          result:=cwhilerepeatnode.create(p_e,p_a,true,false);
       end;
 
@@ -2043,7 +2120,7 @@ implementation
              set_varstate(hloopvar,vs_read,[vsf_must_be_valid]);
 
              { ... now the instruction block }
-             hblock:=statement;
+             hblock:=iteration_statement;
 
              { variable is not used for loop counter anymore }
              if assigned(loopvarsym) then
@@ -2100,7 +2177,7 @@ implementation
               set_varstate(hloopvar,vs_written,[]);
               set_varstate(hloopvar,vs_read,[vsf_must_be_valid]);
 
-              hloopbody:=statement;
+              hloopbody:=iteration_statement;
               if assigned(loopvarsym) then
                 exclude(loopvarsym.varoptions,vo_is_loop_counter);
               result:=create_for_in_loop(hloopvar,hloopbody,expr);
@@ -2274,7 +2351,7 @@ implementation
               set_varstate(hloopvar, vs_written, []);
               set_varstate(hloopvar, vs_read, [vsf_must_be_valid]);
 
-              hloopbody := statement;
+              hloopbody := iteration_statement;
               exclude(loopvs.varoptions, vo_is_loop_counter);
               result := create_for_in_loop(hloopvar, hloopbody, expr);
 
@@ -2371,7 +2448,7 @@ implementation
                set_varstate(hloopvar,vs_written,[]);
                set_varstate(hloopvar,vs_read,[vsf_must_be_valid]);
 
-               hblock:=statement;
+               hblock:=iteration_statement;
 
                exclude(loopvs.varoptions,vo_is_loop_counter);
 
@@ -2469,6 +2546,7 @@ implementation
               if assigned(current_procinfo) then
                 begin
                   forblockst:=tblocksymtable.create(symtablestack.top);
+                  forblockst.for_header:=true;
                   symtablestack.push(forblockst);
                 end;
 
@@ -2503,7 +2581,7 @@ implementation
               set_varstate(orig_hloopvar, vs_written, []);
               set_varstate(orig_hloopvar, vs_read, [vsf_must_be_valid]);
 
-              hbody := statement;
+              hbody := iteration_statement;
               exclude(itempvs.varoptions, vo_is_loop_counter);
 
               // wrap body: prepend field assignments, then original body
@@ -3184,6 +3262,7 @@ implementation
                    forblockst:=tblocksymtable.create(current_procinfo.procdef.localst)
                  else
                    forblockst:=tblocksymtable.create(symtablestack.top);
+                 forblockst.for_header:=true;
                  symtablestack.push(forblockst);
                end;
 
@@ -4206,8 +4285,131 @@ implementation
          statements : tstatementnode;
          resultvar : ttempcreatenode;
          tryblockst : tblocksymtable;
+         { "on E: T when Condition do": the first one and all handlers after it
+           become one handler, which tests them in turn and raises the exception
+           again if none is the one }
+         guarded : array of record
+           typ : tdef;
+           symtable : tblocksymtable;
+           sym : tlocalvarsym;
+           condition,
+           body : tnode;
+         end;
+         guardedtable : tsymtable;
+         guardedpos : tfileposinfo;
+
+      function parse_guard : tnode;
+        begin
+          result:=nil;
+          if not(m_unleashed in current_settings.modeswitches) or
+             (current_scanner.token<>_ID) or (current_scanner.pattern<>'WHEN') then
+            exit;
+          consume(_ID);
+          result:=comp_expr([ef_accept_equal]);
+          do_typecheckpass(result);
+          if not(df_generic in current_procinfo.procdef.defoptions) then
+            inserttypeconv(result,pasbool1type);
+        end;
+
+      { the handler for guarded; value: where the value of a try expression goes }
+      function guarded_handler(value:ttempcreatenode):tnode;
+
+        function store(p:tnode):tnode;
+          begin
+            if assigned(value) then
+              result:=cassignmentnode.create(ctemprefnode.create(value),p)
+            else
+              result:=p;
+          end;
+
+        var
+          i : longint;
+          caught : tlocalvarsym;
+          code,
+          test,
+          block : tnode;
+          stat : tstatementnode;
+        begin
+          caught:=tlocalvarsym(guardedtable.symlist[0]);
+          if assigned(p_default) then
+            code:=store(p_default)
+          else
+            code:=craisenode.create(nil,nil,nil);
+          p_default:=nil;
+          for i:=high(guarded) downto 0 do
+            with guarded[i] do
+              begin
+                block:=internalstatements(stat);
+                addstatement(stat,cassignmentnode.create(cloadnode.create(sym,symtable),
+                  ctypeconvnode.create_explicit(cloadnode.create(caught,guardedtable),typ)));
+                test:=cisnode.create(cloadnode.create(caught,guardedtable),
+                  cloadvmtaddrnode.create(ctypenode.create(typ)));
+                body:=store(body);
+                if assigned(condition) then
+                  begin
+                    addstatement(stat,condition);
+                    test:=caddnode.create(andn,test,block);
+                    include(taddnode(test).addnodeflags,anf_short_bool);
+                  end
+                else
+                  begin
+                    addstatement(stat,body);
+                    body:=block;
+                  end;
+                code:=cifnode.create(test,body,code);
+                code:=cblocknode.create(cstatementnode.create(code,nil));
+                tblocknode(code).blocksymtable:=symtable;
+              end;
+          result:=connode.create(nil,code);
+          result.fileinfo:=guardedpos;
+          tonnode(result).excepttype:=class_tobject;
+          tonnode(result).exceptsymtable:=guardedtable;
+        end;
+
+      procedure add_handler(p:tnode);
+        begin
+          if p_specific=nil then
+            p_specific:=p
+          else
+            tonnode(last).left:=p;
+          last:=p;
+        end;
+
+      { a handler after the first one with a condition }
+      procedure read_guarded;
+        var
+          n : longint;
+          st : tblocksymtable;
+          local : tlocalvarsym;
+        begin
+          n:=length(guarded);
+          setlength(guarded,n+1);
+          st:=tblocksymtable.create(symtablestack.top);
+          st.for_handler:=true;
+          local:=clocalvarsym.create(sym.realname,vs_value,ot,[]);
+          local.fileinfo:=sym.fileinfo;
+          local.varstate:=vs_readwritten;
+          st.insertsym(local);
+          symtablestack.push(st);
+          guarded[n].typ:=ot;
+          guarded[n].symtable:=st;
+          guarded[n].sym:=local;
+          guarded[n].condition:=parse_guard;
+          consume(_DO);
+          if is_expr then
+            guarded[n].body:=readexpr
+          else
+            guarded[n].body:=statement;
+          symtablestack.pop(st);
+          if not assigned(current_procinfo.procdef.blocklocalsymtables) then
+            current_procinfo.procdef.blocklocalsymtables:=tfpobjectlist.create(true);
+          current_procinfo.procdef.blocklocalsymtables.add(st);
+        end;
+
       begin
          p_default:=nil;
+         guarded:=nil;
+         guardedtable:=nil;
          p_specific:=nil;
          excepTSymtable:=nil;
          last:=nil;
@@ -4283,6 +4485,7 @@ implementation
                 begin
                    repeat
                      consume(_ON);
+                     sym:=nil;
                      if current_scanner.token=_ID then
                        begin
                           objname:=current_scanner.pattern;
@@ -4330,6 +4533,24 @@ implementation
                                  case in ncgflw, and so that we always know the
                                  type }
                                sym:=clocalvarsym.create('$exceptsym',vs_value,ot,[]);
+                            end;
+                          if (length(guarded)>0) or
+                             ((m_unleashed in current_settings.modeswitches) and
+                              (current_scanner.token=_ID) and (current_scanner.pattern='WHEN')) then
+                            begin
+                              if guarded=nil then
+                                begin
+                                  guardedpos:=current_filepos;
+                                  guardedtable:=tstt_excepTSymtable.create;
+                                  guardedtable.defowner:=current_procinfo.procdef;
+                                  guardedtable.insertsym(clocalvarsym.create('$caught',vs_value,class_tobject,[]));
+                                end;
+                              read_guarded;
+                              sym.free;
+                              if not try_to_consume(_SEMICOLON) then
+                                break;
+                              consume_emptystats;
+                              continue;
                             end;
                           excepTSymtable:=tstt_excepTSymtable.create;
                           excepTSymtable.defowner:=current_procinfo.procdef;
@@ -4402,6 +4623,8 @@ implementation
                      p_default:=statements_til_end;
                 end;
 
+              if (length(guarded)>0) and not is_expr then
+                add_handler(guarded_handler(nil));
               result:=ctryexceptnode.create(p_try_block,p_specific,p_default);
            end;
          block_type:=old_block_type;
@@ -4417,6 +4640,13 @@ implementation
 
          trynode.left:=cassignmentnode.create(ctemprefnode.create(resultvar),trynode.left);
          update_onnode_assignment(resultvar,tonnode(trynode.right));
+         if length(guarded)>0 then
+           begin
+             p_default:=trynode.t1;
+             trynode.t1:=nil;
+             add_handler(guarded_handler(resultvar));
+             trynode.right:=p_specific;
+           end;
          if assigned(trynode.t1) then
            trynode.t1:=cassignmentnode.create(ctemprefnode.create(resultvar),trynode.t1);
 
@@ -4810,6 +5040,11 @@ implementation
           result:=unleashed_infer_array_literal(tarrayconstructornode(initexpr));
         if not assigned(result) or (result=generrordef) then
           exit;
+        if result is tlambdadef then
+          begin
+            CommentPos(initexpr.fileinfo,V_Error,lambda_without_type);
+            exit(generrordef);
+          end;
         { an anonymous function: a function reference of its signature, as
           Delphi infers it (the variable is then called with or without ()) }
         if (result.typ=procdef) and (po_anonymous in tprocdef(result).procoptions) then
@@ -4836,6 +5071,12 @@ implementation
            not(nf_explicit in initexpr.flags) and is_integer(result) and
            (torddef(result).ordtype in [s8bit,u8bit,s16bit,u16bit]) then
           result:=s32inttype;
+        { a real constant is a Double: its node is a Single when the value fits
+          one exactly (1.5, but not 0.1) }
+        if (initexpr.nodetype=realconstn) and
+           not(nf_explicit in initexpr.flags) and
+           (result.typ=floatdef) and (tfloatdef(result).floattype=s32real) then
+          result:=s64floattype;
         result:=unleashed_infer_natural_intdef(initexpr,result);
       end;
 

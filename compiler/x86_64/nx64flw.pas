@@ -184,7 +184,8 @@ constructor tx64tryfinallynode.create_implicit(l, r: TNode);
     if (target_info.system in systems_x86_64_seh) then
       begin
         if df_generic in current_procinfo.procdef.defoptions then
-          InternalError(2013012501);
+          { a library call in the body of a generic, which is only read }
+          exit;
 
         finalizepi:=tcgprocinfo(current_procinfo.create_for_outlining('$fin$',current_procinfo.procdef.struct,potype_exceptfilter,voidtype,r));
         include(finalizepi.flags,pi_do_call);
@@ -200,7 +201,7 @@ function tx64tryfinallynode.dogetcopy: tnode;
     n: tx64tryfinallynode;
   begin
     n:=tx64tryfinallynode(inherited dogetcopy);
-    if target_info.system in systems_x86_64_seh then
+    if (target_info.system in systems_x86_64_seh) and assigned(finalizepi) then
       begin
         n.finalizepi:=tcgprocinfo(cprocinfo.create(finalizepi.parent));
         n.finalizepi.force_nested;

@@ -79,7 +79,10 @@ interface
         FParaNode   : tnode;
         FParaLength : smallint;
         FAllowVariant : boolean;
+        { generic routines are tried without <...>: nothing else has the name }
+        FInferGenerics : boolean;
         FParaAnonSyms : tfplist;
+        FNamesFailed : boolean;
         procedure collect_overloads_in_struct(structdef:tabstractrecorddef;ProcdefOverloadList:TFPObjectList;flags:tcallcandidatesflags;spezcontext:tspecializationcontext);
         procedure collect_overloads_in_units(ProcdefOverloadList:TFPObjectList; flags:tcallcandidatesflags;spezcontext:tspecializationcontext);
         procedure create_candidate_list(flags:tcallcandidatesflags;spezcontext:tspecializationcontext);
@@ -106,11 +109,23 @@ interface
         procedure warn_integer_as_single(bestpd: tabstractprocdef);
         procedure find_wrong_para;
         property  Count:integer read FProcCnt;
+        { the arguments, in the order of the parameters if some have names }
+        property  paranode:tnode read FParaNode;
+        { no routine has the parameters that were named; the error is reported }
+        property  names_failed:boolean read FNamesFailed;
         { list of symbols for anonymous types required for implicit specializations;
           these should be handed over to the picked procdef, otherwise they'll be
           freed by tcallcandidates }
         property para_anon_syms:tfplist read FParaAnonSyms;
       end;
+
+    { Are there arguments with names (`Width := 3`) in the list? }
+    function has_argument_names(paras:tnode):boolean;
+    { Puts the arguments paras in the order of the parameters and fills those
+      left out between them with the default values. The routines in pds that do
+      not have the parameters, or fit worse, are removed from it. Returns false
+      after an error: no routine has them, or several fit equally well. }
+    function order_named_arguments(var paras:tnode;pds:TFPList):boolean;
 
     type
       tregableinfoflag = (
@@ -2521,6 +2536,8 @@ implementation
         FProcsym:=sym;
         FProcsymtable:=st;
         FParanode:=ppn;
+        FInferGenerics:=false;
+        FNamesFailed:=false;
         create_candidate_list(flags,spezcontext);
       end;
 
@@ -2531,6 +2548,8 @@ implementation
         FProcsym:=nil;
         FProcsymtable:=nil;
         FParanode:=ppn;
+        FInferGenerics:=false;
+        FNamesFailed:=false;
         create_candidate_list([],nil);
       end;
 
@@ -2596,7 +2615,8 @@ implementation
           result:=false;
           foundanything:=false;
           { try to specialize the procsym }
-          if srsym.could_be_implicitly_specialized and
+          if (srsym.could_be_implicitly_specialized or
+              FInferGenerics and assigned(srsym.genprocsymovlds)) and
             try_implicit_specialization(srsym,FParaNode,ProcdefOverloadList,FParaAnonSyms,tsym(FProcsym),result) then
             foundanything:=true;
           for j:=0 to srsym.ProcdefList.Count-1 do
@@ -2830,7 +2850,8 @@ implementation
                     { add all definitions }
                     hasoverload:=false;
                     foundanything:=false;
-                    if tprocsym(srsym).could_be_implicitly_specialized then
+                    if tprocsym(srsym).could_be_implicitly_specialized or
+                       FInferGenerics and assigned(tprocsym(srsym).genprocsymovlds) then
                       foundanything:=try_implicit_specialization(srsym,FParaNode,ProcdefOverloadList,FParaAnonSyms,tsym(FProcsym),hasoverload);
                     for j:=0 to tprocsym(srsym).ProcdefList.Count-1 do
                       begin
@@ -2875,8 +2896,10 @@ implementation
         contextstructdef : tabstractrecorddef;
         ProcdefOverloadList : TFPObjectList;
         cpoptions : tcompare_paras_options;
+        named : TFPList;
       begin
         FCandidateProcs:=nil;
+        named:=nil;
 
         { Find all available overloads for this procsym }
         ProcdefOverloadList:=TFPObjectList.Create(false);
@@ -2901,6 +2924,27 @@ implementation
           end
         else
           collect_overloads_in_units(ProcdefOverloadList,flags,spezcontext);
+        { as in Delphi, the arguments give a generic routine its type parameters.
+          Another routine that can be called comes first }
+        if (ProcdefOverloadList.count=0) and not FInferGenerics and
+           not has_argument_names(FParaNode) and
+           not assigned(spezcontext) and (FOperator=NOTOKEN) and
+           (m_unleashed in current_settings.modeswitches) then
+          begin
+            FInferGenerics:=true;
+            if FProcsym.owner.symtabletype in [objectsymtable,recordsymtable] then
+              collect_overloads_in_struct(tabstractrecorddef(FProcsym.owner.defowner),ProcdefOverloadList,flags,spezcontext)
+            else
+              collect_overloads_in_units(ProcdefOverloadList,flags,spezcontext);
+          end;
+
+        if has_argument_names(FParaNode) then
+          begin
+            named:=TFPList.Create;
+            for j:=0 to ProcdefOverloadList.Count-1 do
+              named.Add(ProcdefOverloadList[j]);
+            FNamesFailed:=not order_named_arguments(FParaNode,named);
+          end;
 
         { determine length of parameter list.
           for operators also enable the variant-operators if
@@ -2945,6 +2989,9 @@ implementation
 
             { only when the # of parameter are supported by the procedure and
               it is visible }
+            if assigned(named) and (named.IndexOf(pd)<0) then
+              { it does not have the parameters that were named }
+            else
 {$ifdef DISABLE_FAST_OVERLOAD_PATCH}
             if (FParalength>=pd.minparacount) and
 {$else}
@@ -3039,6 +3086,251 @@ implementation
 
         ProcdefOverloadList.Free;
         ProcdefOverloadList := nil;
+        named.Free;
+      end;
+
+
+    function has_argument_names(paras:tnode):boolean;
+      begin
+        result:=false;
+        while assigned(paras) and not result do
+          begin
+            result:=assigned(tcallparanode(paras).parametername);
+            paras:=tcallparanode(paras).right;
+          end;
+      end;
+
+
+    function order_named_arguments(var paras:tnode;pds:TFPList):boolean;
+      type
+        tfit = record
+          pd : tabstractprocdef;
+          { the argument of every parameter up to the last one that has one,
+            -1: the default value }
+          args : array of longint;
+          defaults,
+          { how well the types of the arguments fit }
+          quality : longint;
+          compatible : boolean;
+        end;
+      var
+        { in the order they were written }
+        args : array of tcallparanode;
+        fits : array of tfit;
+        problem : string;
+        problempos : tfileposinfo;
+        problemlevel : longint;
+
+      procedure set_problem(level:longint;const pos:tfileposinfo;const s:string);
+        begin
+          { the one of the routine that got furthest }
+          if level<=problemlevel then
+            exit;
+          problemlevel:=level;
+          problem:=s;
+          problempos:=pos;
+        end;
+
+      function argument_name(i:longint):string;
+        begin
+          result:=tstringconstnode(args[i].parametername).asrawbytestring;
+        end;
+
+      procedure visible_paras(pd:tabstractprocdef;list:TFPList);
+        var
+          i : longint;
+        begin
+          for i:=0 to pd.paras.count-1 do
+            if not(vo_is_hidden_para in tparavarsym(pd.paras[i]).varoptions) then
+              list.add(pd.paras[i]);
+        end;
+
+      function fit_routine(pd:tabstractprocdef;out fit:tfit):boolean;
+        var
+          list : TFPList;
+          i,j,last : longint;
+          eq : tequaltype;
+          para : tparavarsym;
+        begin
+          result:=false;
+          fit.pd:=pd;
+          fit.defaults:=0;
+          fit.quality:=0;
+          fit.compatible:=true;
+          list:=TFPList.create;
+          try
+            visible_paras(pd,list);
+            fit.args:=nil;
+            setlength(fit.args,list.count);
+            for i:=0 to list.count-1 do
+              fit.args[i]:=-1;
+            last:=-1;
+            for i:=0 to high(args) do
+              begin
+                if not assigned(args[i].parametername) then
+                  begin
+                    j:=i;
+                    if j>=list.count then
+                      begin
+                        set_problem(1,args[i].fileinfo,'There are more arguments than parameters');
+                        exit;
+                      end;
+                  end
+                else
+                  begin
+                    j:=list.count-1;
+                    while (j>=0) and (tparavarsym(list[j]).name<>upper(argument_name(i))) do
+                      dec(j);
+                    if j<0 then
+                      begin
+                        set_problem(2,args[i].parametername.fileinfo,'There is no parameter named "'+argument_name(i)+'"');
+                        exit;
+                      end;
+                    if fit.args[j]>=0 then
+                      begin
+                        set_problem(3,args[i].parametername.fileinfo,'The parameter "'+argument_name(i)+'" has more than one argument');
+                        exit;
+                      end;
+                  end;
+                fit.args[j]:=i;
+                if j>last then
+                  last:=j;
+              end;
+            for j:=0 to list.count-1 do
+              begin
+                para:=tparavarsym(list[j]);
+                if fit.args[j]>=0 then
+                  begin
+                    eq:=compare_defs(args[fit.args[j]].resultdef,para.vardef,args[fit.args[j]].left.nodetype);
+                    if (eq=te_incompatible) and (para.vardef.typ<>formaldef) then
+                      fit.compatible:=false
+                    else
+                      inc(fit.quality,ord(eq));
+                  end
+                else if assigned(para.defaultconstsym) then
+                  inc(fit.defaults)
+                else
+                  begin
+                    set_problem(4,args[high(args)].fileinfo,'The parameter "'+para.realname+'" has no argument');
+                    exit;
+                  end;
+              end;
+            setlength(fit.args,last+1);
+            result:=true;
+          finally
+            list.free;
+          end;
+        end;
+
+      { the same call, after the arguments are ordered }
+      function same_order(const a,b:tfit):boolean;
+        var
+          i : longint;
+        begin
+          result:=length(a.args)=length(b.args);
+          for i:=0 to high(a.args) do
+            if result then
+              { two default values may differ }
+              result:=(a.args[i]=b.args[i]) and (a.args[i]>=0);
+        end;
+
+      function better(const a,b:tfit):longint;
+        begin
+          result:=ord(a.compatible)-ord(b.compatible);
+          if result=0 then
+            result:=b.defaults-a.defaults;
+          if result=0 then
+            result:=a.quality-b.quality;
+        end;
+
+      var
+        i,j,best : longint;
+        ambiguous : boolean;
+        p : tcallparanode;
+        list : TFPList;
+      begin
+        result:=false;
+        problemlevel:=0;
+        problem:='';
+        args:=nil;
+        fits:=nil;
+        p:=tcallparanode(paras);
+        i:=0;
+        while assigned(p) do
+          begin
+            inc(i);
+            p:=tcallparanode(p.right);
+          end;
+        setlength(args,i);
+        p:=tcallparanode(paras);
+        while assigned(p) do
+          begin
+            dec(i);
+            args[i]:=p;
+            p:=tcallparanode(p.right);
+          end;
+
+        for i:=0 to pds.count-1 do
+          begin
+            setlength(fits,length(fits)+1);
+            if not fit_routine(tabstractprocdef(pds[i]),fits[high(fits)]) then
+              setlength(fits,length(fits)-1);
+          end;
+        pds.clear;
+        if length(fits)=0 then
+          begin
+            if problem='' then
+              begin
+                problem:='A generic routine needs its type parameters for arguments with names';
+                problempos:=paras.fileinfo;
+              end;
+            CommentPos(problempos,V_Error,problem);
+            codegenerror:=true;
+            exit;
+          end;
+
+        best:=0;
+        for i:=1 to high(fits) do
+          if better(fits[i],fits[best])>0 then
+            best:=i;
+        ambiguous:=false;
+        for i:=0 to high(fits) do
+          if (i=best) or same_order(fits[i],fits[best]) then
+            pds.add(fits[i].pd)
+          { an overridden method or the one of an ancestor comes later }
+          else if (better(fits[i],fits[best])=0) and
+              (compare_paras(fits[i].pd.paras,fits[best].pd.paras,cp_value_equal_const,[cpo_ignorehidden])<te_equal) then
+            ambiguous:=true;
+        if ambiguous and
+            not(assigned(current_procinfo) and (df_generic in current_procinfo.procdef.defoptions)) then
+          begin
+            CGMessagePos(paras.fileinfo,type_e_cant_choose_overload_function);
+            exit;
+          end;
+
+        list:=TFPList.create;
+        visible_paras(fits[best].pd,list);
+        paras:=nil;
+        for i:=0 to high(fits[best].args) do
+          begin
+            j:=fits[best].args[i];
+            if j>=0 then
+              begin
+                args[j].parametername.free;
+                args[j].parametername:=nil;
+                args[j].right:=paras;
+                paras:=args[j];
+              end
+            else
+              begin
+                paras:=ccallparanode.create(
+                  genconstsymtree(tconstsym(tparavarsym(list[i]).defaultconstsym)),paras);
+                typecheckpass(tcallparanode(paras).left);
+                paras.resultdef:=tcallparanode(paras).left.resultdef;
+              end;
+          end;
+        list.free;
+        result:=true;
       end;
 
 
@@ -3464,6 +3756,14 @@ implementation
                   check_valid_var:=false;
                   if assigned(currpara) and (currpara.varspez=vs_out) then
                     eq:=te_exact;
+                end
+              else
+              { the value of its body tells which overload a lambda fits }
+              if def_from is tlambdadef then
+                begin
+                  check_valid_var:=false;
+                  if assigned(currpara) and not(currpara.varspez in [vs_var,vs_out]) then
+                    eq:=tlambdadef(def_from).matches(def_to,count>1);
                 end
               else
               { varargs are always equal, but not exact }
@@ -4959,6 +5259,8 @@ implementation
         hp : pcandidate;
         pt : tcallparanode;
         wrongpara : tparavarsym;
+        hpt : tnode;
+        failed : boolean;
       begin
         { Only process the first overloaded procdef }
         hp:=FCandidateProcs;
@@ -4990,6 +5292,17 @@ implementation
           end
         else
           begin
+            { the error is in the body of the lambda }
+            if pt.left.resultdef is tlambdadef then
+              begin
+                hpt:=tnode(tlambdadef(pt.left.resultdef).convert(wrongpara.vardef));
+                failed:=hpt.nodetype=errorn;
+                hpt.free;
+                if not(failed or codegenerror) then
+                  CommentPos(pt.left.fileinfo,V_Error,'The lambda does not fit parameter '+tostr(hp^.wrongparanr));
+                codegenerror:=true;
+                exit;
+              end;
             CGMessagePos3(pt.left.fileinfo,type_e_wrong_parameter_type,tostr(hp^.wrongparanr),
               FullTypeName(pt.left.resultdef,wrongpara.vardef),
               FullTypeName(wrongpara.vardef,pt.left.resultdef));

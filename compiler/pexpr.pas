@@ -61,6 +61,9 @@ interface
     { reads an expression without assignments and .. }
     function comp_expr(flags:texprflags):tnode;
 
+    { reads the value of a function that returns a def, and exits with it }
+    function value_statement(def:tdef):tnode;
+
     { reads a single factor }
     function factor(getaddr:boolean;flags:texprflags) : tnode;
 
@@ -98,7 +101,8 @@ interface
 
     procedure string_dec(var def: tdef; allowtypedef: boolean);
 
-    function parse_paras(__colon,__namedpara : boolean;end_of_paras : ttoken;__outvar : boolean=true) : tnode;
+    { __names: `Name := Value` names the parameter that Value is for }
+    function parse_paras(__colon,__namedpara : boolean;end_of_paras : ttoken;__outvar : boolean=true;__names : boolean=false) : tnode;
 
     { the ID token has to be consumed before calling this function }
     procedure do_member_read(structh:tabstractrecorddef;getaddr:boolean;sym:tsym;var p1:tnode;var again:boolean;callflags:tcallnodeflags;spezcontext:tspecializationcontext);
@@ -145,7 +149,7 @@ implementation
        nmat,nadd,nmem,nset,ncnv,ninl,ncon,nld,nflw,nutils,
        { parser }
        scanner,
-       pbase,pstatmnt,pinline,ptype,pgenutil,psub,procdefutil,procinfo,cpuinfo
+       pbase,pstatmnt,pinline,ptype,pgenutil,psub,plambda,procdefutil,procinfo,cpuinfo
        ;
 
     function sub_expr(pred_level:Toperator_precedence;flags:texprflags;factornode:tnode):tnode;forward;
@@ -771,9 +775,10 @@ implementation
 
     { __outvar=false disables the out-var/discard argument syntax: intrinsics
       like write/read/str have no out parameters to bind the type against }
-    function parse_paras(__colon,__namedpara : boolean;end_of_paras : ttoken;__outvar : boolean=true) : tnode;
+    function parse_paras(__colon,__namedpara : boolean;end_of_paras : ttoken;__outvar : boolean=true;__names : boolean=false) : tnode;
       var
          p1,p2,argname : tnode;
+         has_names : boolean;
          srsym : tsym;
          srsymtable : TSymtable;
          prev_in_args,
@@ -791,7 +796,19 @@ implementation
          in_args:=true;
          named_args_allowed:=false;
          p2:=nil;
+         has_names:=false;
          repeat
+           argname:=nil;
+           if __names then
+             if at_argument_name then
+               begin
+                 argname:=cstringconstnode.createstr(current_scanner.orgpattern);
+                 consume(_ID);
+                 consume(_ASSIGNMENT);
+                 has_names:=true;
+               end
+             else if has_names then
+               Comment(V_Error,'An argument without a name cannot follow one with a name');
            if __namedpara then
              begin
                if current_scanner.token=_COMMA then
@@ -823,6 +840,7 @@ implementation
              symbol in scope: code that declares `_` keeps meaning it }
            else if __outvar and (m_out_var in current_settings.modeswitches) and
                    (current_scanner.token=_ID) and (current_scanner.pattern='_') and
+                   not at_lambda and
                    not searchsym('_',srsym,srsymtable) then
              p2:=parse_outvar_para(p2,true)
            else
@@ -830,6 +848,8 @@ implementation
                p1:=comp_expr([ef_accept_equal]);
                p2:=ccallparanode.create(p1,p2);
              end;
+           if __names and assigned(argname) then
+             tcallparanode(p2).parametername:=argname;
            { it's for the str(l:5,s); }
            if __colon and (current_scanner.token=_COLON) then
              begin
@@ -2002,7 +2022,7 @@ implementation
               begin
                 if try_to_consume(_LKLAMMER) then
                  begin
-                   para:=parse_paras(false,false,_RKLAMMER);
+                   para:=parse_paras(false,false,_RKLAMMER,true,true);
                    consume(_RKLAMMER);
                  end;
               end;
@@ -4833,7 +4853,7 @@ implementation
                     begin
                       if try_to_consume(_LKLAMMER) then
                         begin
-                          p2:=parse_paras(false,false,_RKLAMMER);
+                          p2:=parse_paras(false,false,_RKLAMMER,true,true);
                           consume(_RKLAMMER);
                           p1:=ccallnode.create_procvar(p2,p1);
                           { proc():= is never possible }
@@ -5417,7 +5437,8 @@ implementation
         result:=p;
         if not assigned(p.resultdef) then
           do_typecheckpass(p);
-        if not assigned(p.resultdef) then
+        { a generic is only read }
+        if not assigned(p.resultdef) or (p.resultdef.typ=undefineddef) then
           exit;
 
         mask:=inmask;
@@ -6797,6 +6818,9 @@ implementation
         again:=false;
         pd:=nil;
         isspecialize:=false;
+        if (current_scanner.token in [_ID,_LKLAMMER]) and
+           not(ef_type_only in flags) and at_lambda then
+          exit(parse_lambda);
         if current_scanner.token=_ID then
          begin
            again:=true;
@@ -8457,6 +8481,25 @@ implementation
         first.resultdef:=nil;
         expr.free;
         expr:=first;
+      end;
+
+
+    function value_statement(def:tdef):tnode;
+      var
+        p : tnode;
+      begin
+        if def.typ=procvardef then
+          getprocvardef:=tprocvardef(def)
+        else if is_invokable(def) then
+          getfuncrefdef:=tobjectdef(def);
+        p:=comp_expr([ef_accept_equal]);
+        if assigned(getprocvardef) then
+          handle_procvar(getprocvardef,p)
+        else if assigned(getfuncrefdef) then
+          handle_funcref(getfuncrefdef,p);
+        getprocvardef:=nil;
+        getfuncrefdef:=nil;
+        result:=cexitnode.create(p);
       end;
 
 

@@ -443,6 +443,12 @@ implementation
             exit;
           end;
 
+         { ttypeconvnode replaces the lambda }
+         if def_from is tlambdadef then
+           exit(tlambdadef(def_from).matches(def_to,false));
+         if def_to is tlambdadef then
+           exit(te_incompatible);
+
          { two records where at least one is a tuple: structural compat
            when shapes match (field count, names, types in order).
            Positional tuples ignore names on either side. Report te_exact

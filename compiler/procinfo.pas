@@ -111,6 +111,10 @@ unit procinfo;
           { Amount of stack adjustment after all alignments }
           final_localsize : longint;
 
+          { the scope around the body of the loop that is parsed, see
+            tblocksymtable.iteration }
+          loop_scope : tobject;
+
           { Labels for TRUE/FALSE condition, BREAK and CONTINUE }
           CurrBreakLabel,
           CurrContinueLabel : tasmlabel;

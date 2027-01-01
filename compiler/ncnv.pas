@@ -403,6 +403,17 @@ implementation
           result:=s64inttype;
       end;
 
+    procedure convert_lambda(var p:tnode;def:tdef);
+      var
+        hp : tnode;
+      begin
+        hp:=tnode(tlambdadef(p.resultdef).convert(def));
+        p.free;
+        p:=hp;
+        typecheckpass(p);
+      end;
+
+
     procedure do_inserttypeconv(var p: tnode;def: tdef; convtype: ttypeconvnodetype);
 
       begin
@@ -412,6 +423,12 @@ implementation
            if codegenerror then
             exit;
          end;
+
+        if p.resultdef is tlambdadef then
+          begin
+            convert_lambda(p,def);
+            exit;
+          end;
 
         { don't insert superfluous type conversions, but
           in case of bitpacked accesses, the original type must
@@ -3573,6 +3590,14 @@ implementation
         if codegenerror then
          exit;
 
+        if left.resultdef is tlambdadef then
+          begin
+            convert_lambda(left,resultdef);
+            result:=left;
+            left:=nil;
+            exit;
+          end;
+
         { an if expression of bracket lists is an array unless a set is
           asked for, as a bracket list itself }
         if (resultdef.typ=setdef) and is_literal_expression(left) then
@@ -3807,6 +3832,8 @@ implementation
                         convtype:=tc_equal;
                         hp:=tcallnode(left).right.getcopy;
                         currprocdef:=tabstractprocdef(hp.resultdef);
+                        if (currprocdef.typ=procvardef) and is_funcref(resultdef) then
+                          convtype:=tc_procvar_2_funcref;
                       end
                      else
                       begin

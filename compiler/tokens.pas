@@ -339,7 +339,9 @@ type
       255, where a set of tokens cannot hold them }
     _QUEST,
     _QUESTQUEST,
-    _QUESTQUESTASN
+    _QUESTQUESTASN,
+    { a lambda: X => X+1 }
+    _ARROW
   );
 
   { sub_expr(opmultiply) is need to get -1 ** 4 to be
@@ -706,7 +708,8 @@ var
       (str:''                 ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'??'            ;special:true ;keyword:[m_none];op:NOTOKEN),
-      (str:'??='           ;special:true ;keyword:[m_none];op:NOTOKEN)
+      (str:'??='           ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'=>'            ;special:true ;keyword:[m_none];op:NOTOKEN)
   );
 
 

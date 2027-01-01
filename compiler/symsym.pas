@@ -318,6 +318,10 @@ interface
           capture_lexical_lifetime : boolean;
           { not stored in PPU! }
           capture_sym : tsym;
+          { a variable declared in the header of a loop: the scope around the
+            body, where each iteration has a variable of its own for closures.
+            Not stored in PPU }
+          header_iteration : TSymtable;
           constructor create(st:tsymtyp;const n : TSymStr;vsp:tvarspez;def:tdef;vopts:tvaroptions);
           constructor ppuload(st:tsymtyp;ppufile:tcompilerppufile);
           function globalasmsym: boolean;

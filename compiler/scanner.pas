@@ -112,6 +112,9 @@ interface
        { stack for active recording buffers; each frame keeps its own
          last_settings/last_message/last_filepos snapshot so independent
          generic templates capture their initial state correctly }
+       { la_unknown: the text ends, only reading the tokens can tell }
+       tlookahead = (la_no,la_yes,la_unknown);
+
        trecordstack = class
          tokenbuf : tdynamicarray;
          last_settings : tsettings;
@@ -278,6 +281,15 @@ interface
           procedure resumerecording(frame:trecordstack);
           procedure free_recordouterstack;
           function is_recording_tokens:boolean;
+          function is_peeking:boolean;
+          { puts a semicolon into the recording that is not in the source }
+          procedure record_separator;
+          { ends the replays started since replay_stack_depth was depth }
+          procedure end_replay(depth:longint);
+          { whether first and second, which are the token atoken, follow the
+            current token, a name; or, if that is an opening parenthesis,
+            names up to the closing one. Reads nothing }
+          function look_ahead_for(first,second:char;atoken:ttoken):tlookahead;
           procedure replaytoken;
           procedure startreplaytokens(buf:tdynamicarray; change_endian:boolean); overload;
           procedure startreplaytokens(buf:tdynamicarray; change_endian:boolean;
@@ -4031,6 +4043,167 @@ type
       end;
 
 
+    function tscannerfile.is_peeking:boolean;
+      begin
+        result:=peeking;
+      end;
+
+
+    procedure tscannerfile.record_separator;
+      begin
+        writetoken(_SEMICOLON);
+        writetoken(_NOID);
+      end;
+
+
+    procedure tscannerfile.end_replay(depth:longint);
+      begin
+        while replay_stack_depth>depth do
+          begin
+            replaytokenbuf.seek(replaytokenbuf.size);
+            replaytoken;
+          end;
+      end;
+
+
+    function tscannerfile.look_ahead_for(first,second:char;atoken:ttoken):tlookahead;
+
+      function in_replay:tlookahead;
+        var
+          startpos : longword;
+          inbracket : boolean;
+          t : ttoken;
+          b : byte;
+          len : string[1];
+        begin
+          result:=la_unknown;
+          startpos:=replaytokenbuf.pos;
+          inbracket:=token=_LKLAMMER;
+          while replaytokenbuf.pos<replaytokenbuf.size do
+            begin
+              t:=readtoken;
+              if t=_GENERICSPECIALTOKEN then
+                begin
+                  replaytokenbuf.read(b,1);
+                  if (b and $80)=0 then
+                    case tspecialgenerictoken(b) of
+                      ST_LINE:
+                        replaytokenbuf.seek(replaytokenbuf.pos+sizeof(longint));
+                      ST_COLUMN,
+                      ST_FILEINDEX:
+                        replaytokenbuf.seek(replaytokenbuf.pos+sizeof(word));
+                      else
+                        break;
+                    end;
+                  continue;
+                end;
+              readtoken;
+              if not inbracket then
+                begin
+                  if t=atoken then
+                    result:=la_yes
+                  else
+                    result:=la_no;
+                  break;
+                end;
+              if t=_ID then
+                begin
+                  replaytokenbuf.read(len[0],1);
+                  replaytokenbuf.seek(replaytokenbuf.pos+ord(len[0]));
+                end
+              else if t=_RKLAMMER then
+                inbracket:=false
+              else if t<>_COMMA then
+                begin
+                  result:=la_no;
+                  break;
+                end;
+            end;
+          replaytokenbuf.seek(startpos);
+        end;
+
+{$ifndef CHECK_INPUTPOINTER_LIMITS}
+      var
+        p : pansichar;
+        inbracket : boolean;
+        level : longint;
+{$endif not CHECK_INPUTPOINTER_LIMITS}
+      begin
+        if assigned(replaytokenbuf) then
+          exit(in_replay);
+        result:=la_unknown;
+{$ifndef CHECK_INPUTPOINTER_LIMITS}
+        if (nexttoken<>NOTOKEN) or not assigned(inputpointer) or (c=#0) then
+          exit;
+        { c has been read }
+        p:=inputpointer-1;
+        if p^<>c then
+          exit;
+        inbracket:=token=_LKLAMMER;
+        repeat
+          case p^ of
+            #0:
+              exit;
+            #9,#10,#12,#13,' ':
+              inc(p);
+            '{':
+              begin
+                if p[1]='$' then
+                  exit(la_no);
+                level:=0;
+                repeat
+                  case p^ of
+                    #0:
+                      exit;
+                    '{':
+                      if (level=0) or (m_nested_comment in current_settings.modeswitches) then
+                        inc(level);
+                    '}':
+                      dec(level);
+                    else
+                      ;
+                  end;
+                  inc(p);
+                until level=0;
+              end;
+            '/':
+              begin
+                if p[1]=#0 then
+                  exit;
+                if p[1]<>'/' then
+                  exit(la_no);
+                while not(p^ in [#0,#10,#13]) do
+                  inc(p);
+              end;
+            else
+              if not inbracket then
+                begin
+                  if p^<>first then
+                    exit(la_no);
+                  if p[1]=#0 then
+                    exit;
+                  if p[1]=second then
+                    exit(la_yes);
+                  exit(la_no);
+                end
+              else
+                case p^ of
+                  'A'..'Z','a'..'z','0'..'9','_','&',',',#128..#255:
+                    inc(p);
+                  ')':
+                    begin
+                      inc(p);
+                      inbracket:=false;
+                    end;
+                  else
+                    exit(la_no);
+                end;
+          end;
+        until false;
+{$endif not CHECK_INPUTPOINTER_LIMITS}
+      end;
+
+
     procedure tscannerfile.writetoken(t : ttoken);
       var
         b : byte;
@@ -4499,7 +4672,8 @@ type
               if patternw.len>0 then
                 recordtokenbuf.write(patternw.data[0],patternw.len*sizeof(tcompilerwidechar));
             end;
-          _CSTRING:
+          _CSTRING,
+          _INTERP_FRAG:
             begin
               len:=length(cstringpattern);
               tokenwritesizeint(len);
@@ -4672,7 +4846,8 @@ type
                 pattern:='';
                 cstringpattern:='';
               end;
-            _CSTRING:
+            _CSTRING,
+            _INTERP_FRAG:
               begin
                 wlen:=tokenreadsizeint;
                 if wlen>0 then
@@ -7026,6 +7201,21 @@ type
     function tscannerfile.read_interp_mask:ansistring;
       begin
         result:='';
+        { a recording holds the mask as a string after the colon }
+        if is_recording_tokens then
+          recordtoken;
+        if assigned(replaytokenbuf) then
+          begin
+            replaytoken;
+            if token=_CSTRING then
+              begin
+                result:=cstringpattern;
+                if is_recording_tokens then
+                  recordtoken;
+                replaytoken;
+              end;
+            exit;
+          end;
         // c is the first char of mask (right after the `:`); stop at the
         // matching `}`, end-of-line or EOF. line breaks inside a mask are
         // rejected to keep error messages local
@@ -7040,6 +7230,13 @@ type
         // parser can call consume(_INTERP_EXPR_END) right after this
         readchar;
         interp_mode:=im_string;
+        if is_recording_tokens then
+          begin
+            token:=_CSTRING;
+            idtoken:=_NOID;
+            cstringpattern:=result;
+            recordtoken;
+          end;
         token:=_INTERP_EXPR_END;
       end;
 
@@ -7690,6 +7887,11 @@ type
                begin
                  readchar;
                  token:=_EQ;
+                 if (c='>') and (m_unleashed in current_settings.modeswitches) then
+                   begin
+                     readchar;
+                     token:=_ARROW;
+                   end;
                  goto exit_label;
                end;
 

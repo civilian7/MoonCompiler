@@ -1428,6 +1428,61 @@ uses
             end;
         end;
 
+      { A lambda gives the type parameter that is the result type of the target,
+        such as R of TFunc<T,R>: the type its body has, once the other ones
+        give the parameters their types. }
+      procedure handle_lambda(genericparams:tfphashlist;owner:tprocdef;target_def:tdef;lambda:tlambdadef;var unnamed_syms:tfplist);
+        var
+          target : tabstractprocdef;
+          types : tfplist;
+          def : tdef;
+          sym : tsym;
+          i : longint;
+        begin
+          if target_def.typ=procvardef then
+            target:=tprocvardef(target_def)
+          else if is_invokable(target_def) then
+            target:=get_invoke_procdef(tobjectdef(target_def))
+          else
+            exit;
+          def:=target.returndef;
+          if not assigned(def) or not owner.is_generic_param(def) or
+             (genericparams.findindexof(generic_param_hash(def))>=0) then
+            exit;
+          types:=tfplist.create;
+          for i:=0 to target.paras.count-1 do
+            begin
+              if vo_is_hidden_para in tparavarsym(target.paras[i]).varoptions then
+                continue;
+              def:=tparavarsym(target.paras[i]).vardef;
+              if owner.is_generic_param(def) then
+                begin
+                  sym:=tsym(genericparams.find(generic_param_hash(def)));
+                  if not assigned(sym) then
+                    begin
+                      types.free;
+                      exit;
+                    end;
+                  def:=ttypesym(sym).typedef;
+                end;
+              types.add(def);
+            end;
+          def:=nil;
+          if types.count=lambda.param_count then
+            def:=lambda.result_for(types);
+          types.free;
+          if not assigned(def) or is_void(def) then
+            exit;
+          sym:=def.typesym;
+          if not assigned(sym) then
+            begin
+              sym:=create_unnamed_typesym(def);
+              if sym.owner=def.owner then
+                TFPList.AddOnDemand(unnamed_syms,sym);
+            end;
+          genericparams.add(generic_param_hash(target.returndef),sym);
+        end;
+
       { compare generic parameters <T> with call node parameters. }
       function is_possible_specialization(callerparams:tfplist;genericdef:tprocdef;out unnamed_syms:tfplist;out genericparams:tfphashlist):boolean;
         var
@@ -1506,6 +1561,10 @@ uses
                   paras := nil;
                   exit;
                 end;
+
+              { after the others }
+              if caller_def is tlambdadef then
+                continue;
 
               target_def:=tparavarsym(paras[i]).vardef;
               target_key:='';
@@ -1587,6 +1646,13 @@ uses
                 genericparams.add(target_key,caller_def.typesym);
             end;
 
+          for i:=0 to callerparams.count-1 do
+            begin
+              caller_def:=ttypesym(callerparams[i]).typedef;
+              if caller_def is tlambdadef then
+                handle_lambda(genericparams,genericdef,tparavarsym(paras[i]).vardef,tlambdadef(caller_def),unnamed_syms);
+            end;
+
           { if the parameter counts match then the specialization is possible }
           result:=genericparams.count=genericdef.genericparas.count;
 
@@ -1611,8 +1677,14 @@ uses
           while assigned(pt) do
             begin
               paradef:=pt.paravalue.resultdef;
+              if paradef is tlambdadef then
+                begin
+                  if not assigned(paradef.typesym) then
+                    ctypesym.create('lambda',paradef);
+                  result.insert(0,paradef.typesym);
+                end
               { unnamed parameter types can not be specialized }
-              if not assigned(paradef.typesym) then
+              else if not assigned(paradef.typesym) then
                 begin
                   sym:=create_unnamed_typesym(paradef);
                   result.insert(0,sym);
