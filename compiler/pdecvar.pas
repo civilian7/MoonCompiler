@@ -97,6 +97,14 @@ implementation
         { a type parameter has its type in the specialization }
         if def.typ<>undefineddef then
           begin
+            { T?: nil, or a constant of T, which the assignment wraps }
+            if is_nullable(def) then
+              begin
+                do_typecheckpass(result);
+                if result.nodetype=niln then
+                  exit;
+                def:=nullable_value_def(def);
+              end;
             inserttypeconv(result,def);
             if not is_constnode(result) then
               begin
@@ -458,6 +466,8 @@ implementation
           begin
             value:=longint($80000000);
             options:=[];
+            if is_nullable(p.propdef) then
+              exit;
             case n.nodetype of
               ordconstn :
                 if is_ordinal(p.propdef) and
