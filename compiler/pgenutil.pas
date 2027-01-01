@@ -1468,7 +1468,7 @@ uses
               types.add(def);
             end;
           def:=nil;
-          if types.count=lambda.param_count then
+          if (types.count=lambda.param_count) or (lambda.param_count=0) then
             def:=lambda.result_for(types);
           types.free;
           if not assigned(def) or is_void(def) then

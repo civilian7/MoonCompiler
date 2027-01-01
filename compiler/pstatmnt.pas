@@ -31,6 +31,7 @@ interface
 
     function statement_block(starttoken : ttoken) : tnode;
     function statement_expr(var p1 : tnode) : boolean;
+    function conditional_expression(ex: tnode): tnode;
     function raise_statement : tnode;
 
     { parses exactly one statement - the headerless `sync <stmt>` body }
@@ -63,7 +64,7 @@ implementation
        nutils,ngenutil,nbas,nadd,ncal,nmem,nset,ncnv,ncon,nld,nflw,ninl,nmat,
        { parser }
        scanner,
-       pbase,ptype,pexpr,plambda,ptconst,pdecl,pdecsub,pparautl,procdefutil,
+       pbase,ptype,pexpr,plambda,nnullable,ptconst,pdecl,pdecsub,pparautl,procdefutil,
        { codegen }
        procinfo,cgbase,ncgutil,
        { assembler reader }
@@ -303,6 +304,9 @@ implementation
         values : array of tnode;
         { nil and nothing else so far }
         only_nil : boolean;
+        { one of them is nullable, or nil next to one that has no nil: T? }
+        nullable,
+        has_nil : boolean;
         { the procedural type or function reference the expression is assigned
           to, if it is one }
         procvar : tprocvardef;
@@ -359,20 +363,29 @@ implementation
     procedure add_branch_type(var branch: tbranchtype; value: tnode);
       var
         is_nil : boolean;
+        def : tdef;
       begin
         is_nil:=(value.nodetype=niln) and (value.resultdef=voidpointertype);
+        def:=value.resultdef;
+        if assigned(def) and is_nullable(def) then
+          begin
+            branch.nullable:=true;
+            def:=nullable_value_def(def);
+          end;
         { nil in front: the type of the first value that has one, as when nil is
           behind. In a Pointer an interface would not be counted. }
-        if branch.only_nil and assigned(value.resultdef) and takes_nil(value.resultdef) then
+        if branch.only_nil and not is_nil and assigned(def) and
+           (takes_nil(def) or can_be_nullable(def)) then
           branch.def:=nil;
         branch.only_nil:=is_nil and (branch.only_nil or (length(branch.values)=0));
+        branch.has_nil:=branch.has_nil or is_nil;
         { An integer in front of a Currency: a Currency, as in the other order.
           finish_branch_type refuses it if it does not hold all values. }
         if assigned(branch.def) and is_integer(branch.def) and
-           assigned(value.resultdef) and is_currency(value.resultdef) then
-          branch.def:=value.resultdef
+           assigned(def) and is_currency(def) then
+          branch.def:=def
         else
-          branch.def:=branch_type(branch.def,value.resultdef);
+          branch.def:=branch_type(branch.def,def);
         setlength(branch.values,length(branch.values)+1);
         branch.values[high(branch.values)]:=value;
       end;
@@ -424,7 +437,7 @@ implementation
     { All values are known: reports the numbers the type of the expression does
       not hold exactly. To combine an integer with a Currency behind it is an
       error then; the other pairs always compiled and give a warning. }
-    procedure finish_branch_type(const branch: tbranchtype);
+    procedure finish_branch_type(var branch: tbranchtype);
 
       function is_exact(value: tnode): boolean;
         var
@@ -448,7 +461,21 @@ implementation
       var
         refused : boolean;
         value : tnode;
+        constants : boolean;
       begin
+        if assigned(branch.def) and can_be_nullable(branch.def) and
+           (branch.nullable or branch.has_nil) then
+          begin
+            { 5 and nil: Integer? }
+            constants:=is_integer(branch.def) and (branch.def.size<4);
+            for value in branch.values do
+              if not(value.nodetype in [niln,ordconstn]) then
+                constants:=false;
+            if constants then
+              branch.def:=s32inttype;
+            branch.def:=get_nullable_def(branch.def);
+            exit;
+          end;
         if not assigned(branch.def) or
            not(is_integer(branch.def) or is_currency(branch.def) or (branch.def.typ=floatdef)) then
           exit;
@@ -514,6 +541,49 @@ implementation
          addstatement(statements,ctemprefnode.create(resultvar));
          tblocknode(result).keep_literal;
       end;
+
+    { `ex ? A : B`, from the question mark on: `if ex then A else B` }
+    function conditional_expression(ex: tnode): tnode;
+      var
+        branch : tbranchtype;
+        value : array[boolean] of tnode;
+        taken : boolean;
+        statements : tstatementnode;
+        resultvar : ttempcreatenode;
+      begin
+        begin_branches(branch);
+        consume(_QUESTION);
+        value[true]:=branch_value(branch);
+        consume(_COLON);
+        value[false]:=branch_value(branch);
+        finish_branch_type(branch);
+        if not assigned(ex.resultdef) then
+          do_typecheckpass(ex);
+        { a constant }
+        if (ex.nodetype=ordconstn) and is_boolean(ex.resultdef) then
+          begin
+            taken:=tordconstnode(ex).value<>0;
+            if is_constnode(value[taken]) and assigned(branch.def) then
+              begin
+                result:=value[taken];
+                value[not taken].free;
+                ex.free;
+                inserttypeconv(result,branch.def);
+                exit;
+              end;
+          end;
+        result:=internalstatements(statements);
+        resultvar:=ctempcreatenode.create(branch.def,branch.def.size,tt_persistent,true);
+        addstatement(statements,resultvar);
+        addstatement(statements,cifnode.create(ex,
+          cassignmentnode.create(ctemprefnode.create(resultvar),value[true]),
+          cassignmentnode.create(ctemprefnode.create(resultvar),value[false])
+        ));
+        addstatement(statements,ctempdeletenode.create_normal_temp(resultvar));
+        addstatement(statements,ctemprefnode.create(resultvar));
+        tblocknode(result).keep_literal;
+      end;
+
 
     { The type written in the declaration of a variable or constant inside a
       statement. A procedural type without a name gets its directives, calling
@@ -5360,7 +5430,8 @@ implementation
                     begin
                       result := nil;
                       for i := 0 to sc.count - 1 do
-                        if is_managed_type(tabstractnormalvarsym(sc[i]).vardef) and
+                        if (is_managed_type(tabstractnormalvarsym(sc[i]).vardef) or
+                            contains_nullable(tabstractnormalvarsym(sc[i]).vardef)) and
                            is_valid_for_default(tabstractnormalvarsym(sc[i]).vardef) then
                           begin
                             if not assigned(result) then

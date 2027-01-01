@@ -27,7 +27,7 @@ interface
 
     uses
        globtype,globals,constexp,
-       symconst,symtype,symdef,
+       symconst,symtype,symdef,symsym,
        cgbase,cpubase;
 
     type
@@ -123,6 +123,16 @@ interface
 
     {# Returns whether def is reference counted }
     function is_managed_type(def: tdef) : boolean;{$ifdef USEINLINE}inline;{$endif}
+
+    { a nullable type, T? }
+    function is_nullable(def: tdef): boolean;
+    { its T }
+    function nullable_value_def(def: tdef): tdef;
+    { its field HasValue (0) or Value (1) }
+    function nullable_field(def: tdef; index: longint): tfieldvarsym;
+    { def is nullable or contains such a value in itself: a variable of it
+      starts as nil }
+    function contains_nullable(def: tdef): boolean;
 
     { # Returns whether def is needs to load RTTI for reference counting }
     function is_rtti_managed_type(def: tdef) : boolean;
@@ -492,7 +502,7 @@ implementation
        verbose,cutils,cclasses,
        symbase,
        symutil,symtable, // search_system_type
-       symsym,
+       
        cpuinfo;
 
     { returns true, if def uses FPU }
@@ -905,6 +915,57 @@ implementation
     function is_managed_type(def: tdef): boolean;{$ifdef USEINLINE}inline;{$endif}
       begin
         result:=def.needs_inittable;
+      end;
+
+
+    function is_nullable(def: tdef): boolean;
+      begin
+        result:=(def.typ=recorddef) and assigned(trecorddef(def).objrealname) and
+          (copy(trecorddef(def).objrealname^,1,length(nullable_name_prefix))=nullable_name_prefix);
+      end;
+
+
+    function nullable_field(def: tdef; index: longint): tfieldvarsym;
+      begin
+        result:=tfieldvarsym(trecorddef(def).symtable.symlist[index]);
+      end;
+
+
+    function nullable_value_def(def: tdef): tdef;
+      begin
+        result:=nullable_field(def,1).vardef;
+      end;
+
+
+    function contains_nullable(def: tdef): boolean;
+      var
+        i : longint;
+        sym : tsym;
+      begin
+        result:=false;
+        if not assigned(def) then
+          exit;
+        case def.typ of
+          recorddef:
+            begin
+              if is_nullable(def) then
+                exit(true);
+              for i:=0 to trecorddef(def).symtable.symlist.count-1 do
+                begin
+                  sym:=tsym(trecorddef(def).symtable.symlist[i]);
+                  { a class variable can be of the type itself }
+                  if (sym.typ=fieldvarsym) and
+                     not(sp_static in sym.symoptions) and
+                     contains_nullable(tfieldvarsym(sym).vardef) then
+                    exit(true);
+                end;
+            end;
+          arraydef:
+            result:=not is_special_array(def) and
+              contains_nullable(tarraydef(def).elementdef);
+          else
+            ;
+        end;
       end;
 
 

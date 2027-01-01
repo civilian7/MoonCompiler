@@ -1604,7 +1604,9 @@ implementation
                               (((hsym.owner=current_procinfo.procdef.localst) and
                                 (hsym.typ=localvarsym)) or
                                (vo_is_funcret in hsym.varoptions))
-                            ) then
+                            ) and
+                            { starts as nil }
+                            not contains_nullable(hsym.vardef) then
                            begin
                              if vsf_use_hints in varstateflags then
                                include(tloadnode(p).loadnodeflags,loadnf_only_uninitialized_hint);
@@ -3763,7 +3765,14 @@ implementation
                 begin
                   check_valid_var:=false;
                   if assigned(currpara) and not(currpara.varspez in [vs_var,vs_out]) then
-                    eq:=tlambdadef(def_from).matches(def_to,count>1);
+                    begin
+                      eq:=tlambdadef(def_from).matches(def_to,count>1);
+                      { fits several alike: a method reference, which takes
+                        every lambda, then a method, then a plain routine }
+                      if def_to.typ=procvardef then
+                        inc(hp^.ordinal_distance_secondary,
+                          2-ord(tprocvardef(def_to).is_methodpointer));
+                    end;
                 end
               else
               { varargs are always equal, but not exact }

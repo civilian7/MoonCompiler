@@ -341,7 +341,9 @@ type
     _QUESTQUEST,
     _QUESTQUESTASN,
     { a lambda: X => X+1 }
-    _ARROW
+    _ARROW,
+    { a nullable type: Integer? }
+    _QUESTION
   );
 
   { sub_expr(opmultiply) is need to get -1 ** 4 to be
@@ -709,7 +711,8 @@ var
       (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'??'            ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'??='           ;special:true ;keyword:[m_none];op:NOTOKEN),
-      (str:'=>'            ;special:true ;keyword:[m_none];op:NOTOKEN)
+      (str:'=>'            ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN)
   );
 
 

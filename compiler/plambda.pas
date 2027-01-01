@@ -174,6 +174,8 @@ implementation
         end;
       var
         frames : array of tframe;
+        { the A ? B : C that wait for their colon: the frames around each }
+        questions : array of longint;
         count,
         open : longint;
         header_count : longint;
@@ -204,8 +206,26 @@ implementation
             dec(count);
         end;
 
+      { the frames that are open whatever the expression is }
+      function outer_frames:longint;
+        begin
+          result:=count;
+          while (result>0) and
+                ((frames[result-1].kind=fk_if) or
+                 ((frames[result-1].kind=fk_choice) and not frames[result-1].statement and
+                  frames[result-1].in_else)) do
+            dec(result);
+        end;
+
+      procedure drop_questions(level:longint);
+        begin
+          while (length(questions)>0) and (questions[high(questions)]>=level) do
+            setlength(questions,length(questions)-1);
+        end;
+
       begin
         frames:=nil;
+        questions:=nil;
         count:=0;
         prev:=NOTOKEN;
         at_statement:=false;
@@ -228,6 +248,10 @@ implementation
                 consume(t);
                 continue;
               end;
+          { no operand behind it: the ? of a type, TList<Integer?> }
+          if (prev=_QUESTION) and (length(questions)>0) and
+             (t in [_RKLAMMER,_RECKKLAMMER,_COMMA,_SEMICOLON,_GT,_POINT,_EQ,_ASSIGNMENT]) then
+            setlength(questions,length(questions)-1);
           case t of
             _LKLAMMER,_LECKKLAMMER:
               push(fk_bracket,false);
@@ -316,6 +340,7 @@ implementation
               begin
                 while (count>0) and (frames[count-1].kind=fk_if) do
                   dec(count);
+                drop_questions(count);
                 if (count>1) and not(frames[count-2].kind in [fk_bracket,fk_string]) or (count=1) then
                   pop_open_expressions;
                 if (count=0) then
@@ -333,6 +358,17 @@ implementation
               end;
             _COLON:
               begin
+                open:=outer_frames;
+                drop_questions(open+1);
+                if (length(questions)>0) and (questions[high(questions)]=open) then
+                  begin
+                    { B : C }
+                    setlength(questions,length(questions)-1);
+                    count:=open;
+                    prev:=_COLON;
+                    consume(_COLON);
+                    continue;
+                  end;
                 open:=count;
                 while (open>0) and (frames[open-1].kind=fk_if) do
                   dec(open);
@@ -383,7 +419,12 @@ implementation
                 header_count:=count;
               end;
             else
-              if (t=_QUESTQUESTASN) and (count=0) then
+              if t=_QUESTION then
+                begin
+                  setlength(questions,length(questions)+1);
+                  questions[high(questions)]:=outer_frames;
+                end
+              else if (t=_QUESTQUESTASN) and (count=0) then
                 lambda.is_statement:=true
               else if t=_INTERP_START then
                 push(fk_string,false)
@@ -661,7 +702,8 @@ implementation
         if not assigned(target) then
           exit;
         paras:=visible_paras(target);
-        if paras.count=length(names) then
+        { () takes no notice of the parameters, however many there are }
+        if (paras.count=length(names)) or (length(names)=0) then
           begin
             is_function:=assigned(target.returndef) and not is_void(target.returndef);
             if is_statement then
@@ -704,6 +746,18 @@ implementation
                         result:=te_convert_l2;
                     end;
               end;
+            { behind every one that has no parameters }
+            if paras.count<>length(names) then
+              case result of
+                te_convert_l1:
+                  result:=te_convert_l4;
+                te_convert_l2:
+                  result:=te_convert_l5;
+                te_convert_l3:
+                  result:=te_convert_l6;
+                else
+                  ;
+              end;
           end;
         paras.free;
       end;
@@ -716,6 +770,7 @@ implementation
         pd : tprocdef;
         i : longint;
         vs,source : tparavarsym;
+        name : tsymstr;
         p : tnode;
         old_procvardef : tprocvardef;
         old_funcrefdef : tobjectdef;
@@ -745,7 +800,7 @@ implementation
             exit(cerrornode.create);
           end;
         paras:=visible_paras(target);
-        if paras.count<>length(names) then
+        if (paras.count<>length(names)) and (length(names)>0) then
           begin
             CommentPos(filepos,V_Error,'The lambda has '+tostr(length(names))+' parameter(s), '+def.typename+' has '+tostr(paras.count));
             paras.free;
@@ -777,7 +832,11 @@ implementation
             for i:=0 to paras.count-1 do
               begin
                 source:=tparavarsym(paras[i]);
-                vs:=cparavarsym.create(names[i],(i+1)*10,source.varspez,source.vardef,[]);
+                if length(names)=0 then
+                  name:='$unused'+tostr(i)
+                else
+                  name:=names[i];
+                vs:=cparavarsym.create(name,(i+1)*10,source.varspez,source.vardef,[]);
                 vs.fileinfo:=filepos;
                 { what it does not use is no mistake }
                 vs.refs:=1;

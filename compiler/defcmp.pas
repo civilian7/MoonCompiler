@@ -121,6 +121,8 @@ interface
 
     { Returns if the type def_from can be converted to def_to or if both types are equal }
     function compare_defs(def_from,def_to:tdef;fromtreetype:tnodetype):tequaltype;
+    { the same without a tree; explicit: as a typecast }
+    function compare_defs_ext_simple(def_from,def_to:tdef;explicit:boolean):tequaltype;
 
     { Returns true, if def1 and def2 are semantically the same }
     function equal_defs(def_from,def_to:tdef):boolean;
@@ -590,6 +592,72 @@ implementation
                      exit;
                    end;
                end;
+           end;
+
+         { T?: ttypeconvnode makes the conversion }
+         if is_nullable(def_to) then
+           begin
+             if is_nullable(def_from) then
+               begin
+                 subeq:=compare_defs_ext(nullable_value_def(def_from),nullable_value_def(def_to),
+                   nothingn,doconv,operatorpd,cdoptions);
+                 if (subeq<te_equal) and (subeq>te_convert_l3) then
+                   subeq:=te_convert_l3;
+                 doconv:=tc_equal;
+                 if subeq=te_incompatible then
+                   doconv:=tc_not_possible;
+                 exit(subeq);
+               end;
+             if ([cdo_equal_check,cdo_internal]*cdoptions=[]) then
+               begin
+                 subeq:=te_incompatible;
+                 if fromtreetype=niln then
+                   subeq:=te_convert_l1
+                 else if def_from.typ=variantdef then
+                   begin
+                     { not as a step on the way to an operator }
+                     if cdo_check_operator in cdoptions then
+                       subeq:=te_convert_l5;
+                   end
+                 else if not(def_from.typ in [formaldef,recorddef]) or
+                    not(nullable_value_def(def_to).typ in [formaldef]) then
+                   begin
+                     subeq:=compare_defs_ext(def_from,nullable_value_def(def_to),
+                       fromtreetype,doconv,operatorpd,cdoptions);
+                     if subeq>=te_equal then
+                       subeq:=te_convert_l1
+                     else if subeq>te_convert_l6 then
+                       subeq:=pred(subeq)
+                     else if subeq=te_convert_operator then
+                       subeq:=te_convert_l6;
+                   end;
+                 operatorpd:=nil;
+                 doconv:=tc_not_possible;
+                 if subeq<>te_incompatible then
+                   exit(subeq);
+               end;
+           end
+         else if is_nullable(def_from) and
+            ([cdo_equal_check,cdo_internal]*cdoptions=[]) then
+           begin
+             if def_to.typ=variantdef then
+               begin
+                 { not as a step on the way to an operator: everything would
+                   convert }
+                 if cdo_check_operator in cdoptions then
+                   exit(te_convert_l5);
+                 doconv:=tc_not_possible;
+                 exit(te_incompatible);
+               end;
+             if (cdo_explicit in cdoptions) and (def_to.typ<>formaldef) and
+                (compare_defs_ext(nullable_value_def(def_from),def_to,nothingn,
+                  doconv,operatorpd,cdoptions)<>te_incompatible) then
+               begin
+                 operatorpd:=nil;
+                 exit(te_convert_l5);
+               end;
+             operatorpd:=nil;
+             doconv:=tc_not_possible;
            end;
 
          { two specializations are considered equal if they specialize the same
@@ -2429,6 +2497,19 @@ implementation
         pd : tprocdef;
       begin
         compare_defs:=compare_defs_ext(def_from,def_to,fromtreetype,doconv,pd,[cdo_check_operator,cdo_allow_variant]);
+      end;
+
+
+    function compare_defs_ext_simple(def_from,def_to:tdef;explicit:boolean):tequaltype;
+      var
+        doconv : tconverttype;
+        pd : tprocdef;
+        options : tcompare_defs_options;
+      begin
+        options:=[cdo_check_operator,cdo_allow_variant];
+        if explicit then
+          include(options,cdo_explicit);
+        result:=compare_defs_ext(def_from,def_to,nothingn,doconv,pd,options);
       end;
 
 

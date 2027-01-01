@@ -15,7 +15,7 @@ Run(() => WriteLn('now'));
 | `X => Target := Expr` | one assignment, also `+=` and the like; a procedure |
 | `X => begin ... end` | statements; `Result := ...` or `Exit(...)` gives the value |
 
-One parameter needs no parentheses, none is `()`. A parameter that is not used can be `_`, also several times. Parameters have no types: a lambda whose types matter to the reader is an anonymous function.
+One parameter needs no parentheses, none is `()`. A parameter that is not used can be `_`, also several times. `()` also fits a target that has parameters, none of which the body uses: `Button.OnClick := () => Close`. Leaving out only some of them is an error. Parameters have no types: a lambda whose types matter to the reader is an anonymous function.
 
 ## Where the types come from
 
@@ -26,6 +26,8 @@ From what the lambda goes to: a parameter, a variable, a property, an array elem
 ## Overloads and generics
 
 The number of parameters and the value of the body choose between overloads. With `Ov(F: TFunc<Integer, Integer>)` and `Ov(F: TFunc<Integer, string>)`, `Ov(X => X + 1)` calls the first one and `Ov(X => X.ToString)` the second. The value of a `begin ... end` body does not take part: with such overloads use an anonymous function.
+
+`() => ...` goes to an overload without parameters first, and only then to one that has some. Where a lambda fits several overloads alike, the one with a `reference to` is taken, then the one with a method, then the one with a plain routine: `TComparer<T>.Construct((A, B) => A.Age - B.Age)`.
 
 The type parameters of a generic routine are found from the other arguments, then from the value of the body, so `Map<R>(F: TFunc<T, R>)` is called as `Map(X => X.ToString)`. This works without the modeswitch `implicitfunctionspecialization` when no other routine has the name.
 

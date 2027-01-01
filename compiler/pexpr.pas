@@ -149,7 +149,7 @@ implementation
        nmat,nadd,nmem,nset,ncnv,ninl,ncon,nld,nflw,nutils,
        { parser }
        scanner,
-       pbase,pstatmnt,pinline,ptype,pgenutil,psub,plambda,procdefutil,procinfo,cpuinfo
+       pbase,pstatmnt,pinline,ptype,pgenutil,psub,plambda,nnullable,procdefutil,procinfo,cpuinfo
        ;
 
     function sub_expr(pred_level:Toperator_precedence;flags:texprflags;factornode:tnode):tnode;forward;
@@ -379,7 +379,7 @@ implementation
     function is_nilable(def:tdef):boolean;
       begin
         result:=is_class_or_interface_or_dispinterface(def) or
-          is_dynamic_array(def) or
+          is_dynamic_array(def) or is_nullable(def) or
           (def.typ in [pointerdef,procvardef,classrefdef]);
       end;
 
@@ -394,6 +394,10 @@ implementation
     { n<>nil. A procedural value is not called for it }
     function not_nil_test(n:tnode):tnode;
       begin
+        if not assigned(n.resultdef) then
+          do_typecheckpass(n);
+        if is_nullable(n.resultdef) then
+          exit(nullable_has_value(n));
         if assigned(n.resultdef) and
            ((n.resultdef.typ=procvardef) or is_invokable(n.resultdef)) then
           begin
@@ -484,6 +488,11 @@ implementation
           include(n.flags,nf_load_procvar);
         block:=internalstatements(stat);
         rest:=value_again;
+        if is_nullable(rest.resultdef) then
+          begin
+            rest:=nullable_raw_value(rest);
+            do_typecheckpass(rest);
+          end;
         if (current_scanner.token=_POINT) and
            ((n.resultdef.typ=procvardef) or is_invokable(n.resultdef)) then
           begin
@@ -555,6 +564,60 @@ implementation
       end;
 
 
+    { n.HasValue, n.Value and n.GetValueOrDefault, with the scanner on the
+      name }
+    function nullable_member(n:tnode;getaddr:boolean):tnode;
+      var
+        name : string;
+      begin
+        name:=current_scanner.pattern;
+        if (name='HASVALUE') or (name='VALUE') then
+          begin
+            consume(_ID);
+            set_varstate(n,vs_read,[vsf_must_be_valid]);
+            if getaddr or (current_scanner.token=_ASSIGNMENT) then
+              Comment(V_Error,'HasValue and Value of a nullable value are read-only: assign to the variable itself');
+            if name='VALUE' then
+              result:=nullable_checked_value(n)
+            else
+              result:=ctypeconvnode.create_internal(
+                caddnode.create(unequaln,nullable_has_value(n),
+                  cordconstnode.create(0,pasbool8type,false)),pasbool1type);
+          end
+        else if name='GETVALUEORDEFAULT' then
+          begin
+            consume(_ID);
+            set_varstate(n,vs_read,[vsf_must_be_valid]);
+            if try_to_consume(_LKLAMMER) then
+              if current_scanner.token=_RKLAMMER then
+                begin
+                  consume(_RKLAMMER);
+                  result:=nullable_coalesce(n,geninlinenode(in_default_x,false,
+                    ctypenode.create(nullable_value_def(n.resultdef))));
+                end
+              else
+                begin
+                  result:=comp_expr([ef_accept_equal]);
+                  consume(_RKLAMMER);
+                  do_typecheckpass(result);
+                  result:=nullable_coalesce(n,result);
+                end
+            else
+              result:=nullable_coalesce(n,geninlinenode(in_default_x,false,
+                ctypenode.create(nullable_value_def(n.resultdef))));
+          end
+        else
+          begin
+            Comment(V_Error,'No member '+current_scanner.orgpattern+' in '+n.resultdef.typename+
+              '. Take the value first with `??` or Value, or use `?.`');
+            consume(_ID);
+            n.free;
+            result:=cerrornode.create;
+          end;
+        do_typecheckpass(result);
+      end;
+
+
     { the default value of the chain n replaced by value, in each link }
     procedure replace_chain_default(n:tnode;value:tnode);
       var
@@ -608,6 +671,8 @@ implementation
             exit(left);
           end;
         def:=left.resultdef;
+        if is_nullable(def) then
+          exit(nullable_coalesce(left,right));
         if not is_nilable(def) then
           begin
             if (left.nodetype=blockn) and
@@ -1263,9 +1328,11 @@ implementation
           in_objc_encode_x,
           in_gettypekind_x,
           in_hasweakref_x,
+          in_isnullabletype_x,
           in_ismanagedtype_x:
             begin
               if (l in [in_typeinfo_x,in_gettypekind_x,in_ismanagedtype_x,in_hasweakref_x]) or
+                 (l=in_isnullabletype_x) or
                  (m_objectivec1 in current_settings.modeswitches) then
                 begin
                   consume(_LKLAMMER);
@@ -1284,7 +1351,8 @@ implementation
                   begin
                     ttypenode(p1).allowed:=true;
                     { allow helpers for TypeInfo }
-                    if l in [in_typeinfo_x,in_gettypekind_x,in_ismanagedtype_x,in_hasweakref_x] then
+                    if (l in [in_typeinfo_x,in_gettypekind_x,in_ismanagedtype_x,in_hasweakref_x]) or
+                       (l=in_isnullabletype_x) then
                       ttypenode(p1).helperallowed:=true;
                   end;
     {              else
@@ -3330,6 +3398,15 @@ implementation
                  typesym:
                    begin
                      p1.free;
+                     if is_nullable_mark(ttypesym(sym).typedef) then
+                       begin
+                         sym:=read_nullable_mark(ttypesym(sym).typedef).typesym;
+                         if not assigned(sym) then
+                           begin
+                             p1:=cerrornode.create;
+                             exit;
+                           end;
+                       end;
                      if try_to_consume(_LKLAMMER) then
                       begin
                         p1:=comp_expr([ef_accept_equal]);
@@ -3471,6 +3548,11 @@ implementation
         savedfilepos : tfileposinfo;
       begin
          spezcontext:=nil;
+         if is_nullable_mark(hdef) then
+           begin
+             hdef:=read_nullable_mark(hdef);
+             sym:=hdef.typesym;
+           end;
          if sym=nil then
            sym:=hdef.typesym;
          { allow Ordinal(Value) for type declarations since it
@@ -4440,6 +4522,10 @@ implementation
                case p1.resultdef.typ of
                  recorddef:
                    begin
+                     if is_nullable(p1.resultdef) and (p1.nodetype<>typen) and
+                        (current_scanner.token=_ID) then
+                       p1:=nullable_member(p1,getaddr)
+                     else
                      if isspecialize or (current_scanner.token=_ID) then
                        begin
                          erroroutp1:=true;
@@ -7219,6 +7305,8 @@ implementation
                  if cs_compilesystem in current_settings.moduleswitches then
                    Message(parser_e_nostringaliasinsystem);
                  string_dec(hdef,true);
+                 if current_scanner.token=_QUESTION then
+                   hdef:=read_nullable_mark(hdef);
                  { STRING can be also a type cast }
                  if try_to_consume(_LKLAMMER) then
                   begin
@@ -8409,6 +8497,13 @@ implementation
             else
               p2:=sub_expr(opaddition,[ef_accept_equal],nil);
             p1:=build_coalesce(p1,p2);
+            p1.fileinfo:=filepos;
+          end;
+        { A ? B : C binds loosest and groups from the right }
+        if (pred_level=opcompare) and (current_scanner.token=_QUESTION) then
+          begin
+            filepos:=current_tokenpos;
+            p1:=conditional_expression(p1);
             p1.fileinfo:=filepos;
           end;
         sub_expr:=p1;

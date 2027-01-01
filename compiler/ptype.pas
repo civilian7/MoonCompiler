@@ -53,6 +53,12 @@ interface
     procedure begin_struct_decl;
     procedure end_struct_decl;
 
+    { the type T? for def, T, with the scanner on the `?` }
+    { inside an expression: the ? after the type def makes it nullable. After one that
+      has nil already it is the operator: `X is TFoo ? 1 : 2` }
+    function is_nullable_mark(def:tdef):boolean;
+    function read_nullable_mark(def:tdef):tdef;
+
 
     { reads any type declaration, where the resulting type will get name as type identifier }
     procedure read_named_type(var def:tdef;const newsym:tsym;genericdef:tstoreddef;genericlist:tfphashobjectlist;parseprocvardir:boolean;var hadtypetoken:boolean);
@@ -90,7 +96,7 @@ implementation
        fmodule,
        { pass 1 }
        node,
-       nset,ncnv,ncon,nld,
+       nset,ncnv,ncon,nld,nnullable,
        { parser }
        scanner,
        pbase,pexpr,pdecsub,pdecvar,pdecobj,pdecl,pgenutil,pparautl,procdefutil
@@ -819,6 +825,8 @@ implementation
                 def:=generrordef
               end
           end;
+        if current_scanner.token=_QUESTION then
+          def:=read_nullable_mark(def);
       end;
 
 
@@ -863,6 +871,27 @@ implementation
             if not assigned(pending_tuple_relayouts) then
               pending_tuple_relayouts:=tfplist.create;
             pending_tuple_relayouts.add(result);
+          end;
+      end;
+
+
+    function is_nullable_mark(def:tdef):boolean;
+      begin
+        result:=(current_scanner.token=_QUESTION) and
+          (can_be_nullable(def) or is_nullable(def));
+      end;
+
+
+    function read_nullable_mark(def:tdef):tdef;
+      begin
+        consume(_QUESTION);
+        result:=get_nullable_def(def);
+        if (struct_decl_depth>0) and is_nullable(result) then
+          begin
+            if not assigned(pending_tuple_relayouts) then
+              pending_tuple_relayouts:=tfplist.create;
+            if pending_tuple_relayouts.indexof(result)<0 then
+              pending_tuple_relayouts.add(result);
           end;
       end;
 
@@ -2048,6 +2077,8 @@ implementation
              end;
            pt1.free;
            pt1 := nil;
+           if current_scanner.token=_QUESTION then
+             def:=read_nullable_mark(def);
            block_type:=old_block_type;
         end;
 

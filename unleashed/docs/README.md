@@ -118,9 +118,17 @@ Declare variables at the point of first use, with type inference (`var x := expr
 
 `if`, `case`, and `try` as expressions that yield a value, computed where it is consumed. Only the taken branch is evaluated, numeric branches widen to a common type, and `try X except 'fallback'` turns an exception into a value. Each branch is a single expression - value-less statements (`raise`, `exit`) are rejected. Modeswitch `statementexpressions`.
 
+### [Conditional operator `A ? B : C`](conditional-operator.md)
+
+`var Size := Count > 100 ? 'large' : 'small'`: the short form of the `if` expression. It binds looser than comparisons, groups from the right, and evaluates only the value it needs.
+
 ### [Null operators `?.` `?[` `??` `??=`](null-operators.md)
 
 `Order?.Customer?.City ?? 'unknown'` reads through values that may be `nil`, `FCache ??= TCache.Create` creates on first use, and `OnChange?.(Self)` calls an event that is set. The value before `?.` is evaluated once; an ordinary value type keeps its type and is its default when the chain is cut short.
+
+### [Nullable types `Integer?`](nullable.md)
+
+`var Age: Integer?` is a number or `nil`, for every value type and string, without a unit or a declaration. Arithmetic passes `nil` on, `Age ?? 0` and `Age.Value` read it, and taking it for a plain `Integer` is a compile error.
 
 ### [Type patterns `X is T var V`](type-patterns.md)
 

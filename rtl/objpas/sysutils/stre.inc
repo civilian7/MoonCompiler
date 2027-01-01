@@ -77,3 +77,4 @@ Const
    SVarNotArray = 'Variant doesn''t contain an array';
    SiconvError = 'iconv error';
    SThreadError = 'Thread error';
+   SNullableHasNoValue = 'The nullable value is nil: it has no Value';

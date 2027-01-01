@@ -399,6 +399,12 @@ implementation
                      if is_managed_type(tpointerdef(p.resultdef).pointeddef) or
                        ((m_isolike_io in current_settings.modeswitches) and (tpointerdef(p.resultdef).pointeddef.typ=filedef)) then
                        addstatement(newstatement,cnodeutils.initialize_data_node(cderefnode.create(ctemprefnode.create(temp)),false));
+                     { nullable values start as nil }
+                     if contains_nullable(tpointerdef(p.resultdef).pointeddef) and
+                        is_valid_for_default(tpointerdef(p.resultdef).pointeddef) then
+                       addstatement(newstatement,cassignmentnode.create(
+                         cderefnode.create(ctemprefnode.create(temp)),
+                         geninlinenode(in_default_x,false,ctypenode.create(tpointerdef(p.resultdef).pointeddef))));
 
                      { copy the temp to the destination }
                      addstatement(newstatement,cassignmentnode.create(

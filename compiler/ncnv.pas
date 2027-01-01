@@ -363,7 +363,7 @@ implementation
       cclasses,globtype,systems,constexp,compinnr,
       cutils,verbose,globals,widestr,ppu,
       symconst,symdef,symsym,symcpu,symtable,
-      ncon,ncal,nset,nadd,nmem,nmat,nbas,nutils,ninl,nflw,ntextplan,
+      ncon,ncal,nset,nadd,nmem,nmat,nbas,nutils,ninl,nflw,ntextplan,nnullable,
       psub,
       cgbase,procinfo,
       htypechk,blockutl,pparautl,procdefutil,pass_1,cpuinfo;
@@ -1791,7 +1791,8 @@ implementation
                    if tstringdef(resultdef).stringtype in [st_widestring,st_unicodestring] then
                      if nf_explicit in flags then
                        Message2(type_w_explicit_string_cast,left.resultdef.typename,resultdef.typename)
-                     else
+                     { B ? 'x' : 'y' loses nothing, like 'x' }
+                     else if not is_char_literal(left) then
                        Message2(type_w_implicit_string_cast,left.resultdef.typename,resultdef.typename);
                  end
                else
@@ -3596,6 +3597,24 @@ implementation
             result:=left;
             left:=nil;
             exit;
+          end;
+
+        { T? }
+        if (flags*[nf_internal,nf_absolute]=[]) and (convtype=tc_none) and
+           (is_nullable(resultdef) or is_nullable(left.resultdef)) then
+          begin
+            if (resultdef<>left.resultdef) and not is_literal_expression(left) and
+               ((left.nodetype=niln) or
+                (compare_defs_ext_simple(left.resultdef,resultdef,nf_explicit in flags)<>te_incompatible)) then
+              begin
+                set_varstate(left,vs_read,[vsf_must_be_valid]);
+                result:=convert_nullable(left,resultdef,nf_explicit in flags);
+                if assigned(result) then
+                  begin
+                    left:=nil;
+                    exit;
+                  end;
+              end;
           end;
 
         { an if expression of bracket lists is an array unless a set is

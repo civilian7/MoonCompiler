@@ -7880,6 +7880,12 @@ type
                      end;
                    goto exit_label;
                  end
+               else if m_unleashed in current_settings.modeswitches then
+                 begin
+                   readchar;
+                   token:=_QUESTION;
+                   goto exit_label;
+                 end
                else
                  Illegal_Char(c);
 

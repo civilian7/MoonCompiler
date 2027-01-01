@@ -837,7 +837,8 @@ unit optdfa;
                        (pio_zeroinit in current_procinfo.procdef.implprocoptions) and
                        (varsym.typ=localvarsym) and
                        (varsym.owner=current_procinfo.procdef.localst)
-                     ) then
+                     ) and
+                     not contains_nullable(varsym.vardef) then
                     begin
                       if (vo_is_funcret in varsym.varoptions) and not(WarnedForLocation(n.fileinfo)) then
                         begin

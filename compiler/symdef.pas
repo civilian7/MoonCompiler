@@ -5625,6 +5625,14 @@ implementation
       end;
 
 
+    { T?, as is_nullable of defutil }
+    function is_nullable_def(def:tdef):boolean;
+      begin
+        result:=(def.typ=recorddef) and assigned(trecorddef(def).objrealname) and
+          (copy(trecorddef(def).objrealname^,1,length(nullable_name_prefix))=nullable_name_prefix);
+      end;
+
+
     function tstoreddef.SpecializationRttiName(const symname: string): string;
 
         function generate_full_paramname(maxlength:longint):string;
@@ -5654,7 +5662,15 @@ implementation
                   def:=tconstsym(sym).constdef
                 else
                   def:=ttypesym(sym).typedef;
-                if (sym.typ<>constsym) and tstoreddef(def).is_specialization then
+                if (sym.typ<>constsym) and is_nullable_def(def) then
+                  begin
+                    { as its T }
+                    def:=tfieldvarsym(trecorddef(def).symtable.symlist[1]).vardef;
+                    if assigned(def.owner) then
+                      module:=find_module_from_symtable(def.owner);
+                    paramname:=module.realmodulename^+'.'+tstoreddef(def).RttiTypeName+'?';
+                  end
+                else if (sym.typ<>constsym) and tstoreddef(def).is_specialization then
                   begin
                     { the unit of the generic, not the one that happened to specialize it }
                     if assigned(tstoreddef(def).genericdef) then
@@ -5725,7 +5741,9 @@ implementation
         result:='';
         if not assigned(typesym) then
           exit;
-        if is_specialization and (pos('$',typesym.realname)>1) then
+        if is_nullable_def(self) then
+          result:=tstoreddef(tfieldvarsym(trecorddef(self).symtable.symlist[1]).vardef).RttiTypeName+'?'
+        else if is_specialization and (pos('$',typesym.realname)>1) then
           result:=SpecializationRttiName(typesym.realname)
         else if (typ in [objectdef,recorddef]) and
                 (upper(typesym.realname)=tabstractrecorddef(self).objname^) then
@@ -6443,7 +6461,9 @@ implementation
 
     function trecorddef.GetTypeName : string;
       begin
-        if assigned(typesym) then
+        if copy(objrealname^,1,length(nullable_name_prefix))=nullable_name_prefix then
+          GetTypeName:=tfieldvarsym(symtable.symlist[1]).vardef.typename+'?'
+        else if assigned(typesym) then
           GetTypeName:='<record type '+typesymbolprettyname+'>'
         else
           GetTypeName:='<record type>';
@@ -6468,6 +6488,8 @@ implementation
                   result:=result+'$'+sym.name+'$'+tfieldvarsym(sym).vardef.mangledparaname;
               end;
           end
+        else if copy(objrealname^,1,length(nullable_name_prefix))=nullable_name_prefix then
+          result:='nullable$'+tfieldvarsym(symtable.symlist[1]).vardef.mangledparaname
         else
           result:=inherited getmangledparaname;
       end;

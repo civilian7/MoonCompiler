@@ -12,7 +12,7 @@ OnChange?.(Self);
 
 `A?.B` evaluates `A` once. If it is `nil`, the rest of the chain is skipped: no member is read, no method is called, no argument is evaluated. The value is then the default of the chain's type (`nil`, `0`, `''`, `False`).
 
-`A` can be a class, interface, pointer, class reference, dynamic array or procedural value. Anything else, a record or a string for instance, is an error, as it is never `nil`.
+`A` can be a class, interface, pointer, class reference, dynamic array, procedural value or a [nullable type](nullable.md) such as `TPoint?`. Anything else, a plain record or string for instance, is an error, as it is never `nil`.
 
 ```pascal
 Order?.Save;                 // a call without a result
@@ -21,7 +21,7 @@ Names?[0];                   // an element, or a default array property
 OnClick?.(Self);             // an event; OnClick?.Invoke(Self) is the same
 ```
 
-Unlike C#, the type does not become nullable: `Order?.Total` is an `Integer`, and `0` when there is no order. Use `??` to tell the two apart.
+Unlike C#, the type does not become nullable by itself: `Order?.Total` is an `Integer`, and `0` when there is no order. Use `??` to tell the two apart, or assign it to an `Integer?`, which is `nil` then.
 
 ## `??`
 

@@ -1551,7 +1551,8 @@ implementation
                       istyperenaming:=true;
                       include(newtype.symoptions,sp_explicitrename);
                     end;
-                  if isunique then
+                  { T? is one type whatever its name }
+                  if isunique and not is_nullable(hdef) then
                     begin
                       if is_objc_class_or_protocol(hdef) or
                          is_java_class_or_interface(hdef) then

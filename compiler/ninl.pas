@@ -3021,6 +3021,7 @@ implementation
                 end;
               in_gettypekind_x,
               in_hasweakref_x,
+              in_isnullabletype_x,
               in_ismanagedtype_x:
                 { the kind and the managedness of a known type are constants,
                   like its size: folded while the body is type checked, they
@@ -3040,6 +3041,8 @@ implementation
                       end
                     else if inlinenumber=in_hasweakref_x then
                       result:=cordconstnode.create(ord(has_weak_fields(left.resultdef)),resultdef,false)
+                    else if inlinenumber=in_isnullabletype_x then
+                      result:=cordconstnode.create(ord(is_nullable(left.resultdef)),resultdef,false)
                     else
                       result:=cordconstnode.create(ord(left.resultdef.needs_inittable),resultdef,false);
                   end;
@@ -4017,6 +4020,7 @@ implementation
                 end;
 
               in_hasweakref_x,
+              in_isnullabletype_x,
               in_ismanagedtype_x:
                 begin
                   if target_info.system in systems_managed_vm then
@@ -4940,6 +4944,9 @@ implementation
 
           in_hasweakref_x:
             result:=cordconstnode.create(ord(has_weak_fields(left.resultdef)),resultdef,false);
+
+          in_isnullabletype_x:
+            result:=cordconstnode.create(ord(is_nullable(left.resultdef)),resultdef,false);
 
           in_ismanagedtype_x:
             begin
@@ -6139,6 +6146,13 @@ implementation
                        (temp),nil));
             addstatement(newstatement,ccallnode.createintern('fpc_initialize',para));
           end;
+
+         { nullable values start as nil }
+         if contains_nullable(tpointerdef(left.resultdef).pointeddef) and
+            is_valid_for_default(tpointerdef(left.resultdef).pointeddef) then
+           addstatement(newstatement,cassignmentnode.create(
+             cderefnode.create(ctemprefnode.create(temp)),
+             geninlinenode(in_default_x,false,ctypenode.create(tpointerdef(left.resultdef).pointeddef))));
 
          { the last statement should return the value as
            location and type, this is done be referencing the

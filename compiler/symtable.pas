@@ -3853,7 +3853,9 @@ implementation
       var
         s1,s2 : string;
       begin
-        if is_future_intf(def) then
+        if is_future_intf(def) or
+           ((def.typ=recorddef) and assigned(trecorddef(def).objrealname) and
+            (copy(trecorddef(def).objrealname^,1,length(nullable_name_prefix))=nullable_name_prefix)) then
           s1:=def.typename
         else if def.typ in [objectdef,recorddef] then
           s1:=tabstractrecorddef(def).RttiName

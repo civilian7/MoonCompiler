@@ -247,7 +247,8 @@ implementation
               constant expression }
             if try_to_consume(_EQ) then
              begin
-               if (hdef.typ in [recorddef,variantdef,filedef,formaldef]) or
+               if ((hdef.typ in [recorddef,variantdef,filedef,formaldef]) and
+                   not is_nullable(hdef)) or
                   is_object(hdef) or
                   ((hdef.typ=arraydef) and
                    not is_dynamic_array(hdef)) then

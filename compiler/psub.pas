@@ -3280,7 +3280,7 @@ implementation
       File types (and compounds containing them) are skipped: Default()
       rejects them and the RTL entry code already initialises file
       variables to their proper non-zero closed state. }
-    procedure inject_zeroinit_locals(pd:tprocdef;var code:tnode);
+    procedure inject_zeroinit_locals(pd:tprocdef;var code:tnode;nullableonly:boolean);
       var
         i : longint;
         sym : tsym;
@@ -3299,6 +3299,12 @@ implementation
             if sym.typ<>localvarsym then
               continue;
             lvs:=tlocalvarsym(sym);
+            { a nullable variable starts as nil; one without a use or with a
+              value of its own needs nothing }
+            if nullableonly and
+               (not contains_nullable(lvs.vardef) or (lvs.refs=0) or
+                assigned(lvs.defaultconstsym)) then
+              continue;
             if (lvs.vardef.typ=filedef) or
                ((lvs.vardef.typ in [arraydef,recorddef,objectdef]) and
                 not is_valid_for_default(lvs.vardef)) then
@@ -3320,6 +3326,7 @@ implementation
           still holding the destination's previous value }
         if assigned(pd.funcretsym) and
            (pd.funcretsym.typ=paravarsym) and
+           (not nullableonly or contains_nullable(pd.returndef)) and
            not((pd.returndef.typ in [arraydef,recorddef,objectdef]) and
                not is_valid_for_default(pd.returndef)) then
           begin
@@ -3334,6 +3341,26 @@ implementation
               cassignmentnode.create(
                 cloadnode.create(pd.funcretsym,pd.funcretsym.owner),
                 zeronode));
+          end;
+        { so does an out parameter }
+        for i:=0 to pd.parast.symlist.count-1 do
+          begin
+            sym:=tsym(pd.parast.symlist[i]);
+            if (sym.typ<>paravarsym) or
+               (tparavarsym(sym).varspez<>vs_out) or
+               (vo_is_hidden_para in tparavarsym(sym).varoptions) or
+               not contains_nullable(tparavarsym(sym).vardef) or
+               not is_valid_for_default(tparavarsym(sym).vardef) then
+              continue;
+            if not had_any then
+              begin
+                blk:=internalstatements(laststmt);
+                had_any:=true;
+              end;
+            addstatement(laststmt,cassignmentnode.create(
+              cloadnode.create(sym,sym.owner),
+              cinlinenode.create(in_default_x,false,
+                ctypenode.create(tparavarsym(sym).vardef))));
           end;
         if had_any and assigned(code) then
           begin
@@ -3518,7 +3545,9 @@ implementation
 
          { inject zero-assignments at start of body for `zeroinit` routines }
          if pio_zeroinit in procdef.implprocoptions then
-           inject_zeroinit_locals(procdef,code);
+           inject_zeroinit_locals(procdef,code,false)
+         else if not recordtokens and not(po_assembler in procdef.procoptions) then
+           inject_zeroinit_locals(procdef,code,true);
 
          postprocess_capturer(self);
 

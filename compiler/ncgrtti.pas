@@ -222,6 +222,8 @@ implementation
             { skip generics }
             if [df_generic,df_genconstraint]*def.defoptions<>[] then
               continue;
+            if is_nullable(def) and is_typeparam(nullable_value_def(def)) then
+              continue;
             case def.typ of
               recorddef:
                 write_persistent_type_info(trecorddef(def).symtable,is_global);
@@ -266,7 +268,7 @@ implementation
                (ds_init_table_used in def.defstates) then
               RTTIWriter.write_rtti(def,initrtti);
             { RTTI }
-            if not(df_internal in def.defoptions) and
+            if (not(df_internal in def.defoptions) or is_nullable(def)) and
                (
                 persistent or
                 (ds_rtti_table_used in def.defstates)

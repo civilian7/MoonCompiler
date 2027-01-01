@@ -1793,6 +1793,28 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         SymList:TFPHashObjectList;
       begin
         compose_fakes:=tfplist.create;
+        if is_nullable(def) then
+          begin
+            ftcb.maybe_begin_aggregate(def);
+            if try_to_consume(_NIL) then
+              begin
+                { the rest is padding, zeros }
+                ftcb.next_field:=nullable_field(def,0);
+                ftcb.emit_tai(tai_const.create_8bit(0),pasbool8type);
+              end
+            else
+              begin
+                startoffset:=curoffset;
+                ftcb.next_field:=nullable_field(def,0);
+                ftcb.emit_tai(tai_const.create_8bit(1),pasbool8type);
+                ftcb.next_field:=nullable_field(def,1);
+                curoffset:=startoffset+nullable_field(def,1).fieldoffset;
+                read_typed_const_data(nullable_value_def(def));
+                curoffset:=startoffset;
+              end;
+            ftcb.maybe_end_aggregate(def);
+            exit;
+          end;
         { GUID }
         if (def=rec_tguid) and (current_scanner.token=_ID) then
           begin
@@ -2238,6 +2260,13 @@ function get_next_varsym(def: tabstractrecorddef; const SymList:TFPHashObjectLis
         end;
 
       begin
+        if is_nullable(def) then
+          begin
+            n:=comp_expr([ef_accept_equal]);
+            addstatement(statmnt,cassignmentnode.create(basenode,n));
+            basenode:=nil;
+            exit;
+          end;
         { GUID }
         if (def=rec_tguid) and (current_scanner.token=_ID) then
           begin

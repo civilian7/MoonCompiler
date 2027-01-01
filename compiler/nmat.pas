@@ -133,7 +133,7 @@ implementation
       htypechk,pass_1,
       cgbase,
       ncon,ncnv,ncal,nadd,nld,nbas,nflw,ninl,
-      nutils,ppu;
+      nutils,nnullable,ppu;
 
 {****************************************************************************
                               TMODDIVNODE
@@ -329,6 +329,20 @@ implementation
          result:=nil;
          typecheckpass(left);
          typecheckpass(right);
+
+         { T? }
+         if is_nullable(left.resultdef) or is_nullable(right.resultdef) then
+           begin
+             set_varstate(left,vs_read,[vsf_must_be_valid]);
+             set_varstate(right,vs_read,[vsf_must_be_valid]);
+             result:=nullable_binary(nodetype,left,right);
+             if assigned(result) then
+               begin
+                 left:=nil;
+                 right:=nil;
+                 exit;
+               end;
+           end;
 
          { avoid any problems with type parameters later on }
          if is_typeparam(left.resultdef) or is_typeparam(right.resultdef) then
@@ -1153,6 +1167,20 @@ implementation
          typecheckpass(left);
          typecheckpass(right);
 
+         { T? }
+         if is_nullable(left.resultdef) or is_nullable(right.resultdef) then
+           begin
+             set_varstate(left,vs_read,[vsf_must_be_valid]);
+             set_varstate(right,vs_read,[vsf_must_be_valid]);
+             result:=nullable_binary(nodetype,left,right);
+             if assigned(result) then
+               begin
+                 left:=nil;
+                 right:=nil;
+                 exit;
+               end;
+           end;
+
          { avoid any problems with type parameters later on }
          if is_typeparam(left.resultdef) or is_typeparam(right.resultdef) then
            begin
@@ -1521,6 +1549,15 @@ implementation
       begin
          result:=nil;
          typecheckpass(left);
+
+         { T? }
+         if is_nullable(left.resultdef) then
+           begin
+             set_varstate(left,vs_read,[vsf_must_be_valid]);
+             result:=nullable_unary(nodetype,left);
+             left:=nil;
+             exit;
+           end;
 
          { avoid any problems with type parameters later on }
          if is_typeparam(left.resultdef) then
@@ -1934,6 +1971,15 @@ implementation
       begin
          result:=nil;
          typecheckpass(left);
+
+         { T? }
+         if is_nullable(left.resultdef) then
+           begin
+             set_varstate(left,vs_read,[vsf_must_be_valid]);
+             result:=nullable_unary(nodetype,left);
+             left:=nil;
+             exit;
+           end;
 
          { avoid any problems with type parameters later on }
          if is_typeparam(left.resultdef) then

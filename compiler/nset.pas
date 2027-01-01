@@ -168,7 +168,7 @@ implementation
       verbose,cutils,systems,
       symconst,symdef,symsym,symtable,defutil,defcmp,
       htypechk,pass_1,
-      nadd,nbas,ncal,ncnv,nld,nutils,
+      nadd,nbas,ncal,ncnv,nld,nutils,nnullable,
       cgbase;
 
 
@@ -266,6 +266,18 @@ implementation
          result:=nil;
 
          resultdef:=pasbool1type;
+         { T?: nil is in no set }
+         typecheckpass(left);
+         if codegenerror then
+           exit;
+         if is_nullable(left.resultdef) then
+           begin
+             set_varstate(left,vs_read,[vsf_must_be_valid]);
+             result:=nullable_in(left,right);
+             left:=nil;
+             right:=nil;
+             exit;
+           end;
          typecheckpass(right);
          set_varstate(right,vs_read,[vsf_must_be_valid]);
          if codegenerror then

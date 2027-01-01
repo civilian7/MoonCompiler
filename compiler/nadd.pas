@@ -181,7 +181,7 @@ implementation
       symconst,symdef,symsym,symcpu,symtable,defutil,defcmp,
       cgbase,
       htypechk,pass_1,pbase,
-      nld,nbas,nmat,ncnv,ncon,nset,nopt,ncal,ninl,nmem,nutils,nflw,ntextplan,
+      nld,nbas,nmat,ncnv,ncon,nset,nopt,ncal,ninl,nmem,nutils,nnullable,nflw,ntextplan,
       {$ifdef state_tracking}
       nstate,
       {$endif}
@@ -2865,6 +2865,20 @@ const
                 result:=cordconstnode.create(0,pasbool1type,false);
               end;
             exit;
+          end;
+        { T? }
+        if assigned(left.resultdef) and assigned(right.resultdef) and
+           (is_nullable(left.resultdef) or is_nullable(right.resultdef)) then
+          begin
+            set_varstate(left,vs_read,[vsf_must_be_valid]);
+            set_varstate(right,vs_read,[vsf_must_be_valid]);
+            result:=nullable_binary(nodetype,left,right);
+            if assigned(result) then
+              begin
+                left:=nil;
+                right:=nil;
+                exit;
+              end;
           end;
         result:=pass_typecheck_internal;
       end;

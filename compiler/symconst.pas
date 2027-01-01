@@ -28,6 +28,9 @@ uses
   globtype;
 
 const
+  { the name of the record the compiler makes for a nullable type, T? }
+  nullable_name_prefix = '$NULLABLE$';
+
   def_alignment     = 4;
 
   C_alignment       = -1;
