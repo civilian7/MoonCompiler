@@ -23,6 +23,33 @@ begin
 end;
 ```
 
+## Fields with an initial value, and `property Name;`
+
+A field declared in the class can be given its initial value, and the property of a field named `F` + the property name needs nothing but its name:
+
+```pascal
+type
+  TPerson = class
+  private
+    FAge: Integer := 0;
+    FName: string := 'none';
+    FRate: Double;
+    procedure SetRate(const AValue: Double);
+  public
+    property Age;                   // property Age: Integer read FAge write FAge;
+    property Name; readonly;        // property Name: string read FName;
+    property Rate write SetRate;    // property Rate: Double read FRate write SetRate;
+  end;
+```
+
+- The type comes from the field. The field has to be declared before the property, in the same type.
+- `property Age write SetAge;` reads the field; `property Age read GetAge;` is read-only, as it looks.
+- `property Age: Integer;` uses `FAge` too when the type has one of the same type, instead of making it.
+- An inherited property written without a type is still the inherited one shown again, as in Delphi. When the class has a field of that name as well, the compiler warns that the field is not used.
+- Records have the short properties, but no initial values; class properties take the `class var`.
+
+The initial value follows the rules of the next section but one. `=` is accepted for `:=` and the other way round, here and in `property Port: Integer := 8080;`.
+
 ## Backing-field name prefix
 
 The default prefix is `F`. With camelCase property names that can read awkwardly (`Fenabled`), so the prefix is configurable:
@@ -62,7 +89,7 @@ type
   end;
 ```
 
-The value must be a compile-time constant. It is assigned right after the instance is allocated and **before** the constructor body runs, so a constructor can override it:
+The value must be a compile-time constant. It is assigned where the instance is made, in `NewInstance`, **before** any constructor body runs, so a constructor can override it:
 
 ```pascal
 constructor TConfig.Create(aPort: integer);
@@ -71,7 +98,7 @@ begin
 end;
 ```
 
-A class with initializers but no constructor of its own gets a synthesized parameterless constructor (calling the inherited one), so `TConfig.Create` applies the defaults. This assumes the parent has a parameterless constructor - the usual `TObject` / `TPersistent` case. Initializers on a base class and a descendant are both applied when the descendant is constructed.
+It is set once, whichever constructor is called: one of the class, one it inherits, through a class reference, or one that calls another. The compiler overrides `NewInstance` for it in a class without one of its own; in one that has, the values are set after its body. Initial values of a base class and of a descendant are both applied. An old-style `object` has them set by its constructors.
 
 Initializers apply to instance properties of classes and objects only - not to records, class properties, indexed properties, or properties with an explicit `read` / `write`.
 
@@ -122,7 +149,7 @@ SetOrdProp(c, 'port', 42);
 Synthesis fires only when a property has a type **and** neither `read` nor `write`. Anything else keeps its classic behavior:
 
 - `property x: T read getX;` - explicit accessor, no synthesis.
-- `property x;` (no type) - the visibility-reintroduction form, no synthesis.
+- `property x;` (no type) - the inherited property shown again, or the one of the field `Fx`; no synthesis.
 
 Without the modeswitch a bare typed property is rejected the classic way (a `read` or `write` specifier is expected).
 
@@ -135,13 +162,15 @@ Without the modeswitch a bare typed property is rejected the classic way (a `rea
 | The backing-field name already exists in the type | `Cannot synthesize backing field "Fname": a member with that name already exists` |
 | Assignment to a `readonly` property | `Cannot assign to read-only property "X"` |
 | Non-constant initializer | `Property initializer must be a constant expression` |
+| `property Age;` without an inherited property or a field `FAge` | `No inherited property "Age" and no field "FAge" declared before it in this type` |
+| `property Age: Integer;` and `FAge` of another type | `Property "Age" and its field "FAge" are of different types` |
+| An initial value for a class variable or a field of a record | `Only an instance field of a class or object can have an initial value` |
 | Initializer where no field is synthesized (explicit accessor, indexed, record) | `Property initializer requires an accessor-less property in a class or object` |
 
 ## Limitations
 
 - Indexed properties cannot be auto-backed - they need explicit accessors.
 - Initializers: instance properties of classes and objects only.
-- The synthesized parameterless constructor calls a parameterless inherited one - a base type whose only constructor takes parameters is not supported for initializer synthesis.
 
 ## Demo
 

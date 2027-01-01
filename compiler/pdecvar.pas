@@ -88,6 +88,40 @@ implementation
        pbase,pexpr,ptype,ptconst,pdecsub,pparautl;
 
 
+    { the constant behind the := or = of a field or an auto-property of type def;
+      nil, with the error given, when it is none }
+    function parse_field_init(def:tdef):tnode;
+      begin
+        consume(current_scanner.token);
+        result:=comp_expr([ef_accept_equal]);
+        { a type parameter has its type in the specialization }
+        if def.typ<>undefineddef then
+          begin
+            inserttypeconv(result,def);
+            if not is_constnode(result) then
+              begin
+                if result.resultdef.typ<>errordef then
+                  Message(parser_e_auto_property_init_const);
+                result.free;
+                result:=nil;
+              end;
+          end;
+      end;
+
+
+    { the new instances of struct get initnode's value in field; takes initnode }
+    procedure add_field_init(struct:tobjectdef;field:tfieldvarsym;initnode:tnode);
+      begin
+        if not assigned(struct.auto_prop_init_fields) then
+          begin
+            struct.auto_prop_init_fields:=TFPList.Create;
+            struct.auto_prop_init_values:=TFPObjectList.Create(true);
+          end;
+        struct.auto_prop_init_fields.Add(field);
+        struct.auto_prop_init_values.Add(initnode);
+      end;
+
+
     function read_property_dec(is_classproperty:boolean;astruct:tabstractrecorddef;out autopropfield:tfieldvarsym):tpropertysym;
 
         { convert a node tree to symlist and return the last
@@ -385,6 +419,22 @@ implementation
                 end;
             end;
 
+        { the field of the property's name (prefix+Name) declared in the type
+          itself; nil without one }
+        function own_property_field(p:tpropertysym):tfieldvarsym;
+          var
+            hsym : tsym;
+          begin
+            result:=nil;
+            if not(m_autoproperties in current_settings.modeswitches) or
+               not assigned(astruct) or is_interface(astruct) or is_dispinterface(astruct) then
+              exit;
+            hsym:=tsym(astruct.symtable.Find(upper(autoproperty_field_prefix)+p.name));
+            if assigned(hsym) and (hsym.typ=fieldvarsym) and
+               (not is_classproperty or (sp_static in hsym.symoptions)) then
+              result:=tfieldvarsym(hsym);
+          end;
+
         { synthesize a strict-private backing field prefix+Name (prefix from
           autoproperty_field_prefix, default 'F') for an accessor-less property
           and return it, or nil on a name collision. a class property gets a
@@ -439,11 +489,14 @@ implementation
          readprocdef,
          writeprocdef : tprocdef;
          autofield : tfieldvarsym;
+         { the field a property without a type took its type from }
+         ownfield : tfieldvarsym;
          autoinitnode : tnode;
       begin
          result:=nil;
          autopropfield:=nil;
          autoinitnode:=nil;
+         ownfield:=nil;
          { Generate temp procdefs to search for matching read/write
            procedures. the readprocdef will store all definitions }
          paranr:=0;
@@ -598,6 +651,19 @@ implementation
                 begin
                   tpropertysym(overridden).makeduplicate(p,readprocdef,writeprocdef,paranr);
                   p.register_override(tpropertysym(overridden));
+                  if assigned(own_property_field(p)) then
+                    Message2(parser_w_short_property_inherited,p.realname,autoproperty_field_prefix+p.realname);
+                end
+              else if assigned(own_property_field(p)) then
+                begin
+                  ownfield:=own_property_field(p);
+                  p.propdef:=ownfield.vardef;
+                end
+              else if (m_autoproperties in current_settings.modeswitches) and
+                      not is_interface(astruct) and not is_dispinterface(astruct) then
+                begin
+                  p.propdef:=generrordef;
+                  Message2(parser_e_short_property_no_field,p.realname,autoproperty_field_prefix+p.realname);
                 end
               else
                 begin
@@ -640,18 +706,8 @@ implementation
              { accessor-less property initializer: `property X: T = constexpr;`
                the value seeds the synthesized backing field at construction }
              if (m_autoproperties in current_settings.modeswitches) and
-                (current_scanner.token=_EQ) then
-               begin
-                 consume(_EQ);
-                 autoinitnode:=comp_expr([ef_accept_equal]);
-                 inserttypeconv(autoinitnode,p.propdef);
-                 if not is_constnode(autoinitnode) then
-                   begin
-                     Message(parser_e_auto_property_init_const);
-                     autoinitnode.free;
-                     autoinitnode:=nil;
-                   end;
-               end;
+                (current_scanner.token in [_EQ,_ASSIGNMENT]) then
+               autoinitnode:=parse_field_init(p.propdef);
              { parse accessors }
              if try_to_consume(_READ) then
                begin
@@ -672,6 +728,14 @@ implementation
                       end;
                     p.add_getter_or_setter_for_sym(palt_read,sym,def,readprocdef);
                   end;
+               end
+             { "property X write SetX;": read from the field it has its type from }
+             else if assigned(ownfield) and (current_scanner.idtoken=_WRITE) then
+               begin
+                 p.propaccesslist[palt_read].clear;
+                 p.propaccesslist[palt_read].addsym(sl_load,ownfield);
+                 addsymref(ownfield);
+                 p.add_getter_or_setter_for_sym(palt_read,ownfield,ownfield.vardef,readprocdef);
                end
              else
                p.inherit_accessor(palt_read);
@@ -718,7 +782,16 @@ implementation
                        Message(parser_e_auto_property_indexed)
                      else
                        begin
-                         autofield:=make_auto_property_field(p);
+                         autofield:=ownfield;
+                         if not assigned(autofield) then
+                           autofield:=own_property_field(p);
+                         if not assigned(autofield) then
+                           autofield:=make_auto_property_field(p)
+                         else if not equal_defs(autofield.vardef,p.propdef) then
+                           begin
+                             Message2(parser_e_short_property_field_type,p.realname,autofield.realname);
+                             autofield:=nil;
+                           end;
                          if assigned(autofield) then
                            begin
                              p.propaccesslist[palt_read].clear;
@@ -733,15 +806,9 @@ implementation
                              { record the initializer so the constructor seeds
                                the field; only classes/objects (not records)
                                have a construction hook }
-                             if assigned(autoinitnode) and (astruct.typ=objectdef) then
+                             if assigned(autoinitnode) and (astruct.typ=objectdef) and not is_classproperty then
                                begin
-                                 if not assigned(tobjectdef(astruct).auto_prop_init_fields) then
-                                   begin
-                                     tobjectdef(astruct).auto_prop_init_fields:=TFPList.Create;
-                                     tobjectdef(astruct).auto_prop_init_values:=TFPObjectList.Create(true);
-                                   end;
-                                 tobjectdef(astruct).auto_prop_init_fields.Add(autofield);
-                                 tobjectdef(astruct).auto_prop_init_values.Add(autoinitnode);
+                                 add_field_init(tobjectdef(astruct),autofield,autoinitnode);
                                  autoinitnode:=nil;
                                end;
                            end;
@@ -3359,6 +3426,22 @@ implementation
              if (parsed_custom_align<>0) or (parsed_custom_bitalign<>0) or
                 (parsed_custom_size<>-1) or (parsed_custom_bitsize<>-1) then
                include(tabstractrecorddef(recst.defowner).objectoptions,oo_has_field_sizing);
+
+             { an initial value: "FAge: Integer := 1;" }
+             if (m_autoproperties in current_settings.modeswitches) and
+                (current_scanner.token in [_EQ,_ASSIGNMENT]) then
+               begin
+                 pt:=parse_field_init(hdef);
+                 if (options*[vd_object,vd_class,vd_record]<>[vd_object]) or
+                    (current_structdef.typ<>objectdef) or
+                    not is_class_or_object(current_structdef) then
+                   Message(parser_e_field_init_context)
+                 else if assigned(pt) then
+                   for i:=0 to sc.count-1 do
+                     add_field_init(tobjectdef(current_structdef),tfieldvarsym(sc[i]),pt.getcopy);
+                 pt.free;
+                 pt:=nil;
+               end;
 
              { Records and objects can't have default values }
              { for a record there doesn't need to be a ; before the END or )    }

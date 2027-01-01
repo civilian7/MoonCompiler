@@ -603,27 +603,25 @@ implementation
       end;
 
 
-    { seed auto-property backing fields with their initializer values; runs at
-      constructor entry right after allocation, so the user body can override }
-    procedure add_auto_property_inits(structdef: tabstractrecorddef; var newstatement: tstatementnode);
+    { sets the fields with an initial value in instance, which it takes:
+      for a class in its NewInstance, for an object at the entry of a constructor,
+      so that the constructor's body can set others }
+    procedure add_auto_property_inits(structdef: tabstractrecorddef; instance: tnode; var newstatement: tstatementnode);
       var
         od      : tobjectdef;
         i       : longint;
         fieldvs : tfieldvarsym;
       begin
-        if structdef.typ<>objectdef then
-          exit;
         od:=tobjectdef(structdef);
-        if not assigned(od.auto_prop_init_fields) then
-          exit;
         for i:=0 to od.auto_prop_init_fields.count-1 do
           begin
             fieldvs:=tfieldvarsym(od.auto_prop_init_fields[i]);
             addstatement(newstatement,
               cassignmentnode.create(
-                csubscriptnode.create(fieldvs,load_self_node),
+                csubscriptnode.create(fieldvs,instance.getcopy),
                 tnode(od.auto_prop_init_values[i]).getcopy));
           end;
+        instance.free;
       end;
 
 
@@ -744,8 +742,10 @@ implementation
                         cnilnode.create),
                     cexitnode.create(nil),
                     nil));
-                { seed auto-property backing fields before the user body runs }
-                add_auto_property_inits(current_structdef,newstatement);
+                { a class has it done in its NewInstance }
+                if is_object(current_structdef) and
+                   assigned(tobjectdef(current_structdef).auto_prop_init_fields) then
+                  add_auto_property_inits(current_structdef,load_self_node,newstatement);
               end;
 
             { maybe call BeforeDestruction for classes }
@@ -781,7 +781,9 @@ implementation
       var
         srsym : tsym;
         para : tcallparanode;
-        newstatement : tstatementnode;
+        newstatement,
+        initstatement : tstatementnode;
+        initblock : tnode;
         oldlocalswitches: tlocalswitches;
       begin
         result:=internalstatements(newstatement);
@@ -795,6 +797,27 @@ implementation
             { has been called, so it may no longer be valid (JM)    }
             oldlocalswitches:=current_settings.localswitches;
             current_settings.localswitches:=oldlocalswitches-[cs_check_object,cs_check_range];
+
+            { NewInstance, written or added for it (add_newinstance_intf), gives
+              the fields their initial values }
+            if is_class(current_structdef) and
+               assigned(tobjectdef(current_structdef).auto_prop_init_fields) and
+               (po_classmethod in current_procinfo.procdef.procoptions) and
+               (current_procinfo.procdef.procsym.name='NEWINSTANCE') and
+               is_class(current_procinfo.procdef.returndef) then
+              begin
+                initblock:=internalstatements(initstatement);
+                add_auto_property_inits(current_structdef,
+                  ctypeconvnode.create_internal(
+                    cloadnode.create(current_procinfo.procdef.funcretsym,current_procinfo.procdef.funcretsym.owner),
+                    current_structdef),
+                  initstatement);
+                addstatement(newstatement,cifnode.create(
+                  caddnode.create(unequaln,
+                    cloadnode.create(current_procinfo.procdef.funcretsym,current_procinfo.procdef.funcretsym.owner),
+                    cnilnode.create),
+                  initblock,nil));
+              end;
 
             { a destructor needs a help procedure }
             if (current_procinfo.procdef.proctypeoption=potype_destructor) then
@@ -1421,7 +1444,6 @@ implementation
            result:=false;
            if (procdef.proctypeoption<>potype_constructor) or not is_class(procdef.struct) or
               procdef.has_inlininginfo or has_nestedprocs or procdef.has_capturer or
-              assigned(tobjectdef(procdef.struct).auto_prop_init_fields) or
               (cs_profile in current_settings.moduleswitches) or
               (cs_check_stack in entryswitches) or
               (pio_zeroinit in procdef.implprocoptions) or

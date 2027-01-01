@@ -4090,6 +4090,11 @@ uses
                { only generate the code if we need a body }
                if assigned(tprocdef(hp).struct) and not tprocdef(hp).forwarddef then
                  continue;
+               { a synthetic routine without one in the generic: implemented
+                 by add_synthetic_method_implementations }
+               if not assigned(tprocdef(hp).genericdef) and
+                  (tprocdef(hp).synthetickind<>tsk_none) then
+                 continue;
                { and the body is available already (which is implicitly the
                  case if the generic routine is part of another unit) }
                if (
