@@ -84,6 +84,60 @@ begin
 end;
 
 
+{$if defined(linux) and defined(cpux86_64) and defined(FPC_USE_PSABIEH)}
+type
+  PRaiseBacktrace = ^TRaiseBacktrace;
+  TRaiseBacktrace = record
+    RaiseAddr: CodePointer;
+    Found: Boolean;
+    Skipped, Count, Capacity: PtrInt;
+    Frames: PCodePointer;
+    LastIP, LastCFA: PtrUInt;
+  end;
+
+function RaiseBacktraceFrame(Context: PFPC_Unwind_Context; Data: Pointer): FPC_Unwind_Reason_Code; cdecl;
+const
+  { how far down the routine that raises is looked for ("raise at" in a helper called from it) }
+  MaxSkipped = 64;
+var
+  Trace: PRaiseBacktrace;
+  IP, CFA, Start: PtrUInt;
+begin
+  Trace:=PRaiseBacktrace(Data);
+  Result:=FPC_URC_END_OF_STACK;
+  IP:=_Unwind_GetIP(Context);
+  CFA:=_Unwind_GetCFA(Context);
+  if (IP=0) or ((IP=Trace^.LastIP) and (CFA=Trace^.LastCFA)) then
+    exit;
+  Trace^.LastIP:=IP;
+  Trace^.LastCFA:=CFA;
+  if not Trace^.Found then
+    begin
+      Start:=_Unwind_GetRegionStart(Context);
+      { a return address is behind the raise it belongs to }
+      Trace^.Found:=(IP=PtrUInt(Trace^.RaiseAddr)) or
+        ((Start<>0) and (Start<=PtrUInt(Trace^.RaiseAddr)) and (PtrUInt(Trace^.RaiseAddr)<=IP));
+      inc(Trace^.Skipped);
+      if not Trace^.Found and (Trace^.Skipped>=MaxSkipped) then
+        exit;
+    end
+  else
+    begin
+      if Trace^.Count>=RaiseMaxFrameCount then
+        exit;
+      if Trace^.Count>=Trace^.Capacity then
+        begin
+          inc(Trace^.Capacity,16);
+          reallocmem(Trace^.Frames,Trace^.Capacity*sizeof(codepointer));
+        end;
+      Trace^.Frames[Trace^.Count]:=CodePointer(IP);
+      inc(Trace^.Count);
+    end;
+  Result:=FPC_URC_NO_REASON;
+end;
+{$endif}
+
+
 { This routine is called only from fpc_raiseexception, which uses ExceptTryLevel
   flag to guard against repeated exceptions which can occur due to corrupted stack
   or heap. }
@@ -97,6 +151,9 @@ var
   prev_frame,
   curr_frame  : Pointer;
   curr_addr   : CodePointer;
+{$if defined(linux) and defined(cpux86_64) and defined(FPC_USE_PSABIEH)}
+  Trace: TRaiseBacktrace;
+{$endif}
 begin
 {$ifdef excdebug}
   writeln ('In PushExceptObject');
@@ -111,6 +168,19 @@ begin
   if assigned(ExceptionBacktraceProc) and
      ExceptionBacktraceProc(AnAddr,AFrame,NewObj^.FrameCount,NewObj^.Frames) then
     exit(NewObj);
+{$if defined(linux) and defined(cpux86_64) and defined(FPC_USE_PSABIEH)}
+  { the callers of the routine AnAddr is in, by the unwind tables: optimized code keeps no frame pointer. The frame
+    pointers below are for an address that is in no routine of the stack }
+  FillChar(Trace,SizeOf(Trace),0);
+  Trace.RaiseAddr:=AnAddr;
+  _Unwind_Backtrace(@RaiseBacktraceFrame,@Trace);
+  if Trace.Count>0 then
+    begin
+      NewObj^.FrameCount:=Trace.Count;
+      NewObj^.Frames:=Trace.Frames;
+      exit(NewObj);
+    end;
+{$endif}
   if assigned(get_frame) then
     begin
 	  NewObj^.refcount:=0;
