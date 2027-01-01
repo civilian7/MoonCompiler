@@ -419,6 +419,80 @@ implementation
                 end;
             end;
 
+        { the field of the type itself the property is read straight from, the one
+          whose initial value the property starts with; nil without one }
+        function read_field(p:tpropertysym):tfieldvarsym;
+          var
+            entry : ppropaccesslistitem;
+          begin
+            result:=nil;
+            if not assigned(astruct) or not is_class_or_object(astruct) or is_classproperty or
+               (p.propoptions*[ppo_hasparameters,ppo_indexed]<>[]) or
+               (p.propdef.typ in [undefineddef,errordef]) then
+              exit;
+            entry:=p.propaccesslist[palt_read].firstsym;
+            if assigned(entry) and (entry^.sltype=sl_load) and not assigned(entry^.next) and
+               (entry^.sym.typ=fieldvarsym) and (entry^.sym.owner=astruct.symtable) and
+               not(sp_static in entry^.sym.symoptions) then
+              result:=tfieldvarsym(entry^.sym);
+          end;
+
+        { the initial value of a field of the type; nil without one }
+        function field_init(field:tfieldvarsym):tnode;
+          var
+            idx : longint;
+          begin
+            result:=nil;
+            if not assigned(field) or not assigned(tobjectdef(astruct).auto_prop_init_fields) then
+              exit;
+            idx:=tobjectdef(astruct).auto_prop_init_fields.IndexOf(field);
+            if idx>=0 then
+              result:=tnode(tobjectdef(astruct).auto_prop_init_values[idx]);
+          end;
+
+        { the default of a property that starts with the constant n, as its RTTI
+          has it: no default ($80000000) for what the 32 bits can not tell }
+        procedure default_of_init(p:tpropertysym;n:tnode;out value:longint;out options:tpropertyoptions);
+          var
+            f : single;
+          begin
+            value:=longint($80000000);
+            options:=[];
+            case n.nodetype of
+              ordconstn :
+                if is_ordinal(p.propdef) and
+                   (((tordconstnode(n).value>=int64(low(longint))) and (tordconstnode(n).value<=int64(high(longint)))) or
+                    ((p.propdef.size<=4) and (tordconstnode(n).value>=0) and (tordconstnode(n).value<=int64(high(cardinal))))) then
+                  value:=longint(tordconstnode(n).value.svalue);
+              setconstn :
+                if is_smallset(p.propdef) then
+                  begin
+                    if source_info.endian=target_info.endian then
+                      value:=plongint(tsetconstnode(n).value_set)^
+                    else
+                      value:=longint(reverse_longword(plongword(tsetconstnode(n).value_set)^));
+                    options:=[ppo_default_is_set];
+                  end;
+              realconstn :
+                if is_real(p.propdef) then
+                  begin
+                    f:=single(trealconstnode(n).value_for(s32floattype));
+                    if f=trealconstnode(n).value_real then
+                      begin
+                        value:=plongint(@f)^;
+                        options:=[ppo_default_is_single];
+                      end;
+                  end;
+              stringconstn :
+                if tstringconstnode(n).len=0 then
+                  value:=0;
+              niln :
+                value:=0;
+              else
+                ;
+            end;
+          end;
+
         { the field of the property's name (prefix+Name) declared in the type
           itself; nil without one }
         function own_property_field(p:tpropertysym):tfieldvarsym;
@@ -491,6 +565,10 @@ implementation
          autofield : tfieldvarsym;
          { the field a property without a type took its type from }
          ownfield : tfieldvarsym;
+         { the field the property is read from, and the value it starts with }
+         initfield : tfieldvarsym;
+         initvalue : longint;
+         initoptions : tpropertyoptions;
          autoinitnode : tnode;
       begin
          result:=nil;
@@ -995,6 +1073,18 @@ implementation
                     else if not codegenerror then
                       internalerror(2019050525);
                   end;
+                  initfield:=read_field(p);
+                  if assigned(field_init(initfield)) then
+                    begin
+                      default_of_init(p,field_init(initfield),initvalue,initoptions);
+                      if initvalue<>p.default then
+                        Message2(parser_w_property_default_differs,p.realname,initfield.realname);
+                    end
+                  { a property named after its field, or making it, starts with
+                    the default it gives }
+                  else if assigned(initfield) and (assigned(ownfield) or assigned(autopropfield)) and
+                          is_constnode(pt) and (p.default<>0) and equal_defs(pt.resultdef,initfield.vardef) then
+                    add_field_init(tobjectdef(astruct),initfield,pt.getcopy);
                   pt.free;
                   pt := nil;
                 end;
@@ -1002,6 +1092,13 @@ implementation
          else if not is_record(astruct) and try_to_consume(_NODEFAULT) then
            begin
               p.default:=longint($80000000);
+           end
+         { the initial value of its field is the default: what a stream leaves out
+           is what a new instance has }
+         else if assigned(field_init(read_field(p))) then
+           begin
+             default_of_init(p,field_init(read_field(p)),p.default,initoptions);
+             p.propoptions:=p.propoptions-[ppo_default_is_set,ppo_default_is_single]+initoptions;
            end;
 (*
          else {if allow_default_property(p) then

@@ -100,6 +100,15 @@ end;
 
 It is set once, whichever constructor is called: one of the class, one it inherits, through a class reference, or one that calls another. The compiler overrides `NewInstance` for it in a class without one of its own; in one that has, the values are set after its body. Initial values of a base class and of a descendant are both applied. An old-style `object` has them set by its constructors.
 
+### `default` and `stored`
+
+What a stream leaves out has to be what a new instance has. So the two follow each other:
+
+- The initial value of a field is the `default` of a property read straight from it, written `read FAge` or not: `FAge: Integer := 7;` and `property Age;` is `default 7`. A value the property's RTTI has no room for (a text, a large `Int64`, `0.1`) makes it `nodefault`: always written, so that an emptied text does not come back as the initial one.
+- `property Age default 5;` gives its field the initial value 5 when the field has none. Unlike Delphi, where the constructor has to. This is for the short properties and those that make their field; `property Age: Integer read FAge write FAge default 5;` is as in Delphi.
+- A `default` other than the initial value is a warning: that value would be lost.
+- `nodefault` and `stored` stay as written. A field set to another value in a constructor still needs its property's `default` or `nodefault`.
+
 Initializers apply to instance properties of classes and objects only - not to records, class properties, indexed properties, or properties with an explicit `read` / `write`.
 
 ## Class properties
