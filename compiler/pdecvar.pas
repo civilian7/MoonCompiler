@@ -88,6 +88,40 @@ implementation
        pbase,pexpr,ptype,ptconst,pdecsub,pparautl;
 
 
+    { the constant behind the := or = of a field or an auto-property of type def;
+      nil, with the error given, when it is none }
+    function parse_field_init(def:tdef):tnode;
+      begin
+        consume(current_scanner.token);
+        result:=comp_expr([ef_accept_equal]);
+        { a type parameter has its type in the specialization }
+        if def.typ<>undefineddef then
+          begin
+            inserttypeconv(result,def);
+            if not is_constnode(result) then
+              begin
+                if result.resultdef.typ<>errordef then
+                  Message(parser_e_auto_property_init_const);
+                result.free;
+                result:=nil;
+              end;
+          end;
+      end;
+
+
+    { the new instances of struct get initnode's value in field; takes initnode }
+    procedure add_field_init(struct:tobjectdef;field:tfieldvarsym;initnode:tnode);
+      begin
+        if not assigned(struct.auto_prop_init_fields) then
+          begin
+            struct.auto_prop_init_fields:=TFPList.Create;
+            struct.auto_prop_init_values:=TFPObjectList.Create(true);
+          end;
+        struct.auto_prop_init_fields.Add(field);
+        struct.auto_prop_init_values.Add(initnode);
+      end;
+
+
     function read_property_dec(is_classproperty:boolean;astruct:tabstractrecorddef;out autopropfield:tfieldvarsym):tpropertysym;
 
         { convert a node tree to symlist and return the last
@@ -385,6 +419,96 @@ implementation
                 end;
             end;
 
+        { the field of the type itself the property is read straight from, the one
+          whose initial value the property starts with; nil without one }
+        function read_field(p:tpropertysym):tfieldvarsym;
+          var
+            entry : ppropaccesslistitem;
+          begin
+            result:=nil;
+            if not assigned(astruct) or not is_class_or_object(astruct) or is_classproperty or
+               (p.propoptions*[ppo_hasparameters,ppo_indexed]<>[]) or
+               (p.propdef.typ in [undefineddef,errordef]) then
+              exit;
+            entry:=p.propaccesslist[palt_read].firstsym;
+            if assigned(entry) and (entry^.sltype=sl_load) and not assigned(entry^.next) and
+               (entry^.sym.typ=fieldvarsym) and (entry^.sym.owner=astruct.symtable) and
+               not(sp_static in entry^.sym.symoptions) then
+              result:=tfieldvarsym(entry^.sym);
+          end;
+
+        { the initial value of a field of the type; nil without one }
+        function field_init(field:tfieldvarsym):tnode;
+          var
+            idx : longint;
+          begin
+            result:=nil;
+            if not assigned(field) or not assigned(tobjectdef(astruct).auto_prop_init_fields) then
+              exit;
+            idx:=tobjectdef(astruct).auto_prop_init_fields.IndexOf(field);
+            if idx>=0 then
+              result:=tnode(tobjectdef(astruct).auto_prop_init_values[idx]);
+          end;
+
+        { the default of a property that starts with the constant n, as its RTTI
+          has it: no default ($80000000) for what the 32 bits can not tell }
+        procedure default_of_init(p:tpropertysym;n:tnode;out value:longint;out options:tpropertyoptions);
+          var
+            f : single;
+          begin
+            value:=longint($80000000);
+            options:=[];
+            case n.nodetype of
+              ordconstn :
+                if is_ordinal(p.propdef) and
+                   (((tordconstnode(n).value>=int64(low(longint))) and (tordconstnode(n).value<=int64(high(longint)))) or
+                    ((p.propdef.size<=4) and (tordconstnode(n).value>=0) and (tordconstnode(n).value<=int64(high(cardinal))))) then
+                  value:=longint(tordconstnode(n).value.svalue);
+              setconstn :
+                if is_smallset(p.propdef) then
+                  begin
+                    if source_info.endian=target_info.endian then
+                      value:=plongint(tsetconstnode(n).value_set)^
+                    else
+                      value:=longint(reverse_longword(plongword(tsetconstnode(n).value_set)^));
+                    options:=[ppo_default_is_set];
+                  end;
+              realconstn :
+                if is_real(p.propdef) then
+                  begin
+                    f:=single(trealconstnode(n).value_for(s32floattype));
+                    if f=trealconstnode(n).value_real then
+                      begin
+                        value:=plongint(@f)^;
+                        options:=[ppo_default_is_single];
+                      end;
+                  end;
+              stringconstn :
+                if tstringconstnode(n).len=0 then
+                  value:=0;
+              niln :
+                value:=0;
+              else
+                ;
+            end;
+          end;
+
+        { the field of the property's name (prefix+Name) declared in the type
+          itself; nil without one }
+        function own_property_field(p:tpropertysym):tfieldvarsym;
+          var
+            hsym : tsym;
+          begin
+            result:=nil;
+            if not(m_autoproperties in current_settings.modeswitches) or
+               not assigned(astruct) or is_interface(astruct) or is_dispinterface(astruct) then
+              exit;
+            hsym:=tsym(astruct.symtable.Find(upper(autoproperty_field_prefix)+p.name));
+            if assigned(hsym) and (hsym.typ=fieldvarsym) and
+               (not is_classproperty or (sp_static in hsym.symoptions)) then
+              result:=tfieldvarsym(hsym);
+          end;
+
         { synthesize a strict-private backing field prefix+Name (prefix from
           autoproperty_field_prefix, default 'F') for an accessor-less property
           and return it, or nil on a name collision. a class property gets a
@@ -439,11 +563,18 @@ implementation
          readprocdef,
          writeprocdef : tprocdef;
          autofield : tfieldvarsym;
+         { the field a property without a type took its type from }
+         ownfield : tfieldvarsym;
+         { the field the property is read from, and the value it starts with }
+         initfield : tfieldvarsym;
+         initvalue : longint;
+         initoptions : tpropertyoptions;
          autoinitnode : tnode;
       begin
          result:=nil;
          autopropfield:=nil;
          autoinitnode:=nil;
+         ownfield:=nil;
          { Generate temp procdefs to search for matching read/write
            procedures. the readprocdef will store all definitions }
          paranr:=0;
@@ -598,6 +729,19 @@ implementation
                 begin
                   tpropertysym(overridden).makeduplicate(p,readprocdef,writeprocdef,paranr);
                   p.register_override(tpropertysym(overridden));
+                  if assigned(own_property_field(p)) then
+                    Message2(parser_w_short_property_inherited,p.realname,autoproperty_field_prefix+p.realname);
+                end
+              else if assigned(own_property_field(p)) then
+                begin
+                  ownfield:=own_property_field(p);
+                  p.propdef:=ownfield.vardef;
+                end
+              else if (m_autoproperties in current_settings.modeswitches) and
+                      not is_interface(astruct) and not is_dispinterface(astruct) then
+                begin
+                  p.propdef:=generrordef;
+                  Message2(parser_e_short_property_no_field,p.realname,autoproperty_field_prefix+p.realname);
                 end
               else
                 begin
@@ -640,18 +784,8 @@ implementation
              { accessor-less property initializer: `property X: T = constexpr;`
                the value seeds the synthesized backing field at construction }
              if (m_autoproperties in current_settings.modeswitches) and
-                (current_scanner.token=_EQ) then
-               begin
-                 consume(_EQ);
-                 autoinitnode:=comp_expr([ef_accept_equal]);
-                 inserttypeconv(autoinitnode,p.propdef);
-                 if not is_constnode(autoinitnode) then
-                   begin
-                     Message(parser_e_auto_property_init_const);
-                     autoinitnode.free;
-                     autoinitnode:=nil;
-                   end;
-               end;
+                (current_scanner.token in [_EQ,_ASSIGNMENT]) then
+               autoinitnode:=parse_field_init(p.propdef);
              { parse accessors }
              if try_to_consume(_READ) then
                begin
@@ -672,6 +806,14 @@ implementation
                       end;
                     p.add_getter_or_setter_for_sym(palt_read,sym,def,readprocdef);
                   end;
+               end
+             { "property X write SetX;": read from the field it has its type from }
+             else if assigned(ownfield) and (current_scanner.idtoken=_WRITE) then
+               begin
+                 p.propaccesslist[palt_read].clear;
+                 p.propaccesslist[palt_read].addsym(sl_load,ownfield);
+                 addsymref(ownfield);
+                 p.add_getter_or_setter_for_sym(palt_read,ownfield,ownfield.vardef,readprocdef);
                end
              else
                p.inherit_accessor(palt_read);
@@ -718,7 +860,16 @@ implementation
                        Message(parser_e_auto_property_indexed)
                      else
                        begin
-                         autofield:=make_auto_property_field(p);
+                         autofield:=ownfield;
+                         if not assigned(autofield) then
+                           autofield:=own_property_field(p);
+                         if not assigned(autofield) then
+                           autofield:=make_auto_property_field(p)
+                         else if not equal_defs(autofield.vardef,p.propdef) then
+                           begin
+                             Message2(parser_e_short_property_field_type,p.realname,autofield.realname);
+                             autofield:=nil;
+                           end;
                          if assigned(autofield) then
                            begin
                              p.propaccesslist[palt_read].clear;
@@ -733,15 +884,9 @@ implementation
                              { record the initializer so the constructor seeds
                                the field; only classes/objects (not records)
                                have a construction hook }
-                             if assigned(autoinitnode) and (astruct.typ=objectdef) then
+                             if assigned(autoinitnode) and (astruct.typ=objectdef) and not is_classproperty then
                                begin
-                                 if not assigned(tobjectdef(astruct).auto_prop_init_fields) then
-                                   begin
-                                     tobjectdef(astruct).auto_prop_init_fields:=TFPList.Create;
-                                     tobjectdef(astruct).auto_prop_init_values:=TFPObjectList.Create(true);
-                                   end;
-                                 tobjectdef(astruct).auto_prop_init_fields.Add(autofield);
-                                 tobjectdef(astruct).auto_prop_init_values.Add(autoinitnode);
+                                 add_field_init(tobjectdef(astruct),autofield,autoinitnode);
                                  autoinitnode:=nil;
                                end;
                            end;
@@ -928,6 +1073,18 @@ implementation
                     else if not codegenerror then
                       internalerror(2019050525);
                   end;
+                  initfield:=read_field(p);
+                  if assigned(field_init(initfield)) then
+                    begin
+                      default_of_init(p,field_init(initfield),initvalue,initoptions);
+                      if initvalue<>p.default then
+                        Message2(parser_w_property_default_differs,p.realname,initfield.realname);
+                    end
+                  { a property named after its field, or making it, starts with
+                    the default it gives }
+                  else if assigned(initfield) and (assigned(ownfield) or assigned(autopropfield)) and
+                          is_constnode(pt) and (p.default<>0) and equal_defs(pt.resultdef,initfield.vardef) then
+                    add_field_init(tobjectdef(astruct),initfield,pt.getcopy);
                   pt.free;
                   pt := nil;
                 end;
@@ -935,6 +1092,13 @@ implementation
          else if not is_record(astruct) and try_to_consume(_NODEFAULT) then
            begin
               p.default:=longint($80000000);
+           end
+         { the initial value of its field is the default: what a stream leaves out
+           is what a new instance has }
+         else if assigned(field_init(read_field(p))) then
+           begin
+             default_of_init(p,field_init(read_field(p)),p.default,initoptions);
+             p.propoptions:=p.propoptions-[ppo_default_is_set,ppo_default_is_single]+initoptions;
            end;
 (*
          else {if allow_default_property(p) then
@@ -3359,6 +3523,22 @@ implementation
              if (parsed_custom_align<>0) or (parsed_custom_bitalign<>0) or
                 (parsed_custom_size<>-1) or (parsed_custom_bitsize<>-1) then
                include(tabstractrecorddef(recst.defowner).objectoptions,oo_has_field_sizing);
+
+             { an initial value: "FAge: Integer := 1;" }
+             if (m_autoproperties in current_settings.modeswitches) and
+                (current_scanner.token in [_EQ,_ASSIGNMENT]) then
+               begin
+                 pt:=parse_field_init(hdef);
+                 if (options*[vd_object,vd_class,vd_record]<>[vd_object]) or
+                    (current_structdef.typ<>objectdef) or
+                    not is_class_or_object(current_structdef) then
+                   Message(parser_e_field_init_context)
+                 else if assigned(pt) then
+                   for i:=0 to sc.count-1 do
+                     add_field_init(tobjectdef(current_structdef),tfieldvarsym(sc[i]),pt.getcopy);
+                 pt.free;
+                 pt:=nil;
+               end;
 
              { Records and objects can't have default values }
              { for a record there doesn't need to be a ; before the END or )    }

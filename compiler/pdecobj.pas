@@ -162,27 +162,6 @@ implementation
       end;
 
 
-    function struct_has_own_constructor(structdef: tabstractrecorddef): boolean;
-      var
-        i, j : longint;
-        sym  : tsym;
-        pd   : tprocdef;
-      begin
-        result:=false;
-        for i:=0 to structdef.symtable.symlist.count-1 do
-          begin
-            sym:=tsym(structdef.symtable.symlist[i]);
-            if sym.typ<>procsym then
-              continue;
-            for j:=0 to tprocsym(sym).procdeflist.count-1 do
-              begin
-                pd:=tprocdef(tprocsym(sym).procdeflist[j]);
-                if (pd.proctypeoption=potype_constructor) and (pd.struct=structdef) then
-                  exit(true);
-              end;
-          end;
-      end;
-
 
     procedure struct_property_dec(is_classproperty:boolean;var rtti_attrs_def: trtti_attribute_list);
       var
@@ -1818,14 +1797,12 @@ implementation
                   jvm_wrap_virtual_class_methods(tobjectdef(current_structdef));
 {$endif}
                 end;
-              { a class carrying auto-property initializers but no constructor of
-                its own needs an inherited one so the initializers get applied;
-                from any ancestor: TPersistent declares none, TObject.Create
-                is two levels up }
+              { the initial values of a class' fields are set where its instances
+                are made, whichever constructor is called; a generic has none }
               if is_class(current_structdef) and
-                 assigned(tobjectdef(current_structdef).auto_prop_init_fields) and
-                 not struct_has_own_constructor(current_structdef) then
-                add_missing_ancestor_constructors_intf(tobjectdef(current_structdef));
+                 not parse_generic and
+                 assigned(tobjectdef(current_structdef).auto_prop_init_fields) then
+                add_newinstance_intf(tobjectdef(current_structdef));
               { need method to hold the initialization code for typed constants? }
               if (target_info.system in systems_typed_constants_node_init) and
                  not is_any_interface_kind(current_structdef) then

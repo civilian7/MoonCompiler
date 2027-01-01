@@ -3,10 +3,10 @@ program auto_properties_fail_field_collision_05;
 
 {$mode unleashed}
 
-// FX already exists, so the synthesized backing field collides
+// FX already exists and is of another type
 type
   TFoo = class
-    FX: Integer;
+    FX: String;
     property X: Integer;
   end;
 

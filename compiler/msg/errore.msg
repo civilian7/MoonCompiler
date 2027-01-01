@@ -2021,6 +2021,20 @@ parser_e_auto_property_init_context=03425_E_Property initializer requires an acc
 % A \var{= value} initializer only applies to a bare property that synthesizes a
 % backing field. It is not allowed with an explicit read/write, on an indexed
 % property, or in a record.
+parser_e_short_property_no_field=03452_E_No inherited property "$1" and no field "$2" declared before it in this type
+% A property written without a type is the inherited one shown again, or the one
+% of the field named \var{F} followed by the property name.
+parser_e_short_property_field_type=03453_E_Property "$1" and its field "$2" are of different types
+% A property with a type and no accessor takes the field of its name when there
+% is one. Leave the type out or make both the same.
+parser_w_short_property_inherited=03454_W_Property "$1" is the inherited one and does not use the field "$2"
+% A property written without a type is the inherited one shown again, whatever
+% fields the class has. Give it a type or an accessor to declare a new property.
+parser_e_field_init_context=03455_E_Only an instance field of a class or object can have an initial value
+% There is no moment at which a field of a record would get it.
+parser_w_property_default_differs=03456_W_The default of property "$1" is not the initial value of its field "$2"
+% A property with its default value is not written to a stream: it comes back with
+% the initial value of the field. Leave the default out, it is taken from there.
 parser_w_unaligned_useless=03375_W_Unaligned is useless here.
 parser_w_aligned_useless=03376_W_Aligned is useless here.
 % Use of aligned(EXPR) or unaligned(EXPR) only has an effect if EXPR is a dereference.
