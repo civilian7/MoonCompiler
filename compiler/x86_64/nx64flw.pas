@@ -47,9 +47,13 @@ interface
       constructor create_implicit(l,r:TNode);override;
       function dogetcopy : tnode;override;
       function simplify(forinline: boolean): tnode;override;
+      procedure outline_finalizer;override;
       procedure pass_generate_code;override;
     protected
       procedure firstpass_finalizer;override;
+    private
+      procedure create_finalizer(r: tnode);
+      procedure move_finalizer;
     end;
 
 implementation
@@ -168,13 +172,36 @@ constructor tx64tryfinallynode.create(l, r: TNode);
         generic node tree is discarded without generating code. }
        not (df_generic in current_procinfo.procdef.defoptions) then
       begin
-        finalizepi:=tcgprocinfo(current_procinfo.create_for_outlining('$fin$',current_procinfo.procdef.struct,potype_exceptfilter,voidtype,r));
-        { the init/final code is messing with asm nodes, so inform the compiler about this }
-        include(finalizepi.flags,pi_has_assembler_block);
-        { Regvar optimization for symbols is suppressed when using exceptions, but
-          temps may be still placed into registers. This must be fixed. }
-        foreachnodestatic(r,@reset_regvars,finalizepi);
+        { the routine the code is for is not known yet, see outline_finalizer }
+        if current_procinfo.returns_enumerable then
+          exit;
+        create_finalizer(r);
       end;
+  end;
+
+
+procedure tx64tryfinallynode.create_finalizer(r: tnode);
+  begin
+    finalizepi:=tcgprocinfo(current_procinfo.create_for_outlining('$fin$',current_procinfo.procdef.struct,potype_exceptfilter,voidtype,r));
+    { the init/final code is messing with asm nodes, so inform the compiler about this }
+    include(finalizepi.flags,pi_has_assembler_block);
+    { Regvar optimization for symbols is suppressed when using exceptions, but
+      temps may be still placed into registers. This must be fixed. }
+    foreachnodestatic(r,@reset_regvars,finalizepi);
+  end;
+
+
+procedure tx64tryfinallynode.outline_finalizer;
+  begin
+    if not (target_info.system in systems_x86_64_seh) or assigned(finalizepi) then
+      exit;
+    create_finalizer(right);
+    if implicitframe then
+      begin
+        include(finalizepi.flags,pi_do_call);
+        finalizepi.allocate_push_parasize(32);
+      end;
+    move_finalizer;
   end;
 
 
@@ -185,6 +212,8 @@ constructor tx64tryfinallynode.create_implicit(l, r: TNode);
       begin
         if df_generic in current_procinfo.procdef.defoptions then
           { a library call in the body of a generic, which is only read }
+          exit;
+        if current_procinfo.returns_enumerable then
           exit;
 
         finalizepi:=tcgprocinfo(current_procinfo.create_for_outlining('$fin$',current_procinfo.procdef.struct,potype_exceptfilter,voidtype,r));
@@ -250,25 +279,29 @@ function tx64tryfinallynode.simplify(forinline: boolean): tnode;
     result:=inherited simplify(forinline);
     if (not (target_info.system in systems_x86_64_seh)) then
       exit;
-    if (result=nil) then
+    if (result=nil) and assigned(finalizepi) then
+      move_finalizer;
+  end;
+
+
+procedure tx64tryfinallynode.move_finalizer;
+  begin
+    { actually, this is not really the right place to do a node transformation like this }
+    if not(assigned(finalizepi.code)) then
       begin
-        { actually, this is not really the right place to do a node transformation like this }
-        if not(assigned(finalizepi.code)) then
+        finalizepi.code:=right;
+        foreachnodestatic(right,@copy_parasize,finalizepi);
+        right:=ccallnode.create(nil,tprocsym(finalizepi.procdef.procsym),nil,nil,[],nil);
+        firstpass(right);
+        { For implicit frames, no actual code is available at this time,
+          it is added later in assembler form. So store the nested procinfo
+          for later use. }
+        if implicitframe then
           begin
-            finalizepi.code:=right;
-            foreachnodestatic(right,@copy_parasize,finalizepi);
-            right:=ccallnode.create(nil,tprocsym(finalizepi.procdef.procsym),nil,nil,[],nil);
-            firstpass(right);
-            { For implicit frames, no actual code is available at this time,
-              it is added later in assembler form. So store the nested procinfo
-              for later use. }
-            if implicitframe then
-              begin
-                current_procinfo.finalize_procinfo:=finalizepi;
-              end
-            else
-              firstpass_finalizer;
-          end;
+            current_procinfo.finalize_procinfo:=finalizepi;
+          end
+        else
+          firstpass_finalizer;
       end;
   end;
 

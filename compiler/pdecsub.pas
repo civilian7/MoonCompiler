@@ -236,6 +236,48 @@ implementation
         dtup_recdef : trecorddef;
         dtup_i : longint;
 
+        { "= CallerMemberName", "= CallerFileName" and "= CallerLineNumber": what
+          a call that leaves the parameter out passes says where that call is.
+          nil for any other value }
+        function caller_info_value:tconstsym;
+          var
+            kind : char;
+            srsym : tsym;
+            srsymtable : tsymtable;
+            empty : pansichar;
+          begin
+            result:=nil;
+            if not(m_unleashed in current_settings.modeswitches) or
+               (current_scanner.token<>_ID) then
+              exit;
+            if current_scanner.pattern='CALLERMEMBERNAME' then
+              kind:='M'
+            else if current_scanner.pattern='CALLERFILENAME' then
+              kind:='F'
+            else if current_scanner.pattern='CALLERLINENUMBER' then
+              kind:='L'
+            else
+              exit;
+            if searchsym(current_scanner.pattern,srsym,srsymtable) then
+              exit;
+            if (kind='L')<>is_integer(hdef) then
+              begin
+                if kind='L' then
+                  Message2(type_e_incompatible_types,'Integer',hdef.typename)
+                else
+                  Message2(type_e_incompatible_types,'String',hdef.typename);
+              end;
+            consume(_ID);
+            if kind='L' then
+              result:=cconstsym.create_ord(caller_info_prefix+kind+vs.name,constord,0,s32inttype)
+            else
+              begin
+                getmem(empty,1);
+                empty[0]:=#0;
+                result:=cconstsym.create_string(caller_info_prefix+kind+vs.name,conststring,empty,0,nil);
+              end;
+          end;
+
         procedure handle_default_para_value;
           var
             convpd : tprocdef;
@@ -260,8 +302,12 @@ implementation
                  Message(parser_e_default_value_val_const);
                bt:=block_type;
                block_type:=bt_const;
+               defaultvalue:=caller_info_value;
                { prefix 'def' to the parameter name }
-               defaultvalue:=ReadConstant('$def'+vs.name,vs.fileinfo,nodetype);
+               if assigned(defaultvalue) then
+                 nodetype:=nothingn
+               else
+                 defaultvalue:=ReadConstant('$def'+vs.name,vs.fileinfo,nodetype);
                block_type:=bt;
                if assigned(defaultvalue) then
                  begin
@@ -269,7 +315,8 @@ implementation
                    pd.parast.insertsym(defaultvalue);
                    { check whether the default value is of the correct
                      type }
-                   if compare_defs_ext(defaultvalue.constdef,hdef,nodetype,doconv,convpd,[])<=te_convert_operator then
+                   if (nodetype<>nothingn) and
+                      (compare_defs_ext(defaultvalue.constdef,hdef,nodetype,doconv,convpd,[])<=te_convert_operator) then
                      MessagePos2(defaultvalue.fileinfo,type_e_incompatible_types,FullTypeName(defaultvalue.constdef,hdef),FullTypeName(hdef,defaultvalue.constdef));
                  end;
                defaultrequired:=true;
@@ -1867,7 +1914,17 @@ implementation
                 message(parser_e_field_not_allowed_here);
                 consume_all_until(_SEMICOLON);
               end;
-            if not (ppf_anonymous in flags) then
+            { "function F: T => Value;": the body follows at once }
+            if (current_scanner.token=_ARROW) and not parse_only and
+               not(ppf_anonymous in flags) and
+               (m_unleashed in current_settings.modeswitches) then
+              begin
+                { a specialization reads the header alone }
+                if (df_generic in pd.defoptions) and (pd.typ=procdef) and
+                   assigned(tprocdef(pd).genericdecltokenbuf) then
+                  current_scanner.record_separator;
+              end
+            else if not (ppf_anonymous in flags) then
               consume(_SEMICOLON);
           end;
 

@@ -125,6 +125,23 @@ end;
 
 When the subject is an object or an interface, a class or interface type as the pattern tests it as `is` does. `var` names the object as that type inside the branch; see [type patterns](type-patterns.md).
 
+## Members
+
+```pascal
+match Shape of
+  TCircle (Radius: > 100): 'big circle';
+  TCircle (Radius: var R) when R > 50: 'circle ' + R.ToString;
+  TRect (Width: 1..10, Height: 1..10): 'small';
+  else 'other';
+
+match Point of
+  (X: 0, Y: 0): 'origin';
+  (X: 0): 'on the Y axis';
+  else 'somewhere';
+```
+
+Fields and properties of the subject, with a type in front of them for an object and without one for a record; see [type patterns](type-patterns.md#members-x-is-t-name-pattern).
+
 ## Guards: `when`
 
 ```pascal

@@ -366,6 +366,12 @@ implementation
                              cg.a_jmp_always(list,falselabel);
                            end;
                        end;
+                     { a block whose last value is a constant }
+                     LOC_CONSTANT :
+                       if p.location.value<>0 then
+                         cg.a_jmp_always(list,truelabel)
+                       else
+                         cg.a_jmp_always(list,falselabel);
 {$ifdef cpuflags}
                      LOC_FLAGS :
                        begin

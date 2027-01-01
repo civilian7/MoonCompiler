@@ -55,8 +55,9 @@ interface
       );
       texprflags = set of texprflag;
 
-    { reads a whole expression; `flags` are forwarded to sub_expr }
-    function expr(dotypecheck:boolean; flags:texprflags = []) : tnode;
+    { reads a whole expression; `flags` are forwarded to sub_expr. factornode is
+      its first operand when that has been read already }
+    function expr(dotypecheck:boolean; flags:texprflags = []; factornode:tnode = nil) : tnode;
 
     { reads an expression without assignments and .. }
     function comp_expr(flags:texprflags):tnode;
@@ -98,6 +99,25 @@ interface
     { "value is T var Name", with the scanner on VAR: whether it is, and Name
       holds the value as a T, nil when it is not. Takes both nodes }
     function parse_type_pattern_var(value,typenode:tnode):tnode;
+    { whether "(Name: " follows, which begins a property pattern }
+    function at_property_pattern:boolean;
+    { "value is T (Name: Pattern, ...)", with the scanner on the parenthesis:
+      whether it is and every pattern matches its property or field. Without a
+      type, typenode=nil, value itself is looked at. Takes both nodes }
+    function parse_property_pattern(value,typenode:tnode):tnode;
+    { comp_expr for a pattern: a type may have a property pattern after it }
+    function pattern_expr(flags:texprflags):tnode;
+
+    { reads "autofree" if it is the keyword before a value of the type def }
+    function try_to_consume_autofree(def:tdef):boolean;
+    { lhs := rhs, and lhs is freed at the end of its scope }
+    function build_classic_autofree(lhs,rhs:tnode):tnode;
+
+    { whether a bracket list that makes an object of the class def follows }
+    function at_collection(def:tdef):boolean;
+    { "[1, 2, ..More]" and "['a': 1]" for the class def: a new object with these
+      elements, added with Add and AddRange }
+    function parse_collection(def:tdef):tnode;
 
     procedure string_dec(var def: tdef; allowtypedef: boolean);
 
@@ -157,6 +177,7 @@ implementation
     procedure handle_procvar(pv : tprocvardef;var p2 : tnode);forward;
     procedure handle_funcref(fr:tobjectdef;var p2:tnode);forward;
     function exit_tuple_body(out block:tnode;out single_expr:tnode):boolean;forward;
+    function is_undefined_in_generic(n:tnode):boolean;forward;
     function try_inc_dec_property_rewrite(getter_call:tcallnode;delta:tnode;is_dec:boolean):tnode;forward;
 
     var
@@ -165,6 +186,15 @@ implementation
        { last def found, only used by anon. inherited calls to insert proper type casts }
        srdef : tdef = nil;
        current_pattern_scope : ppatternscope = nil;
+       { what "^1" in an index counts from the end of; nil outside of one }
+       index_base : tnode = nil;
+       { a type name may have a property pattern after it, not a cast }
+       in_pattern : boolean = false;
+       { the current token, a name, is read as if a point were before it }
+       implied_point : boolean = false;
+       { postfixoperators reads one member only }
+       one_member : boolean = false;
+       pattern_count : longint = 0;
 
 
 {****************************************************************************
@@ -231,37 +261,21 @@ implementation
       end;
 
 
-    function parse_type_pattern_var(value,typenode:tnode):tnode;
+    { a variable of a pattern in the scope of the statement; nil with an error
+      where there can be none }
+    function new_pattern_variable(const name:string;def:tdef):tabstractnormalvarsym;
       var
-        def : tdef;
-        name : string;
         vs : tabstractnormalvarsym;
-        scope,initscope : ppatternscope;
+        scope : ppatternscope;
         st : tsymtable;
-        stat : tstatementnode;
-        valuetemp : ttempcreatenode;
-        named,typepara : tnode;
-        helper : string;
       begin
-        consume(_VAR);
-        name:=current_scanner.orgpattern;
-        def:=type_of_typenode(typenode);
+        result:=nil;
         scope:=current_pattern_scope;
-        if (current_scanner.token<>_ID) or not assigned(scope) or
-           not assigned(current_procinfo) then
+        if not assigned(scope) or not assigned(current_procinfo) then
           begin
-            if current_scanner.token<>_ID then
-              consume(_ID)
-            else
-              begin
-                Message(parser_e_syntax_error);
-                consume(_ID);
-              end;
-            value.free;
-            typenode.free;
-            exit(cerrornode.create);
+            Message(parser_e_syntax_error);
+            exit;
           end;
-        { the variable }
         if not scope^.direct and (symtablestack.top=scope^.base) then
           begin
             scope^.st:=tblocksymtable.create(symtablestack.top);
@@ -272,10 +286,7 @@ implementation
         if not(st.symtabletype in [localsymtable,staticsymtable,blocksymtable]) then
           begin
             Message(parser_e_syntax_error);
-            consume(_ID);
-            value.free;
-            typenode.free;
-            exit(cerrornode.create);
+            exit;
           end;
         if st.symtabletype=staticsymtable then
           vs:=cstaticvarsym.create(name,vs_value,def,[])
@@ -285,7 +296,65 @@ implementation
         st.insertsym(vs);
         if vs.typ=staticvarsym then
           cnodeutils.insertbssdata(tstaticvarsym(vs));
+        result:=vs;
+      end;
+
+
+    { clears vs before the statement: a test that is skipped (the right side of
+      AND) leaves it so }
+    procedure init_pattern_variable(vs:tabstractnormalvarsym);
+      var
+        initscope : ppatternscope;
+        value : tnode;
+      begin
+        if (df_generic in current_procinfo.procdef.defoptions) or
+           (vs.vardef.typ=errordef) then
+          exit;
+        initscope:=current_pattern_scope;
+        while initscope^.is_branch and assigned(initscope^.outer) do
+          initscope:=initscope^.outer;
+        if not assigned(initscope^.inits) then
+          initscope^.inits:=internalstatements(initscope^.laststat);
+        if is_class_or_interface_or_dispinterface(vs.vardef) then
+          value:=cnilnode.create
+        else
+          value:=cinlinenode.create(in_default_x,false,ctypenode.create(vs.vardef));
+        addstatement(initscope^.laststat,cassignmentnode.create(
+          cloadnode.create(vs,vs.owner),value));
+      end;
+
+
+    function bind_type_pattern(value,typenode:tnode;vs:tabstractnormalvarsym):tnode;forward;
+
+    function parse_type_pattern_var(value,typenode:tnode):tnode;
+      var
+        vs : tabstractnormalvarsym;
+      begin
+        consume(_VAR);
+        vs:=nil;
+        if current_scanner.token=_ID then
+          vs:=new_pattern_variable(current_scanner.orgpattern,type_of_typenode(typenode));
         consume(_ID);
+        if not assigned(vs) then
+          begin
+            value.free;
+            typenode.free;
+            exit(cerrornode.create);
+          end;
+        result:=bind_type_pattern(value,typenode,vs);
+      end;
+
+
+    { "value is T", and vs holds the value as a T, nil when it is not }
+    function bind_type_pattern(value,typenode:tnode;vs:tabstractnormalvarsym):tnode;
+      var
+        def : tdef;
+        stat : tstatementnode;
+        valuetemp : ttempcreatenode;
+        named,typepara : tnode;
+        helper : string;
+      begin
+        def:=vs.vardef;
         { the body of a generic is only read; its specialization is compiled }
         if df_generic in current_procinfo.procdef.defoptions then
           exit(cisnode.create(value,typenode));
@@ -301,14 +370,7 @@ implementation
             typenode.free;
             exit(cerrornode.create);
           end;
-        { a test that is skipped (the right side of AND) leaves it nil }
-        initscope:=scope;
-        while initscope^.is_branch and assigned(initscope^.outer) do
-          initscope:=initscope^.outer;
-        if not assigned(initscope^.inits) then
-          initscope^.inits:=internalstatements(initscope^.laststat);
-        addstatement(initscope^.laststat,cassignmentnode.create(
-          cloadnode.create(vs,vs.owner),cnilnode.create));
+        init_pattern_variable(vs);
         { Value:=value;
           if Value is T then Name:=T(Value) else Name:=nil;
           Result:=Name<>nil
@@ -361,6 +423,710 @@ implementation
                   ctypeconvnode.create_internal(value,voidpointertype),nil)),def)));
           end;
         addstatement(stat,caddnode.create(unequaln,cloadnode.create(vs,vs.owner),cnilnode.create));
+      end;
+
+
+{****************************************************************************
+                       Indexes from the end and slices
+****************************************************************************}
+
+    function is_call(var n:tnode;arg:pointer):foreachnoderesult;
+      begin
+        result:=fen_false;
+        if (n.nodetype in [assignn,blockn,asmn]) or
+           ((n.nodetype=calln) and not(nf_isproperty in n.flags)) then
+          result:=fen_norecurse_true;
+      end;
+
+
+    { the value of n once more; an error when n is a call, which would be made
+      twice }
+    function value_again(n:tnode):tnode;
+      begin
+        if foreachnodestatic(n,@is_call,nil) then
+          begin
+            CommentPos(n.fileinfo,V_Error,'Only a variable or a property can be counted from its end: store the result of the call in a variable first');
+            exit(cerrornode.create);
+          end;
+        result:=n.getcopy;
+      end;
+
+
+    { the last index of base }
+    function last_index(base:tnode):tnode;
+      var
+        sym : tsym;
+        again : boolean;
+      begin
+        if not assigned(base) or not assigned(base.resultdef) or
+           (base.resultdef.typ in [errordef,undefineddef]) then
+          exit(cordconstnode.create(0,sinttype,false));
+        if base.resultdef.typ=arraydef then
+          exit(cinlinenode.create(in_high_x,false,value_again(base)));
+        if base.resultdef.typ=stringdef then
+          begin
+            result:=cinlinenode.create(in_length_x,false,value_again(base));
+            if cs_zerobasedstrings in current_settings.localswitches then
+              result:=caddnode.create(subn,result,genintconstnode(1));
+            exit;
+          end;
+        sym:=nil;
+        if base.resultdef.typ in [objectdef,recorddef] then
+          sym:=search_struct_member(tabstractrecorddef(base.resultdef),'COUNT');
+        if not assigned(sym) then
+          begin
+            Comment(V_Error,'`^` counts from the end, but '+base.resultdef.typename+' has no Count');
+            exit(cerrornode.create);
+          end;
+        result:=value_again(base);
+        if result.nodetype=errorn then
+          exit;
+        again:=false;
+        do_member_read(tabstractrecorddef(base.resultdef),false,sym,result,again,[],nil);
+        result:=caddnode.create(subn,result,genintconstnode(1));
+      end;
+
+
+    { "^n" in an index: the nth from the end, 1 for the last }
+    function index_from_end(n:tnode):tnode;
+      begin
+        if not assigned(index_base) then
+          begin
+            if not assigned(current_procinfo) or
+               not(df_generic in current_procinfo.procdef.defoptions) then
+              Message(parser_e_illegal_expression);
+            exit(n);
+          end;
+        result:=caddnode.create(subn,
+          caddnode.create(addn,last_index(index_base),genintconstnode(1)),n);
+        do_typecheckpass(result);
+      end;
+
+
+    { an index of base, or a range of them: First..Last, ..Last, First.. }
+    function read_index(base:tnode):tnode;
+      var
+        oldbase,last : tnode;
+      begin
+        oldbase:=index_base;
+        index_base:=base;
+        if base.nodetype=errorn then
+          index_base:=nil;
+        if (current_scanner.token=_POINTPOINT) and
+           (m_unleashed in current_settings.modeswitches) then
+          begin
+            if assigned(base.resultdef) and (base.resultdef.typ=arraydef) then
+              result:=cinlinenode.create(in_low_x,false,value_again(base))
+            else
+              result:=genintconstnode(ord(not(cs_zerobasedstrings in current_settings.localswitches)));
+          end
+        else
+          result:=comp_expr([ef_accept_equal]);
+        if try_to_consume(_POINTPOINT) then
+          begin
+            if (current_scanner.token=_RECKKLAMMER) and
+               (m_unleashed in current_settings.modeswitches) then
+              begin
+                { Copy stops at the end of a string by itself }
+                if assigned(base.resultdef) and (base.resultdef.typ=stringdef) then
+                  last:=cordconstnode.create(high(longint)-1,s32inttype,false)
+                else
+                  last:=last_index(base);
+              end
+            else
+              last:=comp_expr([ef_accept_equal]);
+            result:=crangenode.create(result,last);
+          end;
+        index_base:=oldbase;
+      end;
+
+
+{****************************************************************************
+                Property patterns, object initializers, collections
+****************************************************************************}
+
+    function pattern_expr(flags:texprflags):tnode;
+      var
+        old : boolean;
+      begin
+        old:=in_pattern;
+        in_pattern:=true;
+        result:=comp_expr(flags);
+        in_pattern:=old;
+        do_typecheckpass(result);
+      end;
+
+
+    function at_property_pattern:boolean;
+      var
+        peekbuf : tdynamicarray;
+        saved_level : longint;
+      begin
+        result:=false;
+        if (current_scanner.token<>_LKLAMMER) or
+           not(m_unleashed in current_settings.modeswitches) or
+           current_scanner.is_peeking then
+          exit;
+        saved_level:=bracket_level;
+        peekbuf:=tdynamicarray.create(64);
+        current_scanner.startpeektokens(peekbuf);
+        consume(_LKLAMMER);
+        if current_scanner.token=_ID then
+          begin
+            consume(_ID);
+            while current_scanner.token=_POINT do
+              begin
+                consume(_POINT);
+                if current_scanner.token<>_ID then
+                  break;
+                consume(_ID);
+              end;
+            result:=current_scanner.token=_COLON;
+          end;
+        current_scanner.stoprecordtokens;
+        current_scanner.startreplaytokens(peekbuf,false);
+        bracket_level:=saved_level;
+      end;
+
+
+    { the member of n that the current token names; with all: and what follows
+      it, as after a point }
+    function read_member(n:tnode;all:boolean):tnode;
+      var
+        again,old_one,old_after : boolean;
+      begin
+        do_typecheckpass(n);
+        if current_scanner.token<>_ID then
+          begin
+            consume(_ID);
+            n.free;
+            exit(cerrornode.create);
+          end;
+        old_one:=one_member;
+        old_after:=afterassignment;
+        afterassignment:=false;
+        one_member:=not all;
+        implied_point:=true;
+        current_scanner.token:=_POINT;
+        again:=true;
+        postfixoperators(n,again,false);
+        if implied_point then
+          begin
+            { an error stopped it before the name }
+            implied_point:=false;
+            current_scanner.token:=_ID;
+            consume(_ID);
+          end;
+        one_member:=old_one;
+        afterassignment:=old_after;
+        do_typecheckpass(n);
+        result:=n;
+      end;
+
+
+    function and_test(left,right:tnode):tnode;
+      begin
+        if not assigned(left) then
+          exit(right);
+        result:=caddnode.create(andn,left,right);
+        include(taddnode(result).addnodeflags,anf_short_bool);
+      end;
+
+
+    { keeps value in a variable without a name; base reads it. The result is
+      whether it is not nil, True for a value that never is }
+    function hold_value(value:tnode;out base:tnode):tnode;
+      var
+        vs : tabstractnormalvarsym;
+        stat : tstatementnode;
+      begin
+        base:=nil;
+        maybe_call_procvar(value,true);
+        do_typecheckpass(value);
+        if (value.nodetype=loadn) and (tloadnode(value).symtableentry.typ in [localvarsym,paravarsym]) then
+          begin
+            base:=value;
+            if is_class_or_interface_or_dispinterface(value.resultdef) then
+              result:=caddnode.create(unequaln,value.getcopy,cnilnode.create)
+            else
+              result:=nil;
+            exit;
+          end;
+        inc(pattern_count);
+        vs:=new_pattern_variable('$pattern'+tostr(pattern_count),value.resultdef);
+        if not assigned(vs) then
+          begin
+            base:=value;
+            exit(nil);
+          end;
+        if is_managed_type(vs.vardef) then
+          init_pattern_variable(vs);
+        base:=cloadnode.create(vs,vs.owner);
+        do_typecheckpass(base);
+        result:=internalstatements(stat);
+        addstatement(stat,cassignmentnode.create(base.getcopy,value));
+        if is_class_or_interface_or_dispinterface(vs.vardef) then
+          addstatement(stat,caddnode.create(unequaln,base.getcopy,cnilnode.create))
+        else
+          addstatement(stat,cordconstnode.create(1,pasbool1type,false));
+      end;
+
+
+    { the pattern for one member: a value, First..Last, a comparison (> 1000), a
+      type, with a property pattern or a variable, or "var Name", which takes the
+      value. Takes subject }
+    function parse_member_pattern(subject:tnode):tnode;
+      var
+        op : tnodetype;
+        pattern,base : tnode;
+        vs : tabstractnormalvarsym;
+        stat : tstatementnode;
+      begin
+        case current_scanner.token of
+          _LT : op:=ltn;
+          _LTE : op:=lten;
+          _GT : op:=gtn;
+          _GTE : op:=gten;
+          _NE : op:=unequaln;
+          else
+            op:=nothingn;
+        end;
+        if op<>nothingn then
+          begin
+            consume(current_scanner.token);
+            exit(caddnode.create(op,subject,comp_expr([])));
+          end;
+        if try_to_consume(_VAR) then
+          begin
+            maybe_call_procvar(subject,true);
+            vs:=nil;
+            if current_scanner.token=_ID then
+              vs:=new_pattern_variable(current_scanner.orgpattern,subject.resultdef);
+            consume(_ID);
+            if not assigned(vs) then
+              begin
+                subject.free;
+                exit(cerrornode.create);
+              end;
+            init_pattern_variable(vs);
+            result:=internalstatements(stat);
+            addstatement(stat,cassignmentnode.create(cloadnode.create(vs,vs.owner),subject));
+            addstatement(stat,cordconstnode.create(1,pasbool1type,false));
+            exit;
+          end;
+        if at_property_pattern then
+          exit(parse_property_pattern(subject,nil));
+        pattern:=pattern_expr([ef_accept_equal]);
+        if current_scanner.token=_VAR then
+          exit(parse_type_pattern_var(subject,pattern));
+        if (current_scanner.token=_LKLAMMER) and assigned(type_of_typenode(pattern)) then
+          exit(parse_property_pattern(subject,pattern));
+        if is_type_pattern(subject,pattern) then
+          exit(cisnode.create(subject,pattern));
+        if try_to_consume(_POINTPOINT) then
+          begin
+            result:=hold_value(subject,base);
+            result:=and_test(result,caddnode.create(gten,base,pattern));
+            exit(and_test(result,caddnode.create(lten,base.getcopy,comp_expr([ef_accept_equal]))));
+          end;
+        result:=caddnode.create(equaln,subject,pattern);
+      end;
+
+
+    function parse_property_pattern(value,typenode:tnode):tnode;
+      var
+        vs : tabstractnormalvarsym;
+        base,member,holder,test : tnode;
+        stat : tstatementnode;
+      begin
+        base:=nil;
+        if assigned(typenode) then
+          begin
+            inc(pattern_count);
+            vs:=new_pattern_variable('$pattern'+tostr(pattern_count),type_of_typenode(typenode));
+            if assigned(vs) then
+              begin
+                result:=bind_type_pattern(value,typenode,vs);
+                base:=cloadnode.create(vs,vs.owner);
+                do_typecheckpass(base);
+              end
+            else
+              begin
+                value.free;
+                typenode.free;
+                result:=cerrornode.create;
+                base:=cerrornode.create;
+                do_typecheckpass(base);
+              end;
+          end
+        else
+          result:=hold_value(value,base);
+        consume(_LKLAMMER);
+        repeat
+          member:=read_member(base.getcopy,false);
+          while current_scanner.token=_POINT do
+            begin
+              consume(_POINT);
+              { Customer.Name: no match without a customer }
+              if is_class_or_interface_or_dispinterface(member.resultdef) then
+                begin
+                  test:=hold_value(member,holder);
+                  result:=and_test(result,test);
+                  member:=holder;
+                end;
+              member:=read_member(member,false);
+            end;
+          consume(_COLON);
+          test:=parse_member_pattern(member);
+          result:=and_test(result,test);
+        until not try_to_consume(_COMMA);
+        consume(_RKLAMMER);
+        { "T (Name: Pattern) var V" }
+        if assigned(typenode) and (current_scanner.token=_VAR) then
+          begin
+            consume(_VAR);
+            vs:=nil;
+            if current_scanner.token=_ID then
+              vs:=new_pattern_variable(current_scanner.orgpattern,base.resultdef);
+            consume(_ID);
+            if assigned(vs) then
+              begin
+                init_pattern_variable(vs);
+                test:=internalstatements(stat);
+                addstatement(stat,cassignmentnode.create(cloadnode.create(vs,vs.owner),base.getcopy));
+                addstatement(stat,cordconstnode.create(1,pasbool1type,false));
+                result:=and_test(result,test);
+              end;
+          end;
+        base.free;
+        do_typecheckpass(result);
+      end;
+
+
+    { "Value with (Name := Value, Call(...), ...)", with the scanner on WITH:
+      the object with these members set, or a copy of the record with them }
+    function parse_with_members(n:tnode):tnode;
+      var
+        stat : tstatementnode;
+        temp : ttempcreatenode;
+        item : tnode;
+        oldprocvardef : tprocvardef;
+        oldfuncrefdef : tobjectdef;
+        old_after,old_args,is_object_value,wrong : boolean;
+
+      function base:tnode;
+        begin
+          if not assigned(temp) then
+            result:=n.getcopy
+          else
+            result:=ctemprefnode.create(temp);
+          do_typecheckpass(result);
+        end;
+
+      begin
+        do_typecheckpass(n);
+        maybe_call_procvar(n,true);
+        do_typecheckpass(n);
+        consume(_WITH);
+        is_object_value:=is_class_or_interface_or_dispinterface(n.resultdef);
+        if not is_undefined_in_generic(n) and
+           (assigned(type_of_typenode(n)) or
+            not(is_object_value or (is_record(n.resultdef) and not is_nullable(n.resultdef)))) then
+          begin
+            if assigned(type_of_typenode(n)) then
+              Comment(V_Error,'`with (...)` needs an object or a record before it, not the type '+n.resultdef.typename+': create the object first')
+            else
+              Comment(V_Error,'`with (...)` needs an object or a record before it, not a '+n.resultdef.typename);
+            n.free;
+            n:=cerrornode.create;
+            do_typecheckpass(n);
+          end;
+        oldprocvardef:=getprocvardef;
+        oldfuncrefdef:=getfuncrefdef;
+        old_after:=afterassignment;
+        old_args:=in_args;
+        result:=internalstatements(stat);
+        temp:=nil;
+        { a local object is not changed by this: the variable itself will do }
+        if not(is_object_value and (n.nodetype=loadn) and
+               (tloadnode(n).symtableentry.typ in [localvarsym,paravarsym])) and
+           not is_undefined_in_generic(n) then
+          begin
+            temp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+            addstatement(stat,temp);
+            addstatement(stat,cassignmentnode.create(ctemprefnode.create(temp),n));
+          end;
+        consume(_LKLAMMER);
+        repeat
+          getprocvardef:=nil;
+          getfuncrefdef:=nil;
+          afterassignment:=false;
+          in_args:=false;
+          item:=read_member(base,true);
+          item:=expr(true,[],item);
+          wrong:=not(item.nodetype in [assignn,calln,blockn,errorn]) or
+            ((item.nodetype=calln) and (nf_isproperty in item.flags) and not is_void(item.resultdef));
+          if wrong and not is_undefined_in_generic(item) then
+            begin
+              CommentPos(item.fileinfo,V_Error,'`with (...)` takes `Name := Value` and calls of methods, separated by commas');
+              item.free;
+              item:=cerrornode.create;
+            end;
+          if item.nodetype=calln then
+            exclude(tcallnode(item).callnodeflags,cnf_return_value_used);
+          addstatement(stat,item);
+        until not try_to_consume(_COMMA);
+        consume(_RKLAMMER);
+        getprocvardef:=oldprocvardef;
+        getfuncrefdef:=oldfuncrefdef;
+        afterassignment:=old_after;
+        in_args:=old_args;
+        if assigned(temp) then
+          begin
+            addstatement(stat,ctempdeletenode.create_normal_temp(temp));
+            addstatement(stat,ctemprefnode.create(temp));
+          end
+        else
+          addstatement(stat,n);
+        exclude(tblocknode(result).blocknodeflags,bnf_strippable);
+        do_typecheckpass(result);
+      end;
+
+
+    { what "..n" puts into an array: the array n or what its ToArray returns }
+    function spread_value(n:tnode):tnode;
+      var
+        sym : tsym;
+      begin
+        do_typecheckpass(n);
+        maybe_call_procvar(n,true);
+        do_typecheckpass(n);
+        if is_class_or_interface(n.resultdef) then
+          begin
+            sym:=search_struct_member(tabstractrecorddef(n.resultdef),'TOARRAY');
+            if assigned(sym) and (sym.typ=procsym) then
+              begin
+                n:=ccallnode.create(nil,tprocsym(sym),sym.owner,n,[],nil);
+                do_typecheckpass(n);
+              end;
+          end;
+        if not is_undefined_in_generic(n) and (n.resultdef.typ<>arraydef) and
+           (n.resultdef.typ<>setdef) then
+          begin
+            CommentPos(n.fileinfo,V_Error,'`..` puts the elements of an array into the list, or of an object with ToArray, not of a '+n.resultdef.typename);
+            n.free;
+            n:=cerrornode.create;
+            do_typecheckpass(n);
+          end;
+        result:=n;
+      end;
+
+
+    { n with no other reference to its elements }
+    function own_array(n:tnode):tnode;
+      var
+        stat : tstatementnode;
+        temp : ttempcreatenode;
+      begin
+        if not is_dynamic_array(n.resultdef) then
+          exit(n);
+        result:=internalstatements(stat);
+        temp:=ctempcreatenode.create(n.resultdef,n.resultdef.size,tt_persistent,true);
+        addstatement(stat,temp);
+        addstatement(stat,cassignmentnode.create(ctemprefnode.create(temp),n));
+        addstatement(stat,cinlinenode.create(in_setlength_x,false,
+          ccallparanode.create(cinlinenode.create(in_length_x,false,ctemprefnode.create(temp)),
+            ccallparanode.create(ctemprefnode.create(temp),nil))));
+        addstatement(stat,ctempdeletenode.create_normal_temp(temp));
+        addstatement(stat,ctemprefnode.create(temp));
+        do_typecheckpass(result);
+      end;
+
+
+    function at_collection(def:tdef):boolean;
+      begin
+        result:=(current_scanner.token=_LECKKLAMMER) and assigned(def) and
+          is_class(def) and
+          (m_unleashed in current_settings.modeswitches);
+      end;
+
+
+    function parse_collection(def:tdef):tnode;
+      var
+        stat : tstatementnode;
+        temp : ttempcreatenode;
+        addsym,rangesym : tprocsym;
+        elementdef : tdef;
+        listed : tarrayconstructornode;
+        last : tarrayconstructornode;
+        item : tnode;
+        ok : boolean;
+
+      function method(const name:string):tprocsym;
+        var
+          sym : tsym;
+        begin
+          result:=nil;
+          sym:=search_struct_member(tabstractrecorddef(def),name);
+          if assigned(sym) and (sym.typ=procsym) then
+            result:=tprocsym(sym);
+        end;
+
+      { the method sym has with one parameter, an open array if range }
+      function element_of(sym:tprocsym;range:boolean):tdef;
+        var
+          i,j,visible : longint;
+          pd : tprocdef;
+          para : tdef;
+        begin
+          result:=nil;
+          if not assigned(sym) then
+            exit;
+          for i:=0 to sym.procdeflist.count-1 do
+            begin
+              pd:=tprocdef(sym.procdeflist[i]);
+              visible:=0;
+              para:=nil;
+              for j:=0 to pd.paras.count-1 do
+                if not(vo_is_hidden_para in tparavarsym(pd.paras[j]).varoptions) then
+                  begin
+                    inc(visible);
+                    para:=tparavarsym(pd.paras[j]).vardef;
+                  end;
+              if visible<>1 then
+                continue;
+              if not range then
+                exit(para);
+              if is_open_array(para) and not is_array_of_const(para) then
+                exit(tarraydef(para).elementdef);
+            end;
+        end;
+
+      procedure call(sym:tprocsym;paras:tnode);
+        var
+          p : tnode;
+        begin
+          p:=ccallnode.create(paras,sym,sym.owner,ctemprefnode.create(temp),[],nil);
+          do_typecheckpass(p);
+          if p.nodetype=calln then
+            exclude(tcallnode(p).callnodeflags,cnf_return_value_used);
+          addstatement(stat,p);
+        end;
+
+      { the elements read so far }
+      procedure flush;
+        begin
+          if not assigned(listed) then
+            exit;
+          if listed=last then
+            begin
+              call(addsym,ccallparanode.create(listed.left,nil));
+              listed.left:=nil;
+              listed.free;
+            end
+          else
+            call(rangesym,ccallparanode.create(listed,nil));
+          listed:=nil;
+          last:=nil;
+        end;
+
+      function read_element:tnode;
+        begin
+          if at_collection(elementdef) then
+            exit(parse_collection(elementdef));
+          if assigned(elementdef) and (elementdef.typ=procvardef) then
+            getprocvardef:=tprocvardef(elementdef)
+          else if assigned(elementdef) and is_invokable(elementdef) then
+            getfuncrefdef:=tobjectdef(elementdef);
+          result:=comp_expr([ef_accept_equal]);
+          if assigned(getprocvardef) then
+            handle_procvar(getprocvardef,result)
+          else if assigned(getfuncrefdef) then
+            handle_funcref(getfuncrefdef,result);
+          getprocvardef:=nil;
+          getfuncrefdef:=nil;
+        end;
+
+      var
+        create_sym : tprocsym;
+        node : tarrayconstructornode;
+        oldprocvardef : tprocvardef;
+        oldfuncrefdef : tobjectdef;
+        has_range : boolean;
+      begin
+        oldprocvardef:=getprocvardef;
+        oldfuncrefdef:=getfuncrefdef;
+        getprocvardef:=nil;
+        getfuncrefdef:=nil;
+        listed:=nil;
+        last:=nil;
+        addsym:=method('ADD');
+        rangesym:=method('ADDRANGE');
+        create_sym:=method('CREATE');
+        elementdef:=element_of(rangesym,true);
+        has_range:=assigned(elementdef);
+        if not has_range then
+          elementdef:=element_of(addsym,false);
+        ok:=assigned(addsym) and assigned(create_sym);
+        if not ok then
+          Comment(V_Error,'`[...]` makes an object of a class with Create and Add, which '+def.typename+' has not');
+        result:=internalstatements(stat);
+        temp:=ctempcreatenode.create(def,def.size,tt_persistent,true);
+        addstatement(stat,temp);
+        if ok then
+          addstatement(stat,cassignmentnode.create(ctemprefnode.create(temp),
+            ccallnode.create(nil,create_sym,create_sym.owner,
+              cloadvmtaddrnode.create(ctypenode.create(def)),[],nil)));
+        consume(_LECKKLAMMER);
+        if current_scanner.token<>_RECKKLAMMER then
+          repeat
+            if try_to_consume(_POINTPOINT) then
+              begin
+                item:=comp_expr([ef_accept_equal]);
+                if ok then
+                  flush;
+                if ok and not assigned(rangesym) then
+                  Comment(V_Error,'`..` adds all elements with AddRange, which '+def.typename+' has not');
+                if ok and assigned(rangesym) then
+                  call(rangesym,ccallparanode.create(item,nil))
+                else
+                  item.free;
+                continue;
+              end;
+            item:=read_element;
+            if try_to_consume(_COLON) then
+              begin
+                elementdef:=nil;
+                item:=ccallparanode.create(comp_expr([ef_accept_equal]),ccallparanode.create(item,nil));
+                if ok then
+                  call(addsym,item)
+                else
+                  item.free;
+                continue;
+              end;
+            if not ok then
+              item.free
+            else if not has_range then
+              call(addsym,ccallparanode.create(item,nil))
+            else
+              begin
+                node:=carrayconstructornode.create(item,nil);
+                include(node.arrayconstructornodeflags,acnf_allow_array_constructor);
+                if assigned(last) then
+                  last.right:=node
+                else
+                  listed:=node;
+                last:=node;
+              end;
+          until not try_to_consume(_COMMA);
+        if ok then
+          flush;
+        consume(_RECKKLAMMER);
+        addstatement(stat,ctempdeletenode.create_normal_temp(temp));
+        addstatement(stat,ctemprefnode.create(temp));
+        do_typecheckpass(result);
+        getprocvardef:=oldprocvardef;
+        getfuncrefdef:=oldfuncrefdef;
       end;
 
 
@@ -2969,6 +3735,7 @@ implementation
       var
          paras : tnode;
          p2    : tnode;
+         old_index_base : tnode;
          membercall : boolean;
          accessorcallflags : tcallnodeflags;
          propaccesslist : tpropaccesslist;
@@ -2995,7 +3762,12 @@ implementation
            begin
              if try_to_consume(_LECKKLAMMER) then
                begin
+                 old_index_base:=index_base;
+                 index_base:=nil;
+                 if (ppo_defaultproperty in propsym.propoptions) and assigned(p1) then
+                   index_base:=p1;
                  paras:=parse_paras(false,false,_RECKKLAMMER);
+                 index_base:=old_index_base;
                  consume(_RECKKLAMMER);
                end;
            end;
@@ -3559,6 +4331,7 @@ implementation
            can be an enumeration declaration or a set lke:
            (OrdinalType(const1)..OrdinalType(const2) }
          if (not typeonly or is_ordinal(hdef)) and
+            not(in_pattern and at_property_pattern) and
             try_to_consume(_LKLAMMER) then
           begin
             result:=comp_expr([ef_accept_equal]);
@@ -4078,6 +4851,12 @@ implementation
            recoverconsume_postfixops;
            exit;
          end;
+        if one_member and not implied_point then
+          begin
+            again:=false;
+            break;
+          end;
+
         { handle token }
         case current_scanner.token of
           _QUEST:
@@ -4207,15 +4986,22 @@ implementation
                          end;
                        stringdef :
                          begin
-                           p2:=comp_expr([ef_accept_equal]);
                            { Support string[0..9] which returns array [0..9] of char.}
-                           if try_to_consume(_POINTPOINT) then
-                             p2:=crangenode.create(p2,comp_expr([ef_accept_equal]));
-                           p1:=cvecnode.create(p1,p2);
+                           p2:=read_index(p1);
+                           if (p2.nodetype=rangen) and
+                              (m_unleashed in current_settings.modeswitches) then
+                             begin
+                               p1:=slice_copy(p1,trangenode(p2).left,trangenode(p2).right);
+                               trangenode(p2).left:=nil;
+                               trangenode(p2).right:=nil;
+                               p2.free;
+                             end
+                           else
+                             p1:=cvecnode.create(p1,p2);
                          end;
                        arraydef:
                          begin
-                           p2:=comp_expr([ef_accept_equal]);
+                           p2:=read_index(p1);
                            { support SEG:OFS for go32v2/msdos Mem[] }
                            if (target_info.system in [system_i386_go32v2,system_i386_watcom,system_i8086_msdos,system_i8086_win16,system_i8086_embedded]) and
                               (p1.nodetype=loadn) and
@@ -4270,9 +5056,7 @@ implementation
                              end
                            else
                              begin
-                               if try_to_consume(_POINTPOINT) then
-                                 { Support arrayvar[0..9] which returns array [0..9] of arraytype.}
-                                 p2:=crangenode.create(p2,comp_expr([ef_accept_equal]));
+                               { Support arrayvar[0..9] which returns array [0..9] of arraytype.}
                                p1:=createsourcevec(p1,p2);
                              end;
                          end;
@@ -4282,7 +5066,7 @@ implementation
                              Message(parser_e_invalid_qualifier);
                            p1.free;
                            p1:=cerrornode.create;
-                           comp_expr([ef_accept_equal]);
+                           read_index(p1).free;
                            again:=false;
                          end;
                      end;
@@ -4296,7 +5080,13 @@ implementation
 
           _POINT :
              begin
-               consume(_POINT);
+               if implied_point then
+                 begin
+                   implied_point:=false;
+                   current_scanner.token:=_ID;
+                 end
+               else
+                 consume(_POINT);
                allowspecialize:=not (m_implicit_generics in current_settings.modeswitches) and (block_type in inline_specialization_block_types);
                if allowspecialize and (current_scanner.token=_ID) and (current_scanner.idtoken=_SPECIALIZE) then
                  begin
@@ -6804,15 +7594,50 @@ implementation
            p1,p2 : tnode;
            lastp,
            buildp : tarrayconstructornode;
+           { [1, ..A, 2] is [1]+A+[2] }
+           joined : tnode;
+           had_elements : boolean;
+
+           procedure join(n:tnode);
+           begin
+             if assigned(joined) then
+               joined:=caddnode.create(addn,joined,n)
+             else
+               joined:=n;
+           end;
+
+           procedure join_list;
+           begin
+             if not assigned(buildp) then
+               exit;
+             if block_type in [bt_body,bt_except] then
+               include(buildp.arrayconstructornodeflags,acnf_allow_array_constructor);
+             join(buildp);
+             had_elements:=true;
+             buildp:=nil;
+             lastp:=nil;
+           end;
+
          begin
            buildp:=nil;
            lastp:=nil;
+           joined:=nil;
+           had_elements:=false;
          { be sure that a least one arrayconstructn is used, also for an
            empty [] }
            if current_scanner.token=_RECKKLAMMER then
              buildp:=carrayconstructornode.create(nil,buildp)
            else
             repeat
+              if (current_scanner.token=_POINTPOINT) and
+                 (m_unleashed in current_settings.modeswitches) then
+                begin
+                  consume(_POINTPOINT);
+                  p1:=comp_expr([ef_accept_equal]);
+                  join_list;
+                  join(spread_value(p1));
+                  continue;
+                end;
               { tuple literal as array element is recognised by factor's own
                 _LKLAMMER path, which leaves the parser in the right state to
                 continue the surrounding expression (e.g. `(1)/100`) }
@@ -6835,6 +7660,15 @@ implementation
                end;
            { there could be more elements }
            until not try_to_consume(_COMMA);
+           if assigned(joined) then
+             begin
+               join_list;
+               do_typecheckpass(joined);
+               { a sum with an empty array is the other array, not a copy }
+               if not had_elements then
+                 joined:=own_array(joined);
+               exit(joined);
+             end;
            if block_type in [bt_body,bt_except] then
              Include(buildp.arrayconstructornodeflags, acnf_allow_array_constructor);
            factor_read_set:=buildp;
@@ -7616,6 +8450,12 @@ implementation
                  consume(_RECKKLAMMER);
                end;
 
+             _CARET :
+               begin
+                 consume(_CARET);
+                 p1:=index_from_end(factor(false,[]));
+               end;
+
              _PLUS :
                begin
                  consume(_PLUS);
@@ -8147,7 +8987,8 @@ implementation
         genlist : tfpobjectlist;
         dummyagain : boolean;
         dummyspezctxt : tspecializationcontext;
-        is_not_op : boolean;
+        is_not_op,
+        was_in_pattern : boolean;
       begin
         SubExprStart:
         if pred_level=highest_precedence then
@@ -8156,6 +8997,9 @@ implementation
               p1:=factor(false,flags)
             else
               p1:=factornode;
+            while (current_scanner.token=_WITH) and
+               (m_unleashed in current_settings.modeswitches) do
+              p1:=parse_with_members(p1);
           end
         else
           p1:=sub_expr(succ(pred_level),flags+[ef_accept_equal],factornode);
@@ -8186,9 +9030,14 @@ implementation
              if pred_level=highest_precedence then
                p2:=factor(false,[])
              else if oldt=_OP_IS then
-               { only the operand itself: when it turns out to name a type,
-                 the test is complete and what follows belongs to its result }
-               p2:=factor(false,[])
+               begin
+                 { only the operand itself: when it turns out to name a type,
+                   the test is complete and what follows belongs to its result }
+                 was_in_pattern:=in_pattern;
+                 in_pattern:=not is_not_op;
+                 p2:=factor(false,[]);
+                 in_pattern:=was_in_pattern;
+               end
              else if oldt in [_EQ,_NE,_GT,_GTE,_LTE] then
                { a "<" after a generic cannot be a second comparison }
                p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal,ef_resolve_specialization],nil)
@@ -8376,11 +9225,14 @@ implementation
                             (pred_level<>highest_precedence) then
                            p2:=sub_expr(succ(pred_level),flags+[ef_accept_equal],p2);
                          ptmp:=p2;
-                         if (current_scanner.token=_VAR) and istypenode(p2) and
+                         if (current_scanner.token in [_VAR,_LKLAMMER]) and istypenode(p2) and
                             not is_not_op and
                             (m_unleashed in current_settings.modeswitches) then
                            begin
-                             p1:=parse_type_pattern_var(p1,p2);
+                             if current_scanner.token=_VAR then
+                               p1:=parse_type_pattern_var(p1,p2)
+                             else
+                               p1:=parse_property_pattern(p1,p2);
                              if pred_level<>highest_precedence then
                                begin
                                  p1.fileinfo:=filepos;
@@ -8582,19 +9434,25 @@ implementation
     function value_statement(def:tdef):tnode;
       var
         p : tnode;
+        scope : tpatternscope;
       begin
+        { nothing else clears the variables of its patterns before it }
+        begin_pattern_scope(scope,false,false);
         if def.typ=procvardef then
           getprocvardef:=tprocvardef(def)
         else if is_invokable(def) then
           getfuncrefdef:=tobjectdef(def);
-        p:=comp_expr([ef_accept_equal]);
+        if at_collection(def) then
+          p:=parse_collection(def)
+        else
+          p:=comp_expr([ef_accept_equal]);
         if assigned(getprocvardef) then
           handle_procvar(getprocvardef,p)
         else if assigned(getfuncrefdef) then
           handle_funcref(getfuncrefdef,p);
         getprocvardef:=nil;
         getfuncrefdef:=nil;
-        result:=cexitnode.create(p);
+        result:=end_pattern_scope(scope,cexitnode.create(p));
       end;
 
 
@@ -8856,6 +9714,24 @@ implementation
       becomes a transparent helper block:
         x := T.Create;
         defer if x<>nil then begin x.Free; x:=nil end;  }
+    function try_to_consume_autofree(def: tdef): boolean;
+      var
+        srsym : tsym;
+        srsymtable : tsymtable;
+      begin
+        result := (m_autofree in current_settings.modeswitches) and
+          soft_keyword_ahead(_AUTOFREE,false);
+        { "autofree [1, 2]" }
+        if not result and (m_autofree in current_settings.modeswitches) and
+           (m_unleashed in current_settings.modeswitches) and
+           (current_scanner.token = _ID) and (current_scanner.idtoken = _AUTOFREE) and
+           assigned(def) and is_class(def) then
+          result := not searchsym(current_scanner.pattern,srsym,srsymtable);
+        if result then
+          consume(_AUTOFREE);
+      end;
+
+
     function build_classic_autofree(lhs, rhs: tnode): tnode;
       var
         vsdef        : tdef;
@@ -8874,6 +9750,7 @@ implementation
             Message(parser_e_autofree_lhs_must_be_local);
             exit(cassignmentnode.create(lhs, rhs));
           end;
+        do_typecheckpass(lhs);
         vsdef := lhs.resultdef;
         if not (assigned(vsdef) and is_class(vsdef) and
                 def_is_related(tobjectdef(vsdef), class_tobject)) then
@@ -8908,7 +9785,7 @@ implementation
       end;
 
 
-    function expr(dotypecheck : boolean; flags : texprflags = []) : tnode;
+    function expr(dotypecheck : boolean; flags : texprflags = []; factornode : tnode = nil) : tnode;
 
       var
          p1,p2 : tnode;
@@ -8919,7 +9796,7 @@ implementation
          autofree_active : boolean;
       begin
          oldafterassignment:=afterassignment;
-         p1:=sub_expr(opcompare,flags + [ef_accept_equal],nil);
+         p1:=sub_expr(opcompare,flags + [ef_accept_equal],factornode);
          { get the resultdef for this expression }
          if not assigned(p1.resultdef) and
             dotypecheck then
@@ -8940,10 +9817,7 @@ implementation
              begin
                 consume(_ASSIGNMENT);
                 { classic-var autofree -- `x := autofree T.Create` }
-                autofree_active := (m_autofree in current_settings.modeswitches) and
-                                   soft_keyword_ahead(_AUTOFREE,false);
-                if autofree_active then
-                  consume(_AUTOFREE);
+                autofree_active := try_to_consume_autofree(p1.resultdef);
                 { tuple literal RHS? rewrite as per-field assignments }
                 if (m_tuples in current_settings.modeswitches) and
                    (current_scanner.token=_LKLAMMER) and
@@ -8962,7 +9836,10 @@ implementation
                         getprocvardef:=tprocvardef(p1.resultdef)
                       else if is_invokable(p1.resultdef) then
                         getfuncrefdef:=tobjectdef(p1.resultdef);
-                    p2:=sub_expr(opcompare,[ef_accept_equal],nil);
+                    if at_collection(p1.resultdef) then
+                      p2:=parse_collection(p1.resultdef)
+                    else
+                      p2:=sub_expr(opcompare,[ef_accept_equal],nil);
                     if assigned(getprocvardef) then
                       handle_procvar(getprocvardef,p2)
                     else if assigned(getfuncrefdef) then

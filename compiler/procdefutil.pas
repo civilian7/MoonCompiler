@@ -27,7 +27,7 @@ interface
 
 uses
   globtype,procinfo,
-  symconst,symtype,symdef,
+  symconst,symtype,symsym,symdef,
   node,nbas;
 
 { create a nested procdef that will be used to outline code from a procedure;
@@ -55,6 +55,7 @@ procedure lower_async(pi:tprocinfo);
 { functionality related to capturing local variables for anonymous functions }
 
 function get_or_create_capturer(pd:tprocdef):tsym;
+function get_capturer_alive(pd:tprocdef):tabstractvarsym;
 function capturer_add_anonymous_proc(owner:tprocinfo;pd:tprocdef;out capturer:tsym):tobjectdef;
 function capturer_add_procvar_or_proc(owner:tprocinfo;n:tnode;out capturer:tsym;out capturen:tnode):tobjectdef;
 procedure initialize_capturer(ctx:tprocinfo;var stmt:tstatementnode);
@@ -73,7 +74,7 @@ implementation
     pass_1,
     nobj,ncal,nmem,nld,nutils,ncnv,nflw,nadd,ncon,
     ngenutil,
-    symbase,symsym,symtable,defutil,defcmp,
+    symbase,symtable,defutil,defcmp,
     htypechk,
     pparautl,psub;
 

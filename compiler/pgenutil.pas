@@ -4041,6 +4041,7 @@ uses
       var
         oldcurrent_filepos,
         oldcurrent_tokenpos : tfileposinfo;
+        depth : longint;
       begin
         if assigned(def.genericdef) and
             (def.genericdef.typ=procdef) and
@@ -4054,9 +4055,11 @@ uses
             { use the index the module got from the current compilation process }
             current_filepos.moduleindex:=hmodule.moduleid;
             current_tokenpos:=current_filepos;
+            depth:=current_scanner.replay_stack_depth;
             current_scanner.startreplaytokens(tprocdef(def.genericdef).generictokenbuf,
               hmodule.change_endian,oldcurrent_filepos,oldcurrent_tokenpos);
             read_proc_body(def);
+            current_scanner.end_replay(depth);
             current_filepos:=oldcurrent_filepos;
             current_tokenpos:=oldcurrent_tokenpos;
           end

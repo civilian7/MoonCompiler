@@ -3326,7 +3326,7 @@ implementation
             else
               begin
                 paras:=ccallparanode.create(
-                  genconstsymtree(tconstsym(tparavarsym(list[i]).defaultconstsym)),paras);
+                  gendefaultargument(tconstsym(tparavarsym(list[i]).defaultconstsym),current_filepos),paras);
                 typecheckpass(tcallparanode(paras).left);
                 paras.resultdef:=tcallparanode(paras).left.resultdef;
               end;

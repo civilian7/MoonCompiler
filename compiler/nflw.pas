@@ -270,6 +270,10 @@ interface
           function pass_typecheck:tnode;override;
           function pass_1 : tnode;override;
           function simplify(forinline:boolean): tnode;override;
+          { Makes a routine of the finally block where the exception handling
+            needs one, for a node made while current_procinfo.returns_enumerable
+            was set. Any other node does that itself. }
+          procedure outline_finalizer; virtual;
        protected
           procedure adjust_estimated_stack_size; virtual;
           { Outlined finalizers must expose their managed temps before the
@@ -854,13 +858,18 @@ implementation
         loopbody, whileloopnode,
         enum_get, enum_move, enum_current, enum_get_params: tnode;
         propaccesslist: tpropaccesslist;
-        enumerator_is_class: boolean;
+        enumerator_is_class,
+        counted: boolean;
+        sourcevar: ttempcreatenode;
         enumerator_destructor: tprocdef;
       begin
         { result is a block of statements }
         result:=internalstatements(loopstatement);
 
         enumerator_is_class := is_class(enumerator_get.returndef);
+        counted:=(m_unleashed in current_settings.modeswitches) and
+          is_interfacecom(enumerator_get.returndef);
+        sourcevar:=nil;
 
         { create a temp variable for enumerator }
         enumvar := ctempcreatenode.create(
@@ -877,6 +886,14 @@ implementation
             tcallnode(enum_get).procdefinition:=enumerator_get;
             addsymref(enumerator_get.procsym,enumerator_get);
           end
+        else if counted and is_interfacecom(expr.resultdef) and (expr.nodetype=calln) then
+          begin
+            { the sequence that the call gives is not needed in the loop }
+            sourcevar:=ctempcreatenode.create(expr.resultdef,expr.resultdef.size,tt_persistent,true);
+            addstatement(loopstatement,sourcevar);
+            addstatement(loopstatement,cassignmentnode.create(ctemprefnode.create(sourcevar),expr.getcopy));
+            enum_get:=ccallnode.create(nil,tprocsym(enumerator_get.procsym),enumerator_get.owner,ctemprefnode.create(sourcevar),[],nil);
+          end
         else
           enum_get:=ccallnode.create(nil, tprocsym(enumerator_get.procsym), enumerator_get.owner, expr.getcopy, [],nil);
 
@@ -885,6 +902,11 @@ implementation
             ctemprefnode.create(enumvar),
             enum_get
           ));
+        if assigned(sourcevar) then
+          begin
+            addstatement(loopstatement,cassignmentnode.create(ctemprefnode.create(sourcevar),cnilnode.create));
+            addstatement(loopstatement,ctempdeletenode.create(sourcevar));
+          end;
 
         loopvar:=enumvar;
         if enumerator_is_class then
@@ -967,6 +989,11 @@ implementation
                     enumerator_destructor.procsym.owner,ctemprefnode.create(enumvar),[],nil));
               end;
           end;
+
+        { An iterator that is left by Break closes what it uses now, not at the
+          end of the routine. }
+        if counted then
+          addstatement(loopstatement,cassignmentnode.create(ctemprefnode.create(enumvar),cnilnode.create));
 
         { free the temp variable for enumerator }
         if loopvar<>enumvar then
@@ -3580,6 +3607,11 @@ implementation
 
 
     procedure ttryfinallynode.firstpass_finalizer;
+      begin
+      end;
+
+
+    procedure ttryfinallynode.outline_finalizer;
       begin
       end;
 

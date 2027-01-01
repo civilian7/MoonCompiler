@@ -500,7 +500,7 @@ scan_e_improperly_indented_multiline_string=02120_E_Incorrectly indented multi-l
 #
 # Parser
 #
-# 03444 is the last used one
+# 03463 is the last used one
 #
 % \section{Parser messages}
 % This section lists all parser messages. The parser takes care of the
@@ -2040,6 +2040,22 @@ parser_e_no_property_to_override=03457_E_There is no property in an ancestor to 
 % \var{property X; override;} shows an inherited property again.
 parser_e_typed_property_override=03458_E_Property "$1" is a new one: it can not have a type and "override"
 % An inherited property is overridden without writing its type again.
+parser_e_yield_needs_enumerable=03459_E_"yield" needs a function that returns IEnumerable<T> or IEnumerator<T>
+% \var{yield Value;} gives the next element of the sequence that the function
+% returns. Declare the result as \var{IEnumerable<T>}, where T is the type of
+% the values.
+parser_e_yield_parameter=03460_E_A function with "yield" cannot have the parameter "$1": var, out, untyped and open array parameters are gone when its body runs. Use a value, const or TArray<T> parameter
+% The body of a function with \var{yield} runs while the sequence is read, after
+% the function returned. It keeps copies of its parameters.
+parser_e_yield_nested=03461_E_"yield" is not possible in a nested routine or an anonymous function, nor in a function with nested routines. Use a routine of the unit or a method
+% The body of a function with \var{yield} runs after the function returned, when
+% the variables of a surrounding routine are gone. Anonymous functions inside
+% of it are possible.
+parser_e_yield_result=03462_E_A function with "yield" cannot use its result. Give an element with "yield Value", end the sequence with "Exit" without a value
+% The result of a function with \var{yield} is the sequence of all values.
+parser_e_yield_in_try=03463_E_"yield" is not possible inside try..except or a finally block. It can be in the try part of try..finally
+% The code of a \var{try..except} block cannot be left and entered again.
+% Read the value in the \var{try..except} block and \var{yield} it after that.
 parser_w_unaligned_useless=03375_W_Unaligned is useless here.
 parser_w_aligned_useless=03376_W_Aligned is useless here.
 % Use of aligned(EXPR) or unaligned(EXPR) only has an effect if EXPR is a dereference.
@@ -2050,7 +2066,7 @@ parser_w_aligned_useless=03376_W_Aligned is useless here.
 #
 # 03431 is the last used parser one
 #
-# 04146 is the last used one
+# 04147 is the last used one
 #
 % \section{Type checking errors}
 % This section lists all errors that can occur when type checking is
@@ -2570,6 +2586,9 @@ type_w_setstring_untyped_pointer=04146_W_SetString takes the untyped pointer for
 % comes out broken. A cast says what is meant. The address of a \var{WideChar},
 % such as \var{@S[I]}, needs none when the target is a \var{UnicodeString}. The
 % warning can be switched with \var{\{\$WARN SETSTRING\_UNTYPED\_POINTER OFF\}}.
+type_e_record_not_comparable=04147_E_Records of type "$1" cannot be compared: "$2" has no "=". Declare the operator "=" for the record
+% In mode unleashed two records of the same type are compared field by field. A
+% variant part, a file, an object or an untyped field has no such comparison.
 %
 % \end{description}
 #

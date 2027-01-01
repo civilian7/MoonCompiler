@@ -458,6 +458,9 @@ implementation
             enabled:=startstatement and (m_lock in current_settings.modeswitches);
           _DEFER,_AUTOFREE:
             enabled:=m_autofree in current_settings.modeswitches;
+          _YIELD:
+            enabled:=startstatement and (m_unleashed in current_settings.modeswitches) and
+              assigned(current_procinfo);
           else
             enabled:=true;
         end;
@@ -500,6 +503,15 @@ implementation
               result:=not is_visible(sym)
             else
               result:=not(follows_name or (next in [_LECKKLAMMER,_PLUS,_MINUS]));
+          _YIELD:
+            if current_procinfo.returns_enumerable then
+              { "yield (A+B)*2", "yield -1"; a call of a routine Yield needs its
+                unit or Self in front of it here }
+              result:=not follows_name
+            else
+              { an error, unless it is the name of something }
+              result:=not(follows_name or (next in [_LKLAMMER,_LECKKLAMMER,_PLUS,_MINUS])) and
+                not is_visible(sym);
           else
             { "static Count := 0", "static Count: Integer" }
             result:=next=_ID;

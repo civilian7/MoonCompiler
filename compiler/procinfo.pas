@@ -167,6 +167,13 @@ unit procinfo;
             initializer runs once per thread on first entry }
           threadstatic_initcode : tnode;
 
+          { The function returns IEnumerable<T> or IEnumerator<T> and its body
+            may still have a "yield": until the end of the body is known its
+            finally blocks are not outlined (see pyield). }
+          returns_enumerable : boolean;
+          { the variable with the value of "yield", nil without one }
+          yieldsym : tobject;
+
           { Transient demand bit for complete-tree loop observability.  It
             is deliberately not part of tprocinfoflags: that legacy set is
             serialized as a fixed 32-bit PPU value. }

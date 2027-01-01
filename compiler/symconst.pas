@@ -28,6 +28,10 @@ uses
   globtype;
 
 const
+  { the constant behind a default value that says where the call is:
+    CallerMemberName, CallerFileName, CallerLineNumber; M, F or L and the name
+    of the parameter follow }
+  caller_info_prefix = '$caller';
   { the name of the record the compiler makes for a nullable type, T? }
   nullable_name_prefix = '$NULLABLE$';
 

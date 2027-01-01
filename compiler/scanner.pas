@@ -6759,7 +6759,11 @@ type
          c:=upcase(c);
          if (block_type in [bt_type,bt_const_type,bt_var_type]) or
             (lasttoken=_ID) or (lasttoken=_NIL) or (lasttoken=_OPERATOR) or
-            (lasttoken=_RKLAMMER) or (lasttoken=_RECKKLAMMER) or (lasttoken=_CARET) then
+            (lasttoken=_RKLAMMER) or (lasttoken=_RECKKLAMMER) or (lasttoken=_CARET) or
+            { A[^1]: counted from the end. A letter makes a control character of
+              it, as in [^C] }
+            ((m_unleashed in current_settings.modeswitches) and (c in ['0'..'9','(']) and
+             (lasttoken in [_LECKKLAMMER,_POINTPOINT,_COMMA])) then
           begin
             token:=_CARET;
             exit(true);

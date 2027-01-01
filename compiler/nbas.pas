@@ -177,7 +177,9 @@ interface
          { the value of `A?.B`: its statements are the result's temp, the temp
            of A, the assignment to that, and the test whose else branch gives
            the default value, which `??` replaces }
-         bnf_null_conditional
+         bnf_null_conditional,
+         { "yield value": assigns the value to the yieldsym of the routine }
+         bnf_yield
        );
 
        TBlockNodeFlags = set of TBlockNodeFlag;
@@ -1227,7 +1229,8 @@ implementation
                       { if the current block contains only one statement, and
                         this one statement only contains another block, replace
                         this block with that other block.                       }
-                      if assigned(blocksymtable) or assigned(iteration) then
+                      if assigned(blocksymtable) or assigned(iteration) or
+                         (bnf_yield in blocknodeflags) then
                         exit;
                       result:=tstatementnode(left).left;
                       tstatementnode(left).left:=nil;

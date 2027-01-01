@@ -132,11 +132,39 @@ Declare variables at the point of first use, with type inference (`var x := expr
 
 ### [Type patterns `X is T var V`](type-patterns.md)
 
-`if Sender is TButton var Button then` tests an object and names it as that type, for classes and interfaces. The variable belongs to the statement.
+`if Sender is TButton var Button then` tests an object and names it as that type, for classes and interfaces. The variable belongs to the statement. `Obj is TOrder (Total: > 1000)` tests members too.
 
 ### [Lambdas `X => X * 2`](lambda.md)
 
 `List.Where(P => P.Age >= 18).Map(P => P.Name)`: an anonymous function without the declaration around it. The types come from where it goes; its value chooses between overloads and gives generic routines their type parameters.
+
+### [Iterator functions `yield`](iterators.md)
+
+`function Lines: IEnumerable<string>` with `yield Line` in a loop gives a sequence whose elements are made when a `for ... in` asks for them. `try..finally`, `autofree` and `defer` around a `yield` clean up when the reader stops early.
+
+### [Expression bodies `function F: T => Value;`](expression-bodies.md)
+
+`function TOrder.Total: Currency => Price * Qty;`: a routine of one expression or statement without `begin`, `Result` and `end`.
+
+### [Members behind a value `X with (Name := Value)`](with-members.md)
+
+`TButton.Create(Self) with (Parent := Panel, Caption := 'Save')` creates and sets up in one expression. Of a record it gives a changed copy.
+
+### [Collection expressions `[1, 2, 3]`](collection-expressions.md)
+
+`var Ids: TList<Integer> := [1, 2, 3]`, `['http': 80]` for a dictionary and `[0, ..Others]` to put in all elements of another one.
+
+### [Slices `A[1..3]` and `A[^1]`](slices.md)
+
+Parts of arrays and strings with both ends included, and indexes that count from the end.
+
+### [Caller information](caller-info.md)
+
+`CallerMemberName`, `CallerFileName` and `CallerLineNumber` as the default value of a parameter are filled in at the call.
+
+### [Comparing records `A = B`](record-equality.md)
+
+Field by field, for every record whose fields can be compared.
 
 ### [Named arguments](named-arguments.md)
 
@@ -144,7 +172,7 @@ Declare variables at the point of first use, with type inference (`var x := expr
 
 ### [Exception filters](exception-filters.md)
 
-`on E: EDatabaseError when E.Code = 1205 do` handles an exception only if a condition holds; otherwise the next handler is tried.
+`on E: EDatabaseError when E.Code = 1205 do` handles an exception only if a condition holds; otherwise the next handler is tried. `on EFirst, ESecond do` is one handler for several types.
 
 ### [`NameOf`](nameof.md)
 

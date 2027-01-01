@@ -154,6 +154,9 @@ interface
       represented by n }
     function genloadfield(n: tnode; const fieldname: string): tnode;
 
+    { Copy(source,first,last-first+1); takes the three nodes }
+    function slice_copy(source,first,last : tnode) : tnode;
+
     { returns true, if the tree given might have side effects (a call, an
       assignment, a volatile access) or one of the kinds in flags.
       Every caller states what its transform does with the evaluation:
@@ -1683,6 +1686,56 @@ implementation
            ((n.nodetype=temprefn) and (ti_executeinitialisation in ttemprefnode(n).tempflags) and
             might_have_sideeffects(ttemprefnode(n).tempinfo^.tempinitcode,pmhs_flags(arg)^)) then
            result:=fen_norecurse_true
+      end;
+
+
+    function slice_copy(source,first,last : tnode) : tnode;
+      var
+        stat : tstatementnode;
+        firsttemp,
+        restemp : ttempcreatenode;
+        count : tnode;
+      begin
+        typecheckpass(source);
+        typecheckpass(first);
+        typecheckpass(last);
+        if (source.nodetype=errorn) or (first.nodetype=errorn) or (last.nodetype=errorn) or
+           (source.resultdef.typ=undefineddef) then
+          begin
+            first.free;
+            last.free;
+            exit(source);
+          end;
+        if (first.nodetype=ordconstn) and (last.nodetype=ordconstn) and
+           (tordconstnode(last).value=high(longint)-1) then
+          begin
+            last.free;
+            exit(cinlinenode.create(in_copy_x,false,
+              ccallparanode.create(cordconstnode.create(high(longint),s32inttype,false),
+                ccallparanode.create(first,ccallparanode.create(source,nil)))));
+          end;
+        firsttemp:=nil;
+        if might_have_sideeffects(first,[]) then
+          begin
+            result:=internalstatements(stat);
+            restemp:=ctempcreatenode.create(source.resultdef,source.resultdef.size,tt_persistent,true);
+            addstatement(stat,restemp);
+            firsttemp:=ctempcreatenode.create(sinttype,sinttype.size,tt_persistent,true);
+            addstatement(stat,firsttemp);
+            addstatement(stat,cassignmentnode.create(ctemprefnode.create(firsttemp),first));
+            first:=ctemprefnode.create(firsttemp);
+          end;
+        count:=caddnode.create(addn,
+          caddnode.create(subn,last,first.getcopy),genintconstnode(1));
+        count:=cinlinenode.create(in_copy_x,false,
+          ccallparanode.create(ctypeconvnode.create_explicit(count,sinttype),
+            ccallparanode.create(first,ccallparanode.create(source,nil))));
+        if not assigned(firsttemp) then
+          exit(count);
+        addstatement(stat,cassignmentnode.create(ctemprefnode.create(restemp),count));
+        addstatement(stat,ctempdeletenode.create(firsttemp));
+        addstatement(stat,ctempdeletenode.create_normal_temp(restemp));
+        addstatement(stat,ctemprefnode.create(restemp));
       end;
 
 

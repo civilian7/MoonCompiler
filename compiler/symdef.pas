@@ -6804,6 +6804,14 @@ implementation
                 begin
                   hpc:=tconstsym(hp.defaultconstsym);
                   hs:='';
+                  if copy(hpc.realname,1,length(caller_info_prefix))=caller_info_prefix then
+                    case hpc.realname[length(caller_info_prefix)+1] of
+                      'L': hs:='CallerLineNumber';
+                      'F': hs:='CallerFileName';
+                      else
+                        hs:='CallerMemberName';
+                    end
+                  else
                   case hpc.consttyp of
                     constwresourcestring,
                     constwstring:

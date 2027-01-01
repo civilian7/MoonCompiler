@@ -18,4 +18,17 @@ The condition can use `E` and everything else that is visible. `raise` without a
 
 `when` is a word with this meaning only after the type of a handler; it stays an ordinary name elsewhere.
 
+## Several types
+
+```pascal
+except
+  on EFileNotFound, EPathNotFound do UseDefaults;
+  on E: EConvertError, ERangeError do ShowError(E.Message);
+end;
+```
+
+One handler for all of the types. `E` has the type of their nearest common ancestor. A condition behind `when` is for all of them.
+
+## Order
+
 Unlike a filter in C#, the condition is tested after the `finally` parts between the `raise` and this `try` have run.

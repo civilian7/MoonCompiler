@@ -264,6 +264,9 @@ interface
       already holds it and no explicit initializer assignment is needed }
     function is_zerobytes_const(p : tnode):boolean;
     function genconstsymtree(p : tconstsym) : tnode;
+    { the value of a parameter that a call at callpos leaves out: that of p, or
+      where the call is, for CallerMemberName and its relatives }
+    function gendefaultargument(p : tconstsym;const callpos : tfileposinfo) : tnode;
 
     function getbooleanvalue(p : tnode) : boolean;
 
@@ -407,6 +410,73 @@ implementation
           else
             result:=false;
         end;
+      end;
+
+
+    { the routine the code being compiled belongs to, as its source names it: a
+      lambda and a nested routine give the routine around them, the accessor of
+      a property gives the property }
+    function caller_member_name : string;
+      var
+        pi : tprocinfo;
+        pd : tprocdef;
+        i : longint;
+        sym : tsym;
+        pal : tpropaccesslist;
+      begin
+        result:='';
+        pi:=current_procinfo;
+        if not assigned(pi) then
+          exit;
+        while assigned(pi.parent) and
+           (pi.parent.procdef.localst.symtablelevel>main_program_level) do
+          pi:=pi.parent;
+        pd:=pi.procdef;
+        if pd.proctypeoption in [potype_proginit,potype_unitinit,potype_unitfinalize] then
+          exit(current_module.realmodulename^);
+        if (df_specialization in pd.defoptions) and assigned(pd.genericdef) and
+           (pd.genericdef.typ=procdef) then
+          pd:=tprocdef(pd.genericdef);
+        if not assigned(pd.procsym) then
+          exit;
+        result:=pd.procsym.realname;
+        i:=pos('$',result);
+        if i>1 then
+          result:=copy(result,1,i-1);
+        if not assigned(pd.struct) then
+          exit;
+        for i:=0 to pd.struct.symtable.symlist.count-1 do
+          begin
+            sym:=tsym(pd.struct.symtable.symlist[i]);
+            if (sym.typ=propertysym) and
+               ((tpropertysym(sym).getpropaccesslist(palt_write,pal) and
+                 (pal.firstsym^.sym=pd.procsym)) or
+                (tpropertysym(sym).getpropaccesslist(palt_read,pal) and
+                 (pal.firstsym^.sym=pd.procsym))) then
+              exit(sym.realname);
+          end;
+      end;
+
+
+    function gendefaultargument(p : tconstsym;const callpos : tfileposinfo) : tnode;
+      var
+        name : string;
+      begin
+        if copy(p.realname,1,length(caller_info_prefix))<>caller_info_prefix then
+          exit(genconstsymtree(p));
+        case p.realname[length(caller_info_prefix)+1] of
+          'L':
+            exit(genintconstnode(callpos.line));
+          'F':
+            begin
+              name:='';
+              if assigned(current_module) then
+                name:=extractfilename(current_module.sourcefiles.get_file_name(callpos.fileindex));
+            end;
+          else
+            name:=caller_member_name;
+        end;
+        result:=cstringconstnode.createstr(name);
       end;
 
 

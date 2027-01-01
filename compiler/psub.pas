@@ -43,6 +43,7 @@ interface
       private
         tempinfo_flags_map : TFPList;
         tempflags_swapped : boolean;
+        captures_converted : boolean;
         procedure swap_tempflags;
         function store_node_tempflags(var n: tnode; arg: pointer): foreachnoderesult;
         procedure CreateInlineInfo;
@@ -53,7 +54,6 @@ interface
         procedure setup_tempgen;
         procedure request_implicit_finally;
         procedure TransformNodeTree;
-        procedure convert_captured_syms;
         procedure generate_code_tree_converted;
       protected
         procedure generate_code_exceptfilters;
@@ -87,6 +87,8 @@ interface
         procedure printproc(pass:string);
         procedure generate_code;
         procedure generate_code_tree;
+        { loads captured variables from the objects that hold them }
+        procedure convert_captured_syms;
         procedure generate_exceptfilter(nestedpi: tcgprocinfo);
         procedure generate_exit_label(list: tasmlist); virtual;
         procedure resetprocdef;
@@ -183,7 +185,7 @@ implementation
 {$endif}
        { parser }
        scanner,gendef,
-       pbase,pexpr,pstatmnt,pdecl,pdecsub,pexports,pgenutil,pparautl,
+       pbase,pexpr,pstatmnt,pyield,pdecl,pdecsub,pexports,pgenutil,pparautl,
        { codegen }
        tgobj,cgbase,cgobj,hlcgobj,hlcgcpu,dbgbase,
 
@@ -484,8 +486,40 @@ implementation
               exit;
            end;
 
+         { "function F: T => Value;", and the same with a statement or a block in
+           braces }
+         if (current_scanner.token=_ARROW) and
+            (m_unleashed in current_settings.modeswitches) and
+            assigned(current_procinfo) and
+            (current_procinfo.procdef.proctypeoption in [potype_function,potype_procedure,
+              potype_operator,potype_constructor,potype_destructor]) then
+           begin
+             consume(_ARROW);
+             if current_scanner.token<>_BEGIN then
+               begin
+                 current_procinfo.parsing_main_block:=true;
+                 if (current_procinfo.procdef.proctypeoption in [potype_function,potype_operator]) and
+                    not is_void(current_procinfo.procdef.returndef) and
+                    (current_scanner.token<>_RAISE) then
+                   begin
+                     p:=value_statement(current_procinfo.procdef.returndef);
+                     do_typecheckpass(p);
+                   end
+                 else
+                   begin
+                     { "function F: T => raise E" has no result to set }
+                     if (current_scanner.token=_RAISE) and assigned(current_procinfo.procdef.funcretsym) then
+                       addsymref(current_procinfo.procdef.funcretsym);
+                     p:=single_statement;
+                   end;
+                 block:=cblocknode.create(cstatementnode.create(p,nil));
+                 init_main_block_syms(block);
+                 exit;
+               end;
+           end
+         else
          { parse const,types and vars }
-         read_declarations(islibrary);
+           read_declarations(islibrary);
 
          { do we have an assembler block without the po_assembler?
            we should allow this for Delphi compatibility (PFV), and in
@@ -2146,8 +2180,9 @@ implementation
         old_current_procinfo : tprocinfo;
       begin
         { do the conversion only if there haven't been any errors so far }
-        if ErrorCount<>0 then
+        if (ErrorCount<>0) or captures_converted then
           exit;
+        captures_converted:=true;
         old_current_procinfo:=current_procinfo;
         current_procinfo:=self;
         { process nested procedures }
@@ -3475,7 +3510,9 @@ implementation
          old_parse_generic,
          old_afterassignment,
          old_in_args: boolean;
-         recordtokens : boolean;
+         recordtokens,
+         arrow_body : boolean;
+         enumerator : tobjectdef;
       begin
          old_current_procinfo:=current_procinfo;
          old_block_type:=block_type;
@@ -3559,7 +3596,11 @@ implementation
              current_scanner.startrecordtokens(procdef.generictokenbuf);
            end;
 
+         returns_enumerable:=(m_unleashed in current_settings.modeswitches) and
+           assigned(iterator_element(procdef.returndef,enumerator));
+
          { parse the code ... }
+         arrow_body:=current_scanner.token=_ARROW;
          code:=block(current_module.islibrary);
 
          { inject destructured tuple param assignments at start of body }
@@ -3575,6 +3616,10 @@ implementation
 
          if recordtokens then
            begin
+             { nothing else ends the value of "function F: T => Value" when a
+               specialization reads it }
+             if arrow_body then
+               current_scanner.record_separator;
              { stop token recorder for generic template }
              current_scanner.stoprecordtokens;
 
@@ -3603,6 +3648,10 @@ implementation
 
              { Finish type checking pass }
              do_typecheckpass(code);
+
+             { a body with "yield" becomes a class }
+             if returns_enumerable then
+               finish_iterator(self);
 
              { rewrite any `async`/`await` into the future-impl factory call and
                the `__Await` method call (no-op without them) }

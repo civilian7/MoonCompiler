@@ -343,7 +343,9 @@ type
     { a lambda: X => X+1 }
     _ARROW,
     { a nullable type: Integer? }
-    _QUESTION
+    _QUESTION,
+    { a value of an iterator function }
+    _YIELD
   );
 
   { sub_expr(opmultiply) is need to get -1 ** 4 to be
@@ -712,7 +714,8 @@ var
       (str:'??'            ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'??='           ;special:true ;keyword:[m_none];op:NOTOKEN),
       (str:'=>'            ;special:true ;keyword:[m_none];op:NOTOKEN),
-      (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN)
+      (str:'?'             ;special:true ;keyword:[m_none];op:NOTOKEN),
+      (str:'YIELD'         ;special:false;keyword:[m_none];op:NOTOKEN)
   );
 
 

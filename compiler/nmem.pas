@@ -205,7 +205,7 @@ implementation
 {$ifdef i8086}
       cpuinfo,
 {$endif i8086}
-      htypechk,pass_1,ncal,nld,ncon,ncnv,cgbase,procinfo,widestr
+      htypechk,pass_1,ncal,nld,ncon,ncnv,nset,cgbase,procinfo,widestr
       ;
 
 {*****************************************************************************
@@ -1515,7 +1515,18 @@ implementation
          { a range node as array index can only appear in function calls, and
            those convert the range node into something else in
            tcallnode.gen_high_tree }
-         if (right.nodetype=rangen) then
+         if (right.nodetype=rangen) and is_dynamic_array(left.resultdef) and
+            not(nf_write in flags) and
+            (m_unleashed in current_settings.modeswitches) then
+           begin
+             { the value is a new array with these elements }
+             result:=slice_copy(left,trangenode(right).left,trangenode(right).right);
+             left:=nil;
+             trangenode(right).left:=nil;
+             trangenode(right).right:=nil;
+             firstpass(result);
+           end
+         else if (right.nodetype=rangen) then
            CGMessagePos(right.fileinfo,parser_e_illegal_expression)
          else if left.resultdef.typ=arraydef then
            result:=first_arraydef

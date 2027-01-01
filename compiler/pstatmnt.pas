@@ -64,7 +64,7 @@ implementation
        nutils,ngenutil,nbas,nadd,ncal,nmem,nset,ncnv,ncon,nld,nflw,ninl,nmat,
        { parser }
        scanner,
-       pbase,ptype,pexpr,plambda,nnullable,ptconst,pdecl,pdecsub,pparautl,procdefutil,
+       pbase,ptype,pexpr,pyield,plambda,nnullable,ptconst,pdecl,pdecsub,pparautl,procdefutil,
        { codegen }
        procinfo,cgbase,ncgutil,
        { assembler reader }
@@ -75,6 +75,7 @@ implementation
 
     function statement : tnode;forward;
     function defer_statement : tnode;forward;
+    function yield_statement : tnode;forward;
     function lock_statement(is_try: boolean) : tnode;forward;
     procedure rewrite_defers_in_block(var first: tnode; is_routine_body: boolean = false);forward;
 
@@ -1150,8 +1151,9 @@ implementation
           end;
 
         { one pattern for subj: a value, First..Last, a comparison (`>= 90`),
-          a class or interface type an object is tested for, or that with a
-          variable (`TButton var Button`) }
+          a class or interface type an object is tested for, that with a
+          variable (`TButton var Button`), or properties with patterns of their
+          own (`TButton (Enabled: True)`, `(X: 0, Y: > 1)`) }
         function parse_pattern(subj:tnode):tnode;
           var
             pattern : tnode;
@@ -1173,10 +1175,13 @@ implementation
                 do_typecheckpass(pattern);
                 exit(caddnode.create(op,subj.getcopy,pattern));
               end;
-            pattern:=comp_expr([ef_accept_equal]);
-            do_typecheckpass(pattern);
+            if at_property_pattern then
+              exit(parse_property_pattern(subj.getcopy,nil));
+            pattern:=pattern_expr([ef_accept_equal]);
             if current_scanner.token=_VAR then
               result:=parse_type_pattern_var(subj.getcopy,pattern)
+            else if (current_scanner.token=_LKLAMMER) and (pattern.nodetype in [typen,loadvmtaddrn]) then
+              result:=parse_property_pattern(subj.getcopy,pattern)
             else if is_type_pattern(subj,pattern) then
               result:=cisnode.create(subj.getcopy,pattern)
             else
@@ -1194,7 +1199,8 @@ implementation
           { tuple pattern with potential _ wildcards }
           if has_subject and (current_scanner.token=_LKLAMMER) and
              assigned(subject.resultdef) and (subject.resultdef.typ=recorddef) and
-             (df_tuple in subject.resultdef.defoptions) then
+             (df_tuple in subject.resultdef.defoptions) and
+             not at_property_pattern then
             begin
               consume(_LKLAMMER);
               fieldcount:=0;
@@ -4340,7 +4346,8 @@ implementation
       var
          p_try_block,p_finally_block,first,last,
          p_default,p_specific,hp : tnode;
-         ot : tDef;
+         ot,
+         first_type : tDef;
          sym : tlocalvarsym;
          old_block_type : tblock_type;
          excepTSymtable : TSymtable;
@@ -4355,11 +4362,13 @@ implementation
          statements : tstatementnode;
          resultvar : ttempcreatenode;
          tryblockst : tblocksymtable;
-         { "on E: T when Condition do": the first one and all handlers after it
-           become one handler, which tests them in turn and raises the exception
-           again if none is the one }
+         { "on E: T when Condition do" and "on E: T1, T2 do": the first one and
+           all handlers after it become one handler, which tests them in turn and
+           raises the exception again if none is the one }
          guarded : array of record
            typ : tdef;
+           { the types behind the first one: "on EA, EB do" }
+           others : array of tdef;
            symtable : tblocksymtable;
            sym : tlocalvarsym;
            condition,
@@ -4367,6 +4376,8 @@ implementation
          end;
          guardedtable : tsymtable;
          guardedpos : tfileposinfo;
+         { the types behind the first one of the handler being read }
+         more_types : array of tdef;
 
       function parse_guard : tnode;
         begin
@@ -4381,6 +4392,37 @@ implementation
             inserttypeconv(result,pasbool1type);
         end;
 
+      { the class both are or descend from }
+      function common_class(a,b:tdef):tdef;
+        begin
+          if a.typ=errordef then
+            exit(b);
+          result:=a;
+          if b.typ=errordef then
+            exit;
+          while assigned(tobjectdef(result).childof) and not def_is_related(tobjectdef(b),tobjectdef(result)) do
+            result:=tobjectdef(result).childof;
+        end;
+
+      { ", T2, T3" behind the type of a handler; def becomes the class they share }
+      procedure parse_more_types(var def:tdef);
+        var
+          hdef : tdef;
+        begin
+          more_types:=nil;
+          if not(m_unleashed in current_settings.modeswitches) then
+            exit;
+          while try_to_consume(_COMMA) do
+            begin
+              single_type(hdef,[]);
+              check_type_valid(hdef);
+              setlength(more_types,length(more_types)+1);
+              more_types[high(more_types)]:=hdef;
+              if (hdef.typ<>errordef) and (def.typ<>errordef) then
+                def:=common_class(def,hdef);
+            end;
+        end;
+
       { the handler for guarded; value: where the value of a try expression goes }
       function guarded_handler(value:ttempcreatenode):tnode;
 
@@ -4393,14 +4435,26 @@ implementation
           end;
 
         var
-          i : longint;
+          i,j : longint;
           caught : tlocalvarsym;
+          catch_type : tdef;
           code,
           test,
           block : tnode;
           stat : tstatementnode;
         begin
           caught:=tlocalvarsym(guardedtable.symlist[0]);
+          { an exception none of the handlers is for goes past this one without
+            being caught and raised again }
+          catch_type:=class_tobject;
+          if not assigned(p_default) then
+            begin
+              catch_type:=guarded[0].sym.vardef;
+              for i:=1 to high(guarded) do
+                catch_type:=common_class(catch_type,guarded[i].sym.vardef);
+              if catch_type.typ=errordef then
+                catch_type:=class_tobject;
+            end;
           if assigned(p_default) then
             code:=store(p_default)
           else
@@ -4411,9 +4465,16 @@ implementation
               begin
                 block:=internalstatements(stat);
                 addstatement(stat,cassignmentnode.create(cloadnode.create(sym,symtable),
-                  ctypeconvnode.create_explicit(cloadnode.create(caught,guardedtable),typ)));
+                  ctypeconvnode.create_explicit(cloadnode.create(caught,guardedtable),sym.vardef)));
                 test:=cisnode.create(cloadnode.create(caught,guardedtable),
                   cloadvmtaddrnode.create(ctypenode.create(typ)));
+                for j:=0 to high(others) do
+                  begin
+                    test:=caddnode.create(orn,test,
+                      cisnode.create(cloadnode.create(caught,guardedtable),
+                        cloadvmtaddrnode.create(ctypenode.create(others[j]))));
+                    include(taddnode(test).addnodeflags,anf_short_bool);
+                  end;
                 body:=store(body);
                 if assigned(condition) then
                   begin
@@ -4432,7 +4493,7 @@ implementation
               end;
           result:=connode.create(nil,code);
           result.fileinfo:=guardedpos;
-          tonnode(result).excepttype:=class_tobject;
+          tonnode(result).excepttype:=tobjectdef(catch_type);
           tonnode(result).exceptsymtable:=guardedtable;
         end;
 
@@ -4446,7 +4507,7 @@ implementation
         end;
 
       { a handler after the first one with a condition }
-      procedure read_guarded;
+      procedure read_guarded(first_type:tdef);
         var
           n : longint;
           st : tblocksymtable;
@@ -4461,7 +4522,8 @@ implementation
           local.varstate:=vs_readwritten;
           st.insertsym(local);
           symtablestack.push(st);
-          guarded[n].typ:=ot;
+          guarded[n].typ:=first_type;
+          guarded[n].others:=more_types;
           guarded[n].symtable:=st;
           guarded[n].sym:=local;
           guarded[n].condition:=parse_guard;
@@ -4569,6 +4631,8 @@ implementation
                             begin
                               single_type(ot,[]);
                               check_type_valid(ot);
+                              first_type:=ot;
+                              parse_more_types(ot);
                               sym:=clocalvarsym.create(objrealname,vs_value,ot,[]);
                             end
                           else
@@ -4602,9 +4666,11 @@ implementation
                                  { create dummy symbol so we don't need a special
                                  case in ncgflw, and so that we always know the
                                  type }
+                               first_type:=ot;
+                               parse_more_types(ot);
                                sym:=clocalvarsym.create('$exceptsym',vs_value,ot,[]);
                             end;
-                          if (length(guarded)>0) or
+                          if (length(guarded)>0) or (length(more_types)>0) or
                              ((m_unleashed in current_settings.modeswitches) and
                               (current_scanner.token=_ID) and (current_scanner.pattern='WHEN')) then
                             begin
@@ -4615,7 +4681,7 @@ implementation
                                   guardedtable.defowner:=current_procinfo.procdef;
                                   guardedtable.insertsym(clocalvarsym.create('$caught',vs_value,class_tobject,[]));
                                 end;
-                              read_guarded;
+                              read_guarded(first_type);
                               sym.free;
                               if not try_to_consume(_SEMICOLON) then
                                 break;
@@ -5203,7 +5269,10 @@ implementation
             required for late-bound Variant members to produce a value. }
           old_afterassignment:=afterassignment;
           afterassignment:=true;
-          result:=expr(true);
+          if at_collection(def) then
+            result:=parse_collection(def)
+          else
+            result:=expr(true);
           getprocvardef:=nil;
           getfuncrefdef:=nil;
           afterassignment:=old_afterassignment;
@@ -5392,8 +5461,19 @@ implementation
                         cloadnode.create(tcsym, tcsym.owner));
                       exit;
                     end;
+                  autofree_active := (sc.count = 1) and
+                    (m_unleashed in current_settings.modeswitches) and
+                    try_to_consume_autofree(hdef);
                   initexpr := inline_init_expr(hdef);
-                  if sc.count = 1 then
+                  if autofree_active then
+                    begin
+                      tabstractnormalvarsym(sc[0]).varstate := vs_initialised;
+                      do_typecheckpass(initexpr);
+                      result := build_classic_autofree(
+                        cloadnode.create(tsym(sc[0]), tsym(sc[0]).owner),
+                        initexpr);
+                    end
+                  else if sc.count = 1 then
                     begin
                       tabstractnormalvarsym(sc[0]).varstate := vs_initialised;
                       result := cassignmentnode.create(
@@ -6308,7 +6388,7 @@ implementation
          starttoken:=current_scanner.token;
          if starttoken=_ID then
            case current_scanner.idtoken of
-             _MATCH,_LOCK,_TRYLOCK,_DEFER:
+             _MATCH,_LOCK,_TRYLOCK,_DEFER,_YIELD:
                if soft_keyword_ahead(current_scanner.idtoken,true) then
                  starttoken:=current_scanner.idtoken;
              else
@@ -6535,6 +6615,8 @@ implementation
              code:=raise_statement;
            _DEFER :
              code:=defer_statement;
+           _YIELD :
+             code:=yield_statement;
            _LOCK :
              code:=lock_statement(false);
            _TRYLOCK :
@@ -7386,6 +7468,23 @@ implementation
           result:=cerrornode.create
         else
           result:=cdefernode.create(body);
+      end;
+
+
+    { yield Value: the next element of the sequence an iterator function returns }
+    function yield_statement : tnode;
+      var
+        value: tnode;
+        element: tdef;
+        enumerator: tobjectdef;
+      begin
+        consume(_YIELD);
+        element:=iterator_element(current_procinfo.procdef.returndef,enumerator);
+        if at_collection(element) then
+          value:=parse_collection(element)
+        else
+          value:=comp_expr([ef_accept_equal]);
+        result:=create_yield(value);
       end;
 
 

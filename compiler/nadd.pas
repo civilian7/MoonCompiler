@@ -2740,11 +2740,44 @@ const
       end;
 
 
+    { the first field "=" has no meaning for, '' when all can be compared }
+    function field_without_comparison(recdef:trecorddef):string;
+      var
+        i : longint;
+        sym : tsym;
+        def : tdef;
+      begin
+        result:='';
+        if recdef.isunion then
+          exit('variant part');
+        for i:=0 to recdef.symtable.symlist.count-1 do
+          begin
+            sym:=tsym(recdef.symtable.symlist[i]);
+            if (sym.typ<>fieldvarsym) or (sp_static in sym.symoptions) then
+              continue;
+            def:=tfieldvarsym(sym).vardef;
+            if (def.typ in [filedef,formaldef]) or is_object(def) or
+               ((def.typ=arraydef) and not is_dynamic_array(def) and
+                not(m_array_equality in current_settings.modeswitches)) then
+              exit(sym.realname);
+          end;
+      end;
+
+
     function taddnode.pass_typecheck:tnode;
       var
+        fieldname : string;
         rawbytestringconcat,
         lefttypedansiliteral,
         righttypedansiliteral: boolean;
+
+      function has_own_operator: boolean;
+        var
+          p : tnode;
+        begin
+          p:=self;
+          result:=isbinaryoverloaded(p,[ocf_check_only]);
+        end;
 
       function is_rawbytestring_concat_operand(n: tnode): boolean;
         begin
@@ -2841,6 +2874,30 @@ const
                 right.free; right:=nil;
                 result:=cordconstnode.create(ord(nodetype=unequaln),pasbool1type,false);
               end;
+            exit;
+          end;
+        { two records of the same type without an operator of their own: field by
+          field }
+        if (nodetype in [equaln,unequaln]) and
+           (m_unleashed in current_settings.modeswitches) and
+           assigned(left.resultdef) and assigned(right.resultdef) and
+           (left.resultdef.typ=recorddef) and
+           equal_defs(left.resultdef,right.resultdef) and
+           not is_nullable(left.resultdef) and
+           not has_own_operator then
+          begin
+            fieldname:=field_without_comparison(trecorddef(left.resultdef));
+            if fieldname<>'' then
+              begin
+                Message2(type_e_record_not_comparable,left.resultdef.typename,fieldname);
+                exit(cerrornode.create);
+              end;
+            set_varstate(left,vs_read,[vsf_must_be_valid]);
+            set_varstate(right,vs_read,[vsf_must_be_valid]);
+            result:=build_tuple_comparison(left,right,nodetype);
+            left:=nil;
+            right:=nil;
+            typecheckpass(result);
             exit;
           end;
         { tuple lexicographic ordering: < <= > >= }

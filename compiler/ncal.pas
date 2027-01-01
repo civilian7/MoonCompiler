@@ -5129,8 +5129,8 @@ implementation
              begin
                if not assigned(tparavarsym(procdefinition.paras[paraidx]).defaultconstsym) then
                 internalerror(200212142);
-               left:=ccallparanode.create(genconstsymtree(
-                   tconstsym(tparavarsym(procdefinition.paras[paraidx]).defaultconstsym)),left);
+               left:=ccallparanode.create(gendefaultargument(
+                   tconstsym(tparavarsym(procdefinition.paras[paraidx]).defaultconstsym),fileinfo),left);
                { set correct callnode }
                tcallparanode(left).callnode:=self;
                { Ignore vs_hidden parameters }
