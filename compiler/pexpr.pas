@@ -111,7 +111,9 @@ interface
     { reads "autofree" if it is the keyword before a value of the type def }
     function try_to_consume_autofree(def:tdef):boolean;
     { lhs := rhs, and lhs is freed at the end of its scope }
-    function build_classic_autofree(lhs,rhs:tnode):tnode;
+    { assigns the new object rhs to the variable lhs and frees it at the end of
+      the routine, or of the block that is parsed with in_block }
+    function build_classic_autofree(lhs,rhs:tnode;in_block:boolean=false):tnode;
 
     { whether a bracket list that makes an object of the class def follows }
     function at_collection(def:tdef):boolean;
@@ -1114,9 +1116,9 @@ implementation
         has_range:=assigned(elementdef);
         if not has_range then
           elementdef:=element_of(addsym,false)
-        else if is_class(elementdef) then
+        else if is_class(elementdef) or is_interface(elementdef) then
           { one by one: if the next one cannot be created, the list that owns
-            its elements has those before it }
+            its elements, or references to them, has those before it }
           has_range:=false;
         ok:=assigned(addsym) and assigned(create_sym);
         if not ok then
@@ -3501,6 +3503,34 @@ implementation
       end;
 
 
+    { whether an assignment to a variable of def can free a dynamic array }
+    function may_free_array(def: tdef): boolean;
+      begin
+        result:=is_managed_type(def) and (def.typ<>stringdef);
+      end;
+
+
+    { n is in a dynamic array: holds on to that array, which the assignment to
+      an earlier target can take the last reference of }
+    procedure keep_array_of(var n: tnode; var stmt: tstatementnode; temps: tfplist);
+      begin
+        case n.nodetype of
+          subscriptn:
+            if not is_implicit_pointer_object_type(tsubscriptnode(n).left.resultdef) then
+              keep_array_of(tsubscriptnode(n).left,stmt,temps);
+          typeconvn:
+            keep_array_of(ttypeconvnode(n).left,stmt,temps);
+          vecn:
+            if is_dynamic_array(tvecnode(n).left.resultdef) then
+              hoist_swap_value(tvecnode(n).left,stmt,temps)
+            else if tvecnode(n).left.resultdef.typ=arraydef then
+              keep_array_of(tvecnode(n).left,stmt,temps);
+          else
+            ;
+        end;
+      end;
+
+
     { emit the hoist code for one operand }
     function is_weak_swap_field(n: tnode): boolean; inline;
       begin
@@ -3741,7 +3771,8 @@ implementation
         tmp : ttempcreatenode;
         temps : tfplist;
         i : longint;
-        ok : boolean;
+        ok,
+        keep : boolean;
       begin
         setlength(ops,targets.count);
         ok:=true;
@@ -3768,9 +3799,15 @@ implementation
         tmp:=ctempcreatenode.create(initexpr.resultdef,initexpr.resultdef.size,tt_persistent,false);
         addstatement(stmt,tmp);
         addstatement(stmt,cassignmentnode.create(ctemprefnode.create(tmp),initexpr));
+        keep:=false;
         for i:=0 to targets.count-1 do
           if assigned(targets[i]) then
-            prepare_swap_operand(ops[i],stmt,temps,true);
+            begin
+              if keep and not assigned(ops[i].prop) then
+                keep_array_of(ops[i].n,stmt,temps);
+              prepare_swap_operand(ops[i],stmt,temps,true);
+              keep:=keep or assigned(ops[i].prop) or may_free_array(ops[i].def);
+            end;
         for i:=0 to targets.count-1 do
           if assigned(targets[i]) then
             addstatement(stmt,swap_operand_write(ops[i],
@@ -3778,7 +3815,7 @@ implementation
         for i:=temps.count-1 downto 0 do
           addstatement(stmt,ctempdeletenode.create(ttempcreatenode(temps[i])));
         temps.free;
-        addstatement(stmt,ctempdeletenode.create_normal_temp(tmp));
+        addstatement(stmt,ctempdeletenode.create(tmp));
         { the operand templates were only copied from }
         for i:=0 to targets.count-1 do
           ops[i].n.free;
@@ -7540,7 +7577,13 @@ implementation
                      else
                        elemdef:=cshortstringtype;
                    end;
-                 if elemdef<>exprs[i].resultdef then
+                 if is_array_constructor(elemdef) then
+                   begin
+                     { a dynamic array, as for a variable with this value }
+                     elemdef:=inline_inferred_def(exprs[i],true);
+                     inserttypeconv(exprs[i],elemdef);
+                   end
+                 else if elemdef<>exprs[i].resultdef then
                    begin
                      exprs[i]:=ctypeconvnode.create_internal(exprs[i],elemdef);
                      typecheckpass(exprs[i]);
@@ -7616,7 +7659,13 @@ implementation
                    else
                      elemdef:=cshortstringtype;
                  end;
-               if elemdef<>exprs[i].resultdef then
+               if is_array_constructor(elemdef) then
+                 begin
+                   { a dynamic array, as for a variable with this value }
+                   elemdef:=inline_inferred_def(exprs[i],true);
+                   inserttypeconv(exprs[i],elemdef);
+                 end
+               else if elemdef<>exprs[i].resultdef then
                  begin
                    exprs[i]:=ctypeconvnode.create_internal(exprs[i],elemdef);
                    typecheckpass(exprs[i]);
@@ -9790,7 +9839,7 @@ implementation
       end;
 
 
-    function build_classic_autofree(lhs, rhs: tnode): tnode;
+    function build_classic_autofree(lhs, rhs: tnode; in_block: boolean): tnode;
       var
         vsdef        : tdef;
         free_sym     : tsym;
@@ -9837,7 +9886,7 @@ implementation
         // rewrites (try-body, nested begin..end, with-body) must skip it;
         // only the routine's main begin..end captures it
         defer_node := cdefernode.create(free_guarded);
-        defer_node.var_scope := true;
+        defer_node.var_scope := not in_block;
         addstatement(chain_stat, defer_node);
         result := chain_block;
       end;

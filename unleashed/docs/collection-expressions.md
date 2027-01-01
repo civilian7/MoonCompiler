@@ -9,7 +9,7 @@ var Ports: TDictionary<string, Integer> := ['http': 80, 'https': 443];
 ListBox.Items.AddStrings(['a', 'b']);
 ```
 
-The type comes from where the brackets go: a declared variable, an assignment, a parameter, a result. For a class the object is created with its constructor without parameters, and the elements are added with `Add` or `AddRange`; the variable owns it like any object that was created with `Create`. `autofree` frees it at the end of the scope:
+The type comes from where the brackets go: a declared variable, an assignment, a parameter that is an array, a result. For a class the object is created with its constructor without parameters, and the elements are added with `Add` or `AddRange`; the variable owns it like any object that was created with `Create`. `autofree` frees it at the end of the scope:
 
 ```pascal
 var Ids: TList<Integer> := autofree [1, 2, 3];

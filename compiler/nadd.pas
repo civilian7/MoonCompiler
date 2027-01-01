@@ -2596,6 +2596,27 @@ const
       end;
 
 
+    { the field fsym of n as an operand of "=": what a field that holds a
+      routine is set to, without calling it }
+    function field_to_compare(fsym:tfieldvarsym;n:tnode):tnode;
+      var
+        def : tdef;
+      begin
+        result:=csubscriptnode.create(fsym,n.getcopy);
+        def:=fsym.vardef;
+        if (def.typ<>procvardef) and not is_invokable(def) then
+          exit;
+        include(result.flags,nf_load_procvar);
+        typecheckpass(result);
+        if (def.typ=procvardef) and not tprocvardef(def).is_addressonly then
+          { the routine and its object or frame }
+          result:=ctypeconvnode.create_internal(result,search_system_type('TMETHOD').typedef)
+        else
+          result:=ctypeconvnode.create_internal(result,voidpointertype);
+        include(result.flags,nf_load_procvar);
+      end;
+
+
     { builds a field-by-field equality/inequality chain for two tuple
       records of identical shape; expects l and r already typechecked }
     function build_tuple_eq_chain(l,r:tnode;wantequal:boolean):tnode;
@@ -2615,8 +2636,8 @@ const
             if sym.typ<>fieldvarsym then
               continue;
             fsym:=tfieldvarsym(sym);
-            subl:=csubscriptnode.create(fsym,l.getcopy);
-            subr:=csubscriptnode.create(fsym,r.getcopy);
+            subl:=field_to_compare(fsym,l);
+            subr:=field_to_compare(fsym,r);
             if wantequal then
               cmp:=caddnode.create(equaln,subl,subr)
             else

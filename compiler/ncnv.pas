@@ -3066,6 +3066,8 @@ implementation
       psym_mapping = ^tsym_mapping;
 
 
+    procedure replace_self_sym_in(var n:tnode;arg:pointer);forward;
+
     function replace_self_sym(var n:tnode;arg:pointer):foreachnoderesult;
       var
         mapping : psym_mapping absolute arg;
@@ -3087,8 +3089,17 @@ implementation
                   end;
                 typecheckpass(n);
               end;
-          end;
+          end
+        else if (n.nodetype=calln) and assigned(tcallnode(n).call_self_node) then
+          { the Self of an inherited call; foreachnode does not come by }
+          replace_self_sym_in(tcallnode(n).call_self_node,arg);
         result:=fen_true;
+      end;
+
+
+    procedure replace_self_sym_in(var n:tnode;arg:pointer);
+      begin
+        foreachnodestatic(pm_preprocess,n,@replace_self_sym,arg);
       end;
 
 

@@ -645,6 +645,48 @@ implementation
       end;
 
 
+    { whether n gives the variable or field arg another value, or its address away }
+    function gives_new_value(var n: tnode; arg: pointer): foreachnoderesult;
+
+      function is_it(p: tnode): boolean;
+        begin
+          while p.nodetype in [typeconvn,addrn] do
+            p:=tunarynode(p).left;
+          result:=p.isequal(tnode(arg));
+        end;
+
+      var
+        para: tnode;
+      begin
+        result:=fen_false;
+        case n.nodetype of
+          assignn:
+            if is_it(tassignmentnode(n).left) then
+              result:=fen_norecurse_true;
+          callparan:
+            if assigned(tcallparanode(n).left) and
+               ((tcallparanode(n).left.nodetype in [typeconvn,addrn]) or
+                not assigned(tcallparanode(n).parasym) or
+                (tcallparanode(n).parasym.varspez in [vs_var,vs_out])) and
+               is_it(tcallparanode(n).left) then
+              result:=fen_norecurse_true;
+          inlinen:
+            if tinlinenode(n).inlinenumber in [in_setlength_x,in_insert_x_y_z,in_delete_x_y_z,in_finalize_x] then
+              begin
+                para:=tinlinenode(n).left;
+                while assigned(para) and (para.nodetype=callparan) do
+                  begin
+                    if is_it(tcallparanode(para).left) then
+                      exit(fen_norecurse_true);
+                    para:=tcallparanode(para).right;
+                  end;
+              end;
+          else
+            ;
+        end;
+      end;
+
+
     function create_array_for_in_loop(hloopvar, hloopbody, expr: tnode): tnode;
       var
         loopstatement, loopbodystatement: tstatementnode;
@@ -685,7 +727,10 @@ implementation
               end;
           end;
 
-        if (node_complexity(expression) > 1) and
+        { a dynamic array that the body replaces: the loop goes on with the one it began with, as in Delphi }
+        if ((node_complexity(expression) > 1) or
+            (is_dynamic_array(expression.resultdef) and (expression.nodetype in [loadn,subscriptn]) and
+             foreachnodestatic(hloopbody,@gives_new_value,expression))) and
           not(is_open_array(expression.resultdef)) and not(is_array_of_const(expression.resultdef)) then
           begin
             { create a temp variable for expression }

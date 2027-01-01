@@ -5085,6 +5085,7 @@ implementation
         first_nonnil : tnode;
         elemdef : tdef;
         dyndef : tarraydef;
+        literals : TFPObjectList;
       begin
         first_nonnil := nil;
         if assigned(arrconstr.left) then
@@ -5128,11 +5129,25 @@ implementation
           end
         else if is_char(arrconstr.left.resultdef) or
                 is_conststring_array(arrconstr.left.resultdef) then
-          elemdef := getansistringdef
+          begin
+            { literals are of the default string type, as in `var S := 'a'` }
+            if m_default_unicodestring in current_settings.modeswitches then
+              elemdef := cunicodestringtype
+            else
+              elemdef := getansistringdef;
+          end
         else if is_boolean(arrconstr.left.resultdef) then
           elemdef := pasbool8type
         else if is_integer(arrconstr.left.resultdef) then
-          elemdef := s32inttype
+          begin
+            { an Integer, or the wider type that takes every element }
+            literals := TFPObjectList.create(false);
+            literals.add(arrconstr);
+            elemdef := infer_literals_elemdef(literals);
+            literals.free;
+            if not assigned(elemdef) or (is_integer(elemdef) and (elemdef.size < 4)) then
+              elemdef := s32inttype;
+          end
         else if is_enum(arrconstr.left.resultdef) then
           elemdef := arrconstr.left.resultdef
         else if arrconstr.left.resultdef.typ = floatdef then
@@ -5367,7 +5382,7 @@ implementation
                       cloadnode.create(destruct_var, destruct_var.owner),
                       csubscriptnode.create(fieldsyms[j], ctemprefnode.create(tempnode))));
                 end;
-              addstatement(laststmt, ctempdeletenode.create_normal_temp(tempnode));
+              addstatement(laststmt, ctempdeletenode.create(tempnode));
               result:=wrap_inline_managed_lifetimes(blk,destruct_syms);
             finally
               destruct_syms.free;
@@ -5471,7 +5486,7 @@ implementation
                       do_typecheckpass(initexpr);
                       result := build_classic_autofree(
                         cloadnode.create(tsym(sc[0]), tsym(sc[0]).owner),
-                        initexpr);
+                        initexpr, true);
                     end
                   else if sc.count = 1 then
                     begin

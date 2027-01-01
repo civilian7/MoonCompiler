@@ -60,8 +60,8 @@ A bare `[...]` on the right of an inferred `var` builds a **dynamic array** (`ar
 
 | First element | Inferred element type |
 |---|---|
-| string / char literal | `AnsiString` |
-| integer literal | `LongInt` |
+| string / char literal | `string` |
+| integer | `LongInt`, or the wider type that takes every element |
 | float literal | `Double` |
 | boolean literal | `Boolean` |
 | enum / class / pointer | itself |
@@ -69,21 +69,21 @@ A bare `[...]` on the right of an inferred `var` builds a **dynamic array** (`ar
 
 ```pascal
 var ints := [1, 2, 1_000_000];       // array of LongInt
-var names := ['ada', 'bob', 'carol']; // array of AnsiString
+var names := ['ada', 'bob', 'carol']; // array of string
 var flags := [true, false];           // array of Boolean
 var empty := [];                      // array of AnsiString (hint)
 ```
 
-Every later element must be assignable to `T`; a mismatch is a compile error (`['aaa', 1]` reports `Incompatible types: got "ShortInt" expected "AnsiString"`). For mixed bags use `array of Variant` explicitly.
+Every later element must be assignable to `T`; a mismatch is a compile error (`['aaa', 1]` reports `Incompatible types: got "ShortInt" expected "UnicodeString"`). For mixed bags use `array of Variant` explicitly.
 
-**Caveat - integer literals infer `LongInt` by category, not by value.** `var big := [5000000000, 1]` infers `array of LongInt` and **truncates** `5000000000` to `705032704` - the only trace is a compile-time range-check warning. When a bare-literal array must hold values past `LongInt`, pin the type: `var big: array of int64 := [5000000000, 1];`. (The `for var n in [...]` path is different - it widens to fit every element; see below.)
+Integers keep their width: `var big := [1, 5000000000]` and `var ids := [AnInt64]` are arrays of `Int64`.
 
 ## For-loop variables
 
 ```pascal
 for var i := 0 to 9 do writeln(i);       // i: LongInt (from the bound)
 for var ch in 'hello' do writeln(ch);    // ch: Char
-for var s in ['abc', 'longer'] do        // s: AnsiString (every element kept fully)
+for var s in ['abc', 'longer'] do        // s: string (every element kept fully)
   writeln(s);
 ```
 

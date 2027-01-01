@@ -1268,6 +1268,14 @@ implementation
                               if has_node_of_type(TStatementNode(p).left, NodeStripTerminators) then
                                 Break;
 
+                              { the value of the block gives the block its type,
+                                also where it is never reached: an inlined function
+                                that only raises }
+                              if not Assigned(p.Next) and
+                                Assigned(p.left.resultdef) and
+                                not is_void(p.left.resultdef) then
+                                Break;
+
                               last := p;
                               p := TStatementNode(p.Next);
                             end;

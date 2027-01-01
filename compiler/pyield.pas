@@ -312,6 +312,9 @@ function transform_jump(var n:tnode;arg:pointer):foreachnoderesult;
   end;
 
 
+procedure collect_use_in(var n:tnode;arg:pointer);forward;
+procedure convert_node_in(var n:tnode;arg:pointer);forward;
+
 function collect_use(var n:tnode;arg:pointer):foreachnoderesult;
   var
     iterator : titerator absolute arg;
@@ -332,6 +335,10 @@ function collect_use(var n:tnode;arg:pointer):foreachnoderesult;
           if iterator.forcehoist then
             variable^.hoist:=true;
         end;
+      calln:
+        { an inherited call takes its Self from here; foreachnode does not come by }
+        if assigned(tcallnode(n).call_self_node) then
+          collect_use_in(tcallnode(n).call_self_node,arg);
       tempcreaten,
       temprefn,
       tempdeleten:
@@ -369,6 +376,11 @@ function find_result(var n:tnode;arg:pointer):foreachnoderesult;
       end;
   end;
 
+
+procedure collect_use_in(var n:tnode;arg:pointer);
+begin
+  foreachnodestatic(pm_postprocess,n,@collect_use,arg);
+end;
 
 function convert_node(var n:tnode;arg:pointer):foreachnoderesult;
   var
@@ -411,6 +423,9 @@ function convert_node(var n:tnode;arg:pointer):foreachnoderesult;
               result:=fen_norecurse_true;
             end;
         end;
+      calln:
+        if assigned(tcallnode(n).call_self_node) then
+          convert_node_in(tcallnode(n).call_self_node,arg);
       temprefn:
         begin
           temp:=iterator.find_temp(ttempbasenode(n).tempinfo);
@@ -479,6 +494,11 @@ function convert_node(var n:tnode;arg:pointer):foreachnoderesult;
         ;
     end;
     current_filepos:=oldpos;
+  end;
+
+procedure convert_node_in(var n:tnode;arg:pointer);
+  begin
+    foreachnodestatic(pm_postprocess,n,@convert_node,arg);
   end;
 
 
@@ -692,9 +712,18 @@ procedure titerator.scan(n:tnode);
       whilerepeatn:
         begin
           new_run;
-          use(twhilerepeatnode(n).left);
+          if lnf_testatbegin in twhilerepeatnode(n).loopflags then
+            use(twhilerepeatnode(n).left);
           scan(twhilerepeatnode(n).right);
           scan(twhilerepeatnode(n).t1);
+          if not(lnf_testatbegin in twhilerepeatnode(n).loopflags) then
+            begin
+              { until reads the variables of the body, and comes after any part of it with a Continue }
+              new_run;
+              forcehoist:=true;
+              use(twhilerepeatnode(n).left);
+              forcehoist:=false;
+            end;
           new_run;
         end;
       casen:
@@ -1183,6 +1212,31 @@ procedure titerator.generate_methods;
         end;
     end;
 
+  { the variables are empty again, as in an iterator that was just made }
+  procedure clear_locals(var statements:tstatementnode);
+    var
+      i : longint;
+      variable : pvaruse;
+      def : tdef;
+    begin
+      for i:=0 to vars.count-1 do
+        begin
+          variable:=pvaruse(vars[i]);
+          if (variable^.sym.typ<>localvarsym) or
+             not assigned(variable^.newsym) or
+             (variable^.newsym.typ<>fieldvarsym) then
+            continue;
+          def:=tfieldvarsym(variable^.newsym).vardef;
+          if is_managed_type(def) then
+            addstatement(statements,cnodeutils.finalize_data_node(
+              self_field(target,tfieldvarsym(variable^.newsym))));
+          addstatement(statements,ccallnode.createintern('fpc_zeromem',
+            ccallparanode.create(genintconstnode(tstoreddef(def).size),
+            ccallparanode.create(caddrnode.create_internal(
+              self_field(target,tfieldvarsym(variable^.newsym))),nil))));
+        end;
+    end;
+
   var
     mpi : tcgprocinfo;
     mpd : tprocdef;
@@ -1212,6 +1266,7 @@ procedure titerator.generate_methods;
     if regions.count>0 then
       addstatement(statements,leave_to(0));
     copy_parameters(statements,find_self(mpd),false);
+    clear_locals(statements);
     addstatement(statements,cassignmentnode.create(self_field(mpd,statefield),int_const(state_start)));
     end_code(mpi,body);
 

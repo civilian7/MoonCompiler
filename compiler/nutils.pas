@@ -1695,6 +1695,7 @@ implementation
         firsttemp,
         restemp : ttempcreatenode;
         count : tnode;
+        clamp : boolean;
       begin
         typecheckpass(source);
         typecheckpass(first);
@@ -1714,8 +1715,21 @@ implementation
               ccallparanode.create(cordconstnode.create(high(longint),s32inttype,false),
                 ccallparanode.create(first,ccallparanode.create(source,nil)))));
           end;
+        { Copy takes a start before a string as its first character, and would
+          go on for as many characters as were asked for }
+        clamp:=(source.resultdef.typ=stringdef) or is_pwidechar(source.resultdef) or is_pchar(source.resultdef);
+        if clamp and (first.nodetype=ordconstn) then
+          begin
+            if tordconstnode(first).value<1 then
+              begin
+                first.free;
+                first:=genintconstnode(1);
+                typecheckpass(first);
+              end;
+            clamp:=false;
+          end;
         firsttemp:=nil;
-        if might_have_sideeffects(first,[]) then
+        if clamp or might_have_sideeffects(first,[]) then
           begin
             result:=internalstatements(stat);
             restemp:=ctempcreatenode.create(source.resultdef,source.resultdef.size,tt_persistent,true);
@@ -1723,6 +1737,10 @@ implementation
             firsttemp:=ctempcreatenode.create(sinttype,sinttype.size,tt_persistent,true);
             addstatement(stat,firsttemp);
             addstatement(stat,cassignmentnode.create(ctemprefnode.create(firsttemp),first));
+            if clamp then
+              addstatement(stat,cifnode.create(
+                caddnode.create(ltn,ctemprefnode.create(firsttemp),genintconstnode(1)),
+                cassignmentnode.create(ctemprefnode.create(firsttemp),genintconstnode(1)),nil));
             first:=ctemprefnode.create(firsttemp);
           end;
         count:=caddnode.create(addn,

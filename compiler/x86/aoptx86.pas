@@ -412,6 +412,9 @@ unit aoptx86;
         function TryCMOVConst(p, start, stop: tai; var Count: LongInt): Boolean;
         function InitialiseBlock(BlockStart, OneBeforeBlock: tai; out BlockStop: tai; out EndJump: tai): Boolean;
         function AnalyseMOVBlock(BlockStart, BlockStop, SearchStart: tai): LongInt;
+{$ifdef x86_64}
+        function HoldsWideValue(mov: taicpu): Boolean;
+{$endif x86_64}
       public
         RegisterTracking: TAllUsedRegs;
         constructor Init(Optimizer: TX86AsmOptimizer; var p_initialjump, p_initialmov: tai; var AFirstLabel: TAsmLabel);
@@ -16124,6 +16127,85 @@ unit aoptx86;
       end;
 
 
+{$ifdef x86_64}
+    { Returns True if the destination of a 32-bit MOV may have a 64-bit value
+      from elsewhere: some instruction uses all of the register between its
+      allocation and its deallocation.  Unlike the jump around the MOV, a 32-bit
+      CMOV clears the upper half also when its condition is false. }
+    function TCMOVTracking.HoldsWideValue(mov: taicpu): Boolean;
+      var
+        supreg: TSuperRegister;
+
+      function UsesWhole(p: tai): Boolean;
+        var
+          i: LongInt;
+        begin
+          Result := False;
+          if p.typ <> ait_instruction then
+            Exit;
+          { A result or a parameter is there without being named }
+          if taicpu(p).opcode = A_CALL then
+            Exit(True);
+          for i := 0 to taicpu(p).ops - 1 do
+            with taicpu(p).oper[i]^ do
+              case typ of
+                top_reg:
+                  if (getregtype(reg) = R_INTREGISTER) and (getsupreg(reg) = supreg) and
+                    (getsubreg(reg) = R_SUBQ) then
+                    Exit(True);
+                top_ref:
+                  if ((getregtype(ref^.base) = R_INTREGISTER) and (getsupreg(ref^.base) = supreg)) or
+                    ((getregtype(ref^.index) = R_INTREGISTER) and (getsupreg(ref^.index) = supreg)) then
+                    Exit(True);
+                else
+                  ;
+              end;
+        end;
+
+      function Ends(p: tai; ratype: tregalloctype): Boolean;
+        begin
+          Result := (p.typ = ait_regalloc) and
+            (tai_regalloc(p).ratype = ratype) and
+            (getregtype(tai_regalloc(p).reg) = R_INTREGISTER) and
+            (getsupreg(tai_regalloc(p).reg) = supreg);
+        end;
+
+      var
+        p: tai;
+      begin
+        supreg := getsupreg(mov.oper[1]^.reg);
+        Result := True;
+
+        p := tai(mov.Previous);
+        while Assigned(p) and not Ends(p, ra_alloc) do
+          begin
+            if UsesWhole(p) then
+              Exit;
+            p := tai(p.Previous);
+          end;
+        { a parameter is allocated before the code }
+        if not Assigned(p) then
+          Exit;
+        { the result of a call is allocated right behind it }
+        p := tai(p.Previous);
+        while Assigned(p) and (p.typ <> ait_instruction) do
+          p := tai(p.Previous);
+        if Assigned(p) and (taicpu(p).opcode = A_CALL) then
+          Exit;
+
+        p := tai(mov.Next);
+        while Assigned(p) and not Ends(p, ra_dealloc) do
+          begin
+            if UsesWhole(p) then
+              Exit;
+            p := tai(p.Next);
+          end;
+
+        Result := False;
+      end;
+{$endif x86_64}
+
+
     function TCMOVTracking.AnalyseMOVBlock(BlockStart, BlockStop, SearchStart: tai): LongInt;
       var
         hp1: tai;
@@ -16140,6 +16222,13 @@ unit aoptx86;
               ait_instruction:
                 if MatchInstruction(hp1, A_MOV, [S_W, S_L{$ifdef x86_64}, S_Q{$endif x86_64}]) then
                   begin
+{$ifdef x86_64}
+                    if (taicpu(hp1).opsize = S_L) and HoldsWideValue(taicpu(hp1)) then
+                      begin
+                        Result := -1;
+                        Exit;
+                      end;
+{$endif x86_64}
                     if fOptimizer.CanBeCMOV(hp1, fCondition, RefModified) then
                       begin
                         Inc(Result);

@@ -4,7 +4,7 @@ An anonymous function without the declaration around it. Part of `{$mode unleash
 
 ```pascal
 var Names := People.Where(P => P.Age >= 18).Map(P => P.Name);
-List.Sort((A, B) => A.Age - B.Age);
+List.Sort(TComparer<TPerson>.Construct((A, B) => A.Age - B.Age));
 Button.OnClick := Sender => Close;
 Run(() => WriteLn('now'));
 ```

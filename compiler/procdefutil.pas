@@ -1812,6 +1812,8 @@ implementation
     psym_mapping = ^tsym_mapping;
 
 
+  procedure replace_self_sym_in(var n:tnode;arg:pointer);forward;
+
   function replace_self_sym(var n:tnode;arg:pointer):foreachnoderesult;
     var
       mapping : psym_mapping absolute arg;
@@ -1833,8 +1835,16 @@ implementation
                 end;
               typecheckpass(n);
             end;
-        end;
+        end
+      else if (n.nodetype=calln) and assigned(tcallnode(n).call_self_node) then
+        replace_self_sym_in(tcallnode(n).call_self_node,arg);
       result:=fen_true;
+    end;
+
+
+  procedure replace_self_sym_in(var n:tnode;arg:pointer);
+    begin
+      foreachnodestatic(pm_preprocess,n,@replace_self_sym,arg);
     end;
 
 
@@ -2921,6 +2931,8 @@ implementation
     pexception_capture_arg=^texception_capture_arg;
 
 
+  procedure convert_captured_sym_in(var n:tnode;arg:pointer);forward;
+
   function convert_captured_sym(var n:tnode;arg:pointer):foreachnoderesult;
     var
       convertarg : pconvert_arg absolute arg;
@@ -2937,6 +2949,9 @@ implementation
       result:=fen_true;
       if not (n.nodetype in [loadn,calln]) then
         exit;
+      { an inherited call takes its Self from here; foreachnode does not come by }
+      if (n.nodetype=calln) and assigned(tcallnode(n).call_self_node) then
+        convert_captured_sym_in(tcallnode(n).call_self_node,arg);
       for i:=0 to convertarg^.mappings.count-1 do
         begin
           mapping:=convertarg^.mappings[i];
@@ -3004,6 +3019,12 @@ implementation
               internalerror(2023120801);
           end;
         end;
+    end;
+
+
+  procedure convert_captured_sym_in(var n:tnode;arg:pointer);
+    begin
+      foreachnodestatic(pm_postprocess,n,@convert_captured_sym,arg);
     end;
 
 

@@ -965,6 +965,16 @@ implementation
       end;
 
 
+    function is_managed_temp(var n: tnode; arg: pointer): foreachnoderesult;
+      begin
+        result:=fen_false;
+        if (n.nodetype=tempcreaten) and
+           ttempcreatenode(n).tempinfo^.typedef.needs_inittable and
+           not(ti_const in ttempcreatenode(n).tempflags) then
+          result:=fen_norecurse_true;
+      end;
+
+
     procedure tcgprocinfo.maybe_add_constructor_wrapper(var tocode: tnode; withexceptblock: boolean);
       var
         oldlocalswitches: tlocalswitches;
@@ -1135,6 +1145,17 @@ implementation
         exitlabel_asmnode:=casmnode.create_get_position;
         temps_finalized:=false;
         bodyexitcode:=generate_bodyexit_block;
+        { the initial values of fields may need managed temps, which pass_1 would
+          ask a frame for only after it is built below }
+        if (procdef.struct is tobjectdef) and
+           assigned(tobjectdef(procdef.struct).auto_prop_init_fields) then
+          begin
+            typecheckpass(bodyentrycode);
+            typecheckpass(bodyexitcode);
+            if foreachnodestatic(bodyentrycode,@is_managed_temp,nil) or
+               foreachnodestatic(bodyexitcode,@is_managed_temp,nil) then
+              include(flags,pi_needs_implicit_finally);
+          end;
         { Check if bodyexitcode is not empty }
         with tstatementnode(tblocknode(bodyexitcode).statements) do
           if (statement.nodetype<>nothingn) or assigned(next) then
@@ -1451,16 +1472,6 @@ implementation
 
 
     { the request of ttempcreatenode.pass_1 }
-    function is_managed_temp(var n: tnode; arg: pointer): foreachnoderesult;
-      begin
-        result:=fen_false;
-        if (n.nodetype=tempcreaten) and
-           ttempcreatenode(n).tempinfo^.typedef.needs_inittable and
-           not(ti_const in ttempcreatenode(n).tempflags) then
-          result:=fen_norecurse_true;
-      end;
-
-
     procedure tcgprocinfo.TransformNodeTree;
       var
         i : integer;
