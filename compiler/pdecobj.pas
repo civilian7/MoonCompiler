@@ -170,6 +170,7 @@ implementation
         _symoptions: tsymoptions;
         autopropfield : tfieldvarsym;
         autoprop_ro,autoprop_wo : boolean;
+        sym : tsym;
       begin
         { check for a class, record or helper }
         if not((is_class_or_interface_or_dispinterface(current_structdef) or is_record(current_structdef) or
@@ -179,6 +180,32 @@ implementation
         consume(_PROPERTY);
         p:=read_property_dec(is_classproperty,current_structdef,autopropfield);
         consume(_SEMICOLON);
+        { "property X; override;" says that the inherited property is meant }
+        if assigned(p) and (m_autoproperties in current_settings.modeswitches) then
+          begin
+            if try_to_consume(_OVERRIDE) then
+              begin
+                consume(_SEMICOLON);
+                if not(ppo_overrides in p.propoptions) and (p.propdef.typ<>errordef) then
+                  begin
+                    if is_class_or_object(current_structdef) and
+                       assigned(tobjectdef(current_structdef).childof) then
+                      sym:=search_struct_member(tobjectdef(current_structdef).childof,p.name)
+                    else
+                      sym:=nil;
+                    if assigned(sym) and (sym.typ=propertysym) then
+                      MessagePos1(p.fileinfo,parser_e_typed_property_override,p.realname)
+                    else
+                      MessagePos1(p.fileinfo,parser_e_no_property_to_override,p.realname);
+                  end;
+              end
+            else if ppo_overrides in p.propoptions then
+              begin
+                sym:=tsym(current_structdef.symtable.Find(upper(autoproperty_field_prefix)+p.name));
+                if assigned(sym) and (sym.typ=fieldvarsym) then
+                  MessagePos2(p.fileinfo,parser_w_short_property_inherited,p.realname,sym.realname);
+              end;
+          end;
         { accessor-less property direction directive: `property X: T; readonly;`
           drops the write side, `writeonly;` the read side. only meaningful for a
           synthesized backing field, so gated on it being present }
