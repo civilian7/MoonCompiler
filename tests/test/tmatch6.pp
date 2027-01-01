@@ -27,9 +27,16 @@ begin
     1: 'one';
     2: 'two';
   else
-    'unknown'
-  end;
+    'unknown';
   if s <> 'unknown' then Halt(2);
+  { the value of ELSE ends the match: this END is the block's }
+  begin
+    x := 1;
+    s := match x of
+      1: 'one';
+    else 'unknown'
+  end;
+  if s <> 'one' then Halt(4);
 end;
 
 procedure TestConditionBased;

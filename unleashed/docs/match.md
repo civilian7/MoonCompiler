@@ -205,7 +205,16 @@ var lbl := match
 end;
 ```
 
-Each branch yields a value; the result type unifies across branches with the same promotion rules as [if-expressions](statement-expressions.md). Both the subject-based and the condition-based form work, and both close with `end`.
+Each branch yields a value; the result type unifies across branches with the same promotion rules as [if-expressions](statement-expressions.md). Both the subject-based and the condition-based form work.
+
+The expression closes with `end`, unless its last branch is `else` or `otherwise`: the value behind it ends the match, as in a `case` expression. An `end` there would be the one of the block around it:
+
+```pascal
+s := match x of
+  1: 'one';
+  2: 'two';
+  else 'other';
+```
 
 A match expression must be exhaustive. Over an enumeration or a Boolean the catch-all can be left out when every value has a branch without a guard; the compiler names the ones that are missing, so a value added to the type later is found everywhere:
 
