@@ -38,6 +38,7 @@ A bare placeholder is routed by the expression's type, first match wins:
 | Expr type | Rendering |
 |---|---|
 | ordinal / float / string / boolean / char / enum | `WriteStr()` semantics: enums by identifier, booleans as `TRUE` / `FALSE`, floats in the default `WriteStr()` precision |
+| `Variant` / `OleVariant` | the value it holds, as `VarToStr()` renders it; `Null` and an unassigned one are empty |
 | static array | unrolled element list: `[e0, e1, ...]` |
 | class reference (`TFoo` itself, not an instance) | `expr.ClassName` |
 | class instance | `expr.ToString` (the `TObject` default returns the class name) |

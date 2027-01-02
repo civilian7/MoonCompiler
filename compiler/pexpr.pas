@@ -6600,7 +6600,9 @@ implementation
             add_frag(p);
             exit;
           end;
-        if is_ordinal(p.resultdef) or is_real(p.resultdef) or is_stringlike(p.resultdef) then
+        { a variant too: WriteStr writes the value it holds }
+        if is_ordinal(p.resultdef) or is_real(p.resultdef) or is_stringlike(p.resultdef) or
+           (p.resultdef.typ=variantdef) then
           begin
             add_frag(p);
             exit;
