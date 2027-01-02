@@ -4603,6 +4603,8 @@ begin
            else
              include(init_settings.globalswitches,cs_link_map);
          end;
+       'N' :
+         MethodRttiOff:=not UnsetBool(More, j, opt, false);
        'p' : ; { Ignore used by fpc.pp }
        'r' :
          begin

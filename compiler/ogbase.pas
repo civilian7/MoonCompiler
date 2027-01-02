@@ -351,6 +351,8 @@ interface
        USed        : Boolean;
        Discarded   : Boolean; { a different COMDAT instance owns this section }
        VTRefList : TFPObjectList;
+       { RemoveUnreferencedSections cuts data out of the section }
+       IsCut : Boolean;
        constructor create(AList:TFPHashObjectList;const Aname:string;Aalign:longint;Aoptions:TObjSectionOptions);virtual;
        destructor  destroy;override;
        function  ToString:RTLString;override;
@@ -3842,8 +3844,24 @@ implementation
 
 
     procedure TExeOutput.RemoveUnreferencedSections;
+      const
+        { TypInfo touches this variable wherever the RTTI of methods is read }
+        MethodRttiUsedName = 'FPC_METHOD_RTTI_USED';
+      type
+        { the entries of non-published methods in the RTTI of one type; the relocations from First on of ObjSec,
+          the first mark, are not followed yet }
+        PMethodRtti = ^TMethodRtti;
+        TMethodRtti = record
+          ObjSec : TObjSection;
+          First,
+          Last : longint;
+        end;
       var
         ObjSectionWorkList : TFPObjectList;
+        { entries of methods, while the program does not read them }
+        PendingMethods : TFPList;
+        { nil: whether the RTTI of methods is read is not known }
+        MethodRttiUsed : TObjSection;
 
         procedure AddToObjSectionWorkList(aobjsec:TObjSection);
         begin
@@ -3916,6 +3934,160 @@ implementation
             AddToObjSectionWorkList(refobjsec);
         end;
 
+        function IsMethodRttiRead:boolean;
+        begin
+          result:=not MethodRttiOff and assigned(MethodRttiUsed) and MethodRttiUsed.Used;
+        end;
+
+        { The relocations of a section. The RTTI of methods holds the address of every public method of every class: as
+          references they keep nearly all of a library in each program. What is between two marks (RELOC_NONE in a data
+          section, ttai_typedconstbuilder.emit_method_mark) waits until the program turns out to read them }
+        procedure DoRelocs(objsec:TObjSection);
+        var
+          i,
+          last : longint;
+          entry : PMethodRtti;
+        begin
+          i:=0;
+          while i<objsec.ObjRelocations.Count do
+            begin
+              if (TObjRelocation(objsec.ObjRelocations[i]).typ=RELOC_NONE) and
+                 (assigned(MethodRttiUsed) or MethodRttiOff) and not IsMethodRttiRead and
+                 ([oso_data,oso_executable]*objsec.SecOptions=[oso_data]) then
+                begin
+                  last:=i+1;
+                  while (last<objsec.ObjRelocations.Count) and
+                        (TObjRelocation(objsec.ObjRelocations[last]).typ<>RELOC_NONE) do
+                    inc(last);
+                  if last<objsec.ObjRelocations.Count then
+                    begin
+                      new(entry);
+                      entry^.ObjSec:=objsec;
+                      entry^.First:=i;
+                      entry^.Last:=last;
+                      PendingMethods.Add(entry);
+                      i:=last+1;
+                      continue;
+                    end;
+                end;
+              DoReloc(TObjRelocation(objsec.ObjRelocations[i]));
+              inc(i);
+            end;
+        end;
+
+        { the program reads them }
+        procedure DoPendingMethods;
+        var
+          i,j : longint;
+          entry : PMethodRtti;
+        begin
+          if not IsMethodRttiRead then
+            exit;
+          for i:=0 to PendingMethods.Count-1 do
+            begin
+              entry:=PMethodRtti(PendingMethods[i]);
+              for j:=entry^.First to entry^.Last do
+                DoReloc(TObjRelocation(entry^.ObjSec.ObjRelocations[j]));
+              dispose(entry);
+            end;
+          PendingMethods.Clear;
+        end;
+
+        { nobody reads them: they are cut out of their tables. Two marks at the same place are where the number of a
+          table's entries is, a word }
+        procedure DropPendingMethods;
+        var
+          i,
+          lastreloc : longint;
+          entry : PMethodRtti;
+          objsec : TObjSection;
+          objdata : TObjData;
+          objsym : TObjSymbol;
+          olddata,
+          newdata : pbyte;
+          oldpos,
+          newpos,
+          countpos,
+          first,
+          last : TObjSectionOfs;
+
+          { the data up to apos, and the relocations in it, in their new place }
+          procedure KeepUntil(apos:TObjSectionOfs;areloc:longint);
+          var
+            objreloc : TObjRelocation;
+          begin
+            move(olddata[oldpos],newdata[newpos],apos-oldpos);
+            while lastreloc<areloc do
+              begin
+                objreloc:=TObjRelocation(objsec.ObjRelocations[lastreloc]);
+                objreloc.dataoffset:=objreloc.dataoffset-oldpos+newpos;
+                inc(lastreloc);
+              end;
+            inc(newpos,apos-oldpos);
+            oldpos:=apos;
+          end;
+
+        begin
+          for i:=0 to PendingMethods.Count-1 do
+            PMethodRtti(PendingMethods[i])^.ObjSec.IsCut:=true;
+          { References inside one file are a section and a distance, they cannot follow what moves: the compiler puts
+            no symbol behind an entry }
+          for i:=0 to ObjDataList.Count-1 do
+            begin
+              objdata:=TObjData(ObjDataList[i]);
+              for lastreloc:=0 to objdata.ObjSymbolList.Count-1 do
+                begin
+                  objsym:=TObjSymbol(objdata.ObjSymbolList[lastreloc]);
+                  if (objsym.offset<>0) and assigned(objsym.objsection) and objsym.objsection.IsCut then
+                    internalerror(2027010201);
+                end;
+            end;
+          i:=0;
+          while i<PendingMethods.Count do
+            begin
+              objsec:=PMethodRtti(PendingMethods[i])^.ObjSec;
+              getmem(olddata,objsec.Size);
+              getmem(newdata,objsec.Size);
+              objsec.Data.seek(0);
+              objsec.Data.read(olddata^,objsec.Size);
+              oldpos:=0;
+              newpos:=0;
+              countpos:=0;
+              lastreloc:=0;
+              while (i<PendingMethods.Count) and (PMethodRtti(PendingMethods[i])^.ObjSec=objsec) do
+                begin
+                  entry:=PMethodRtti(PendingMethods[i]);
+                  first:=TObjRelocation(objsec.ObjRelocations[entry^.First]).dataoffset;
+                  last:=TObjRelocation(objsec.ObjRelocations[entry^.Last]).dataoffset;
+                  KeepUntil(first,entry^.First);
+                  if first=last then
+                    countpos:=newpos
+                  else
+                    begin
+                      dec(pword(@newdata[countpos])^);
+                      oldpos:=last;
+                    end;
+                  { freed below }
+                  while lastreloc<=entry^.Last do
+                    begin
+                      TObjRelocation(objsec.ObjRelocations[lastreloc]).dataoffset:=high(TObjSectionOfs);
+                      inc(lastreloc);
+                    end;
+                  dispose(entry);
+                  inc(i);
+                end;
+              KeepUntil(objsec.Size,objsec.ObjRelocations.Count);
+              for lastreloc:=objsec.ObjRelocations.Count-1 downto 0 do
+                if TObjRelocation(objsec.ObjRelocations[lastreloc]).dataoffset=high(TObjSectionOfs) then
+                  objsec.ObjRelocations.Delete(lastreloc);
+              objsec.Data.reset;
+              objsec.Data.write(newdata^,newpos);
+              objsec.Size:=newpos;
+              freemem(olddata);
+              freemem(newdata);
+            end;
+        end;
+
         procedure DoVTableRef(vtable:TExeVTable;VTableIdx:longint);
         var
           i : longint;
@@ -3970,8 +4142,7 @@ implementation
               ObjSectionWorkList.Delete(ObjSectionWorkList.Count-1);
 
               { Process Relocations }
-              for i:=0 to objsec.ObjRelocations.count-1 do
-                DoReloc(TObjRelocation(objsec.ObjRelocations[i]));
+              DoRelocs(objsec);
 
               { Process Virtual Entry calls }
               if cs_link_opt_vtable in current_settings.globalswitches then
@@ -4004,8 +4175,17 @@ implementation
         exesec    : TExeSection;
         objdata   : TObjData;
         objsec    : TObjSection;
+        exesym    : TExeSymbol;
       begin
         ObjSectionWorkList:=TFPObjectList.Create(false);
+        PendingMethods:=TFPList.Create;
+        { Not there: TypInfo is in a package, or in no unit of the program.
+          Another module may read the RTTI then, all of it stays }
+        MethodRttiUsed:=nil;
+        exesym:=TExeSymbol(FExeSymbolList.Find(MethodRttiUsedName));
+        if assigned(exesym) and assigned(exesym.ObjSymbol) and
+           (exesym.ObjSymbol.bind in [AB_GLOBAL,AB_LOCAL,AB_PRIVATE_EXTERN]) then
+          MethodRttiUsed:=exesym.ObjSymbol.objsection;
 
         if assigned(exemap) then
           exemap.AddHeader('Removing unreferenced sections');
@@ -4043,11 +4223,15 @@ implementation
           more text sections, VMTs of exception classes, etc. }
         repeat
           MarkTargetSpecificSections(ObjSectionWorkList);
+          DoPendingMethods;
           if (ObjSectionWorkList.Count=0) then
             break;
           ProcessWorkList;
         until False;
 
+        DropPendingMethods;
+        PendingMethods.Free;
+        PendingMethods:=nil;
         ObjSectionWorkList.Free;
         ObjSectionWorkList:=nil;
 

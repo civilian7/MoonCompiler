@@ -551,7 +551,9 @@ implementation
                     entries : packed array[0..0] of tmethodnamerec;
                   end;
                }
-              tcb.start_internal_data_builder(current_asmdata.AsmLists[al_const],sec_rodata,_class.vmt_mangledname,lists.pubmethodstcb,lab);
+              { a section of its own: the linker may shorten it (TExeOutput.RemoveUnreferencedSections) }
+              lists.pubmethodstcb:=ctai_typedconstbuilder.create([tcalo_make_dead_strippable]);
+              current_asmdata.getlocaldatalabel(lab);
               get_tabledef(itp_vmt_intern_tmethodnametable,u32inttype,lists.methodnamerec,count,packrecords,pubmethodsdef,pubmethodsarraydef);
               { begin record encompassing the tmethodnametable and the extended method table }
               lists.pubmethodstcb.begin_anonymous_record('',packrecords,
@@ -575,7 +577,9 @@ implementation
               RTTIWriter.write_extended_method_table(lists.pubmethodstcb,_class);
               { end the encompassing record }
               methodstabledef:=lists.pubmethodstcb.end_anonymous_record;
-              tcb.finish_internal_data_builder(lists.pubmethodstcb,lab,methodstabledef,sizeof(pint));
+              current_asmdata.AsmLists[al_const].concatList(
+                lists.pubmethodstcb.get_final_asmlist(lab,methodstabledef,sec_rodata,_class.vmt_mangledname+'$METHODS',sizeof(pint)));
+              lists.pubmethodstcb.free;
            end
          else
            begin

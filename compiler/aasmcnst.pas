@@ -223,6 +223,8 @@ type
      fasmlist: tasmlist;
      { options for the final asmlist }
      foptions: ttcasmlistoptions;
+     { emit_method_mark was called: the linker may shorten the data }
+     fhasmethodmarks: boolean;
 
      { while queueing elements of a compound expression, this is the current
        offset in the top-level array/record }
@@ -372,6 +374,10 @@ type
      procedure emit_guid_const(const guid: tguid);
      { emit a procdef constant }
      procedure emit_procdef_const(pd: tprocdef);
+     { the begin or the end of the entry of a method in extended RTTI, which the linker takes out of a program that does
+       not read the RTTI of methods; twice in one place: the number of the table's entries follows. Any method of the
+       type will do for pd. Only with the internal assembler and linker }
+     procedure emit_method_mark(pd: tprocdef);
      { emit an ordinal constant }
      procedure emit_ord_const(value: int64; def: tdef);
      { emit a 128 bit ordinal constant }
@@ -1067,8 +1073,8 @@ implementation
          begin
            ptrdef:=cpointerdef.getreusable(def);
            symind:=current_asmdata.DefineAsmSymbol(sym.name,AB_INDIRECT,AT_DATA,ptrdef);
-           { reuse the section if possible }
-           if section=sec_rodata then
+           { reuse the section if possible; not one the linker may shorten, the pointer would be elsewhere then }
+           if (section=sec_rodata) and not fhasmethodmarks then
              indsecname:=secname
            else
              indsecname:=lower(symind.name);
@@ -1907,6 +1913,14 @@ implementation
           assigned(pd.procsym) then
          current_module.addimportedsym(pd.procsym);
        emit_tai(Tai_const.Createname(pd.mangledname,AT_FUNCTION,0),cprocvardef.getreusableprocaddr(pd,pc_address_only));
+     end;
+
+
+   procedure ttai_typedconstbuilder.emit_method_mark(pd: tprocdef);
+     begin
+       fhasmethodmarks:=true;
+       { not through emit_tai: it is no field of the record being built }
+       fasmlist.concat(Tai_const.Create_type_name(aitconst_method_mark,pd.mangledname,AT_FUNCTION,0));
      end;
 
 

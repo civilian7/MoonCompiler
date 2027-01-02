@@ -368,6 +368,9 @@ Const
 
        cshared        : boolean;        { pass --shared to ld to link C libs shared}
        Dontlinkstdlibpath: Boolean;     { Don't add std paths to linkpath}
+       { -XN: the program keeps RTTI of published methods only, also when its code reads the RTTI of methods
+         (TRttiType.GetMethods, TypInfo.GetMethodList find no others then) }
+       MethodRttiOff : boolean = false;
        rlinkpath      : TCmdStr;        { rpath-link linkdir override}
        sysrootpath    : TCmdStr;        { target system root to search dyn linker }
 

@@ -254,6 +254,10 @@ Smaller unlocks that stock modes reject, gathered on one page: **string-to-ordin
 
 ## Your binary, your rules
 
+### [RTTI of methods only where it is used](method-rtti.md)
+
+The RTTI of public methods no longer keeps every method of a library in each program: the linker keeps it in the programs that read it. `-XN` leaves it out in any case.
+
 ### [Strip RTTI](strip-rtti.md)
 
 `{$modeswitch striprtti}` (opt-in, per unit) empties the type-name strings in RTTI / VMT structures, so an ASCII dump of the binary no longer reveals internal type names. Three whitelisting mechanisms cover code you do and do not control: the `expose` keyword per declaration, `{$rttiexpose TForm*}` per unit, and `--rttiexpose=TForm*` globally on the command line. Anything that walks RTTI by string (`Application.CreateForm`, `MethodAddress()`, `GetPropInfo()`, `WriteStr()` on enums) needs its types whitelisted. Off by default in unleashed mode.

@@ -146,6 +146,9 @@ interface
           aitconst_16bit_unaligned,
           aitconst_32bit_unaligned,
           aitconst_64bit_unaligned,
+          { Takes no room: a relocation to the symbol that changes nothing. In a data section the first opens and the next
+            closes a stretch the linker may drop: TExeOutput.RemoveUnreferencedSections }
+          aitconst_method_mark,
           { i8086 far pointer; emits: 'DW symbol, SEG symbol' }
           aitconst_farptr,
           { i8086 segment of symbol; emits: 'DW SEG symbol' }
@@ -2335,6 +2338,8 @@ implementation
                 { worst case }
                 result:=sizeof(pint)+2;
             end;
+          aitconst_method_mark:
+            result:=0;
           aitconst_half16bit,
           aitconst_gs:
             result:=2;

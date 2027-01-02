@@ -372,6 +372,17 @@ implementation
         result:=ref_rtti(def,rt,indirect,'_s2o');
       end;
 
+    { Its entry in the extended RTTI is between marks: the linker takes it out of a program that does not read the RTTI
+      of methods. A published one stays, names in form files and scripts lead to it }
+    function is_droppable_method(pd:tprocdef):boolean;
+      begin
+        result:=(pd.visibility<>vis_published) and
+          (target_info.system=system_x86_64_win64) and
+          (af_outputbinary in target_asm.flags) and
+          not (cs_link_extern in current_settings.globalswitches);
+      end;
+
+
     procedure TRTTIWriter.write_methods(tcb:ttai_typedconstbuilder;st:tsymtable;extended_rtti:boolean;visibilities:tvisibilities);
       var
         rtticount,
@@ -380,6 +391,7 @@ implementation
         sym : tprocsym;
         def : tprocdef;
         para : tparavarsym;
+        marked : boolean;
       begin
         maybe_add_comment(tcb,'RTTI: begin methods');
         tcb.begin_anonymous_record('',defaultpacking,min(reqalign,SizeOf(PInt)),
@@ -429,6 +441,9 @@ implementation
                     maybe_add_comment(tcb,'RTTI: begin method '+def.fullprocname(false));
                     tcb.begin_anonymous_record('',defaultpacking,min(reqalign,SizeOf(PInt)),
                       targetinfos[target_info.system]^.alignment.recordalignmin);
+                    marked:=extended_rtti and is_droppable_method(def);
+                    if marked then
+                      tcb.emit_method_mark(def);
 
                     maybe_add_comment(tcb,#9'return type');
                     write_rtti_reference(tcb,def.returndef,fullrtti);
@@ -474,6 +489,8 @@ implementation
                       write_paralocs(tcb,@def.funcretloc[callerside]);
                       end;
 
+                    if marked then
+                      tcb.emit_method_mark(def);
                     tcb.end_anonymous_record;
                     maybe_add_comment(tcb,'RTTI: end method '+def.fullprocname(false));
                   end;
@@ -1031,11 +1048,13 @@ implementation
         methodcount,
         i, j: longint;
         sym: tprocsym;
-        pdef : tprocdef;
+        pdef,
+        droppable : tprocdef;
 
       begin
         { count methods }
         methodcount:=0;
+        droppable:=nil;
         for i:=0 to def.symtable.symlist.count-1 do
           if tsym(def.symtable.symlist[i]).typ=procsym then
             begin
@@ -1044,12 +1063,21 @@ implementation
                 begin
                 pdef:=tprocdef(sym.procdeflist[j]);
                 if (not pdef.is_generic) and def.is_visible_for_rtti(ro_methods,pdef.visibility) then
-                  inc(methodcount);
+                  begin
+                    inc(methodcount);
+                    if is_droppable_method(pdef) then
+                      droppable:=pdef;
+                  end;
                 end;
             end;
 
         tcb.begin_anonymous_record('',packrecords,min(reqalign,SizeOf(PInt)),
           targetinfos[target_info.system]^.alignment.recordalignmin);
+        if assigned(droppable) then
+          begin
+            tcb.emit_method_mark(droppable);
+            tcb.emit_method_mark(droppable);
+          end;
         { emit method count }
         maybe_add_comment(tcb,'RTTI Method table: method count');
         tcb.emit_ord_const(methodcount,u16inttype);

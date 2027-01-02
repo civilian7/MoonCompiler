@@ -3958,6 +3958,8 @@ Implementation
                        end;
                    end;
                  case tai_const(hp).consttype of
+                   aitconst_method_mark:
+                     ObjData.writereloc(0,0,Objdata.SymbolRef(tai_const(hp).sym),RELOC_NONE);
                    aitconst_dwarf_advance_loc:
                      begin
                        { Emitted only on little-endian x86-64, with code alignment 1. }
